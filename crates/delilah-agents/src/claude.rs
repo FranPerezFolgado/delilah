@@ -663,23 +663,7 @@ pub fn write_plugin(dir: &Path, version: &str) -> std::io::Result<()> {
     )
 }
 
-/// What a hook payload means for the task.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Signal {
-    SessionStarted,
-    /// The user (or Delilah) sent a prompt: the agent is working again.
-    PromptSubmitted,
-    /// A tool just ran: the agent is working (e.g. after the user approved it).
-    Working,
-    /// The agent is blocked on the user: a permission prompt or an idle notification.
-    NeedsUser,
-    /// The turn ended normally and the agent waits for the next message.
-    TurnEnded,
-    /// The turn ended on an API error, such as a usage limit.
-    TurnFailed,
-    SessionEnded,
-    Other,
-}
+pub use crate::events::Signal;
 
 pub fn classify(hook: &Value) -> Signal {
     match hook["hook_event_name"].as_str() {

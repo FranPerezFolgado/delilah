@@ -5,9 +5,9 @@ Mode: format=markdown commits=yes autonomy=auto
 
 | WP | Phase | Group | Status | Attempts | Commit | Notes |
 |----|-------|-------|--------|----------|--------|-------|
-| WP-01 | 1 | 1A | pending | 0 | | |
-| WP-02 | 2 | 2A | pending | 0 | | |
-| WP-03 | 3 | 3A | pending | 0 | | |
+| WP-01 | 1 | 1A | done | 1 | f594fe0 | |
+| WP-02 | 2 | 2A | done | 1 | 815a8d0 | test-only; phase review skipped |
+| WP-03 | 3 | 3A | done | 1 | - | |
 | WP-04 | 3 | 3B | pending | 0 | | |
 | WP-05 | 3 | 3B | pending | 0 | | |
 | WP-06 | 3 | 3C | pending | 0 | | |
