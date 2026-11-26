@@ -1,0 +1,43 @@
+# Progress — 016-agent-providers
+
+Branch: 016-agent-providers · Base: 905fbe1 · Started: 2026-11-26
+Mode: format=markdown commits=yes autonomy=auto
+
+| WP | Phase | Group | Status | Attempts | Commit | Notes |
+|----|-------|-------|--------|----------|--------|-------|
+| WP-01 | 1 | 1A | pending | 0 | | |
+| WP-02 | 2 | 2A | pending | 0 | | |
+| WP-03 | 3 | 3A | pending | 0 | | |
+| WP-04 | 3 | 3B | pending | 0 | | |
+| WP-05 | 3 | 3B | pending | 0 | | |
+| WP-06 | 3 | 3C | pending | 0 | | |
+| WP-07 | 4 | 4A | pending | 0 | | |
+| WP-08 | 5 | 5A | pending | 0 | | |
+| WP-09 | 5 | 5A | pending | 0 | | |
+| WP-10 | 5 | 5B | pending | 0 | | |
+| WP-11 | 5 | 5C | pending | 0 | | |
+| WP-12 | 6 | 6A | pending | 0 | | |
+| WP-13 | 6 | 6B | pending | 0 | | |
+| WP-14 | 6 | 6B | pending | 0 | | |
+| WP-15 | 7 | 7A | pending | 0 | | |
+| WP-16 | 7 | 7B | pending | 0 | | |
+| WP-17 | 8 | 8A | pending | 0 | | |
+| WP-18 | 8 | 8A | pending | 0 | | |
+| WP-19 | 9 | 9A | pending | 0 | | |
+| WP-20 | 10 | 10A | pending | 0 | | |
+| WP-21 | 10 | 10B | pending | 0 | | |
+
+## Open findings
+
+| Phase | Reviewer | Severity | Finding | File |
+|-------|----------|----------|---------|------|
+
+## Baseline
+
+Recorded by WP-02 (T008), with the Claude-pinning tests of T004-T007 already in.
+
+| Check | Result |
+|-------|--------|
+| `cargo test --workspace` | pass: 1687 tests, 0 failed (delilah-daemon lib: 1179 with the WP-02 follow-up tests; delilah-e2e included: 85 + 4) |
+| `cargo test -p delilah-e2e` | pass: 89 tests (85 + 4), 0 failed |
+| `cd app && npx vitest run` | pass: 115 files, 1368 tests, 0 failed (after `npm ci`) |

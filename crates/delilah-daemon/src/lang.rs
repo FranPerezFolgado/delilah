@@ -271,6 +271,37 @@ pub fn refusal_body(lang: Lang, r: Refusal, detail: Value) -> Value {
 mod tests {
     use super::*;
 
+    /// FR-003: the exact text Claude gets, pinned before the provider refactor.
+    #[test]
+    fn golden_claude_prompts() {
+        assert_eq!(
+            builtin_start(Lang::Es),
+            "Trabaja en la tarea {ticket}: {title}."
+        );
+        assert_eq!(
+            builtin_start(Lang::En),
+            "Work on the task {ticket}: {title}."
+        );
+        assert_eq!(
+            review_text(Lang::Es),
+            "/review de la rama de esta tarea. Después aplica los hallazgos confirmados, actualiza la documentación que hayan dejado obsoleta y haz commit. No hagas push ni abras una PR."
+        );
+        assert_eq!(
+            review_text(Lang::En),
+            "/review the branch of this task. Then apply the confirmed findings, update the docs they made stale and commit. Do not push or open a PR."
+        );
+        for lang in [Lang::Es, Lang::En] {
+            assert_eq!(
+                feature_preset(lang),
+                ProjectWorkflow::Phased {
+                    plan: "/feature {task}".into(),
+                    implement: "/orchestrate {spec_dir}".into(),
+                    review: review_text(lang).into(),
+                }
+            );
+        }
+    }
+
     #[test]
     fn builtin_start_names_the_task_and_has_no_command() {
         for lang in [Lang::Es, Lang::En] {

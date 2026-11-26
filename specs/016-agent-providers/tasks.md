@@ -27,11 +27,11 @@ parallel with US1 and Foundational. Its findings gate T042 onwards.
 **Goal**: pin today's Claude behaviour before anything changes (FR-003, FR-004, SC-001).
 **Independent test**: the whole suite and these new snapshot tests pass on `main`'s behaviour, and they still pass at the end of the feature without being edited.
 
-- [ ] T004 [P] [US1] Snapshot tests of the full Claude command line (program, args, env keys, cwd) for every session kind: terminal task, chat task, idea, project session, setup, saving-mode step with model per phase, resume. Put them in `daemon/run.rs` tests (`launch_flags`, `spawn_session` command building)
-- [ ] T005 [P] [US1] Golden tests pinning the exact Claude prompt text in `daemon/lang.rs` (builtin_start, feature_preset, review_text, handoff notes) and `daemon/autopilot/notes.rs` (plan note, step notes, recheck, nudge), in both ES and EN
-- [ ] T006 [P] [US1] Golden tests for the Claude text in the autofix prompt (`daemon/autofix/mod.rs`), the limit-resume prompt, and PR-comment forwarding (`daemon/pr_loop/`)
-- [ ] T007 [P] [US1] Tests that `hooks::apply_signal` keeps doing what it does today for each Claude hook (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Notification`, `Stop`, `StopFailure`, `SessionEnd`): the live state, the task event, the Inbox and the activity record. Put them in `daemon/hooks.rs` tests
-- [ ] T008 [US1] Run `cargo test --workspace`, `cargo test -p delilah-e2e` and `cd app && npx vitest run`, and record the baseline counts in `specs/016-agent-providers/progress.md`
+- [X] T004 [P] [US1] Snapshot tests of the full Claude command line (program, args, env keys, cwd) for every session kind: terminal task, chat task, idea, project session, setup, saving-mode step with model per phase, resume. Put them in `daemon/run.rs` tests (`launch_flags`, `spawn_session` command building)
+- [X] T005 [P] [US1] Golden tests pinning the exact Claude prompt text in `daemon/lang.rs` (builtin_start, feature_preset, review_text, handoff notes) and `daemon/autopilot/notes.rs` (plan note, step notes, recheck, nudge), in both ES and EN
+- [X] T006 [P] [US1] Golden tests for the Claude text in the autofix prompt (`daemon/autofix/mod.rs`), the limit-resume prompt, and PR-comment forwarding (`daemon/pr_loop/`)
+- [X] T007 [P] [US1] Tests that `hooks::apply_signal` keeps doing what it does today for each Claude hook (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Notification`, `Stop`, `StopFailure`, `SessionEnd`): the live state, the task event, the Inbox and the activity record. Put them in `daemon/hooks.rs` tests
+- [X] T008 [US1] Run `cargo test --workspace`, `cargo test -p delilah-e2e` and `cd app && npx vitest run`, and record the baseline counts in `specs/016-agent-providers/progress.md`
 
 ---
 

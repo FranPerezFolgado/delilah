@@ -137,6 +137,52 @@ mod tests {
     use super::*;
     use crate::autopilot::testkit::*;
 
+    /// FR-003: the exact autopilot texts Claude gets, pinned before the provider refactor.
+    #[test]
+    fn golden_autopilot_notes() {
+        let path = Path::new("/h/tasks/PROJ-1/autopilot/review-s1.json");
+        assert_eq!(
+            autopilot_plan_note(Lang::Es, "PROJ-1"),
+            "Autopilot (PROJ-1): nadie va a responder ni aprobar nada. Contesta tú las preguntas de configuración del workflow: salida en markdown, usa la rama actual de la tarea, sin fase de clarificación y con tareas generadas, solo spec y plan sin implementar. Aprueba tú cada fase y no preguntes nada que tenga una opción recomendada; si tienes que preguntar, marca una como \"(Recomendado)\". Cuando `tasks.md` esté escrito, para: Delilah seguirá en una sesión nueva."
+        );
+        assert_eq!(
+            autopilot_plan_note(Lang::En, "PROJ-1"),
+            "Autopilot (PROJ-1): nobody will answer or approve anything. Answer the workflow's setup questions yourself: markdown output, keep the task's current branch, no clarification phase, and generate the tasks, spec and plan only with no implementation. Approve every phase yourself and do not ask anything that has a recommended option; if you must ask, mark one \"(Recommended)\". Once `tasks.md` is written, stop: Delilah will carry on in a new session."
+        );
+        assert_eq!(
+            step_note(Lang::Es, Step::Implement, path).unwrap(),
+            "Autopilot: nadie va a responder ni aprobar nada. Implementa todas las tareas sin parar entre fases ni entre paquetes de trabajo y sin pedir confirmación; si una pregunta tiene una opción recomendada, elige esa. Para solo cuando todas las tareas estén marcadas."
+        );
+        assert_eq!(
+            step_note(Lang::En, Step::Implement, path).unwrap(),
+            "Autopilot: nobody will answer or approve anything. Implement all the tasks without stopping between phases or work packages and without asking for confirmation; if a question has a recommended option, pick it. Stop only once every task is checked."
+        );
+        assert_eq!(
+            step_note(Lang::Es, Step::Review, path).unwrap(),
+            "Autopilot: nadie va a responder ni aprobar nada. Ejecuta los checks del proyecto y arregla lo que falle, aplica los hallazgos confirmados, haz commit y escribe el título y la descripción de la PR (por ejemplo con `pr-writer`). Termina siempre con un resultado explícito: escribe en `/h/tasks/PROJ-1/autopilot/review-s1.json` un JSON `{\"outcome\":\"ready\",\"pr_title\":\"...\",\"pr_body\":\"...\"}` si la rama está lista, o `{\"outcome\":\"blocked\",\"reason\":\"...\"}` con el motivo si no puedes dejarla lista. No hagas push ni abras una PR: lo hace Delilah."
+        );
+        assert_eq!(
+            step_note(Lang::En, Step::Review, path).unwrap(),
+            "Autopilot: nobody will answer or approve anything. Run the project's checks and fix what fails, apply the confirmed findings, commit, and write the PR title and description (for example with `pr-writer`). Always end with an explicit outcome: write to `/h/tasks/PROJ-1/autopilot/review-s1.json` a JSON `{\"outcome\":\"ready\",\"pr_title\":\"...\",\"pr_body\":\"...\"}` if the branch is ready, or `{\"outcome\":\"blocked\",\"reason\":\"...\"}` with the reason if you cannot get it ready. Do not push or open a PR: Delilah does it."
+        );
+        assert_eq!(
+            recheck_text(Lang::Es, path),
+            "Autopilot reanudado: vuelve a comprobar la revisión (puede que ya se haya resuelto lo que la bloqueaba), haz commit de lo que falte y escribe de nuevo el resultado en `/h/tasks/PROJ-1/autopilot/review-s1.json`."
+        );
+        assert_eq!(
+            recheck_text(Lang::En, path),
+            "Autopilot resumed: check the review again (what blocked it may be solved by now), commit what is missing and write the outcome to `/h/tasks/PROJ-1/autopilot/review-s1.json` again."
+        );
+        assert_eq!(
+            nudge_text(Lang::Es),
+            "Autopilot: sigue adelante sin preguntar; elige tú la opción recomendada; si de verdad no puedes continuar, di por qué y para."
+        );
+        assert_eq!(
+            nudge_text(Lang::En),
+            "Autopilot: carry on without asking; pick the recommended option yourself; if you truly cannot go on, say why and stop."
+        );
+    }
+
     #[test]
     fn the_notes_follow_the_language() {
         let path = Path::new("/h/tasks/PROJ-1/autopilot/review-s1.json");

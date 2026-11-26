@@ -1262,4 +1262,18 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.status, StatusCode::CONFLICT);
     }
+
+    /// FR-003: the exact limit-resume prompt Claude gets, pinned before the provider refactor.
+    #[test]
+    fn golden_limit_resume_prompt() {
+        use crate::lang::Lang;
+        assert_eq!(
+            continue_prompt(Lang::Es),
+            "Se ha restablecido el límite de uso. Continúa la tarea donde la dejaste."
+        );
+        assert_eq!(
+            continue_prompt(Lang::En),
+            "The usage limit has reset. Carry on with the task where you left it."
+        );
+    }
 }

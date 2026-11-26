@@ -2195,4 +2195,28 @@ mod tests {
         assert_eq!(a.state, delilah_core::AutopilotState::Paused);
         assert_eq!(a.reason.as_deref(), Some("the session failed"));
     }
+
+    /// FR-003: the exact handoff texts Claude gets, pinned before the provider refactor.
+    #[test]
+    fn golden_handoff_texts() {
+        use delilah_core::Step;
+        assert_eq!(
+            plan_note(Lang::Es),
+            "Modo ahorro: cuando `tasks.md` esté escrito, para y no implementes; Delilah seguirá en una sesión nueva."
+        );
+        assert_eq!(
+            plan_note(Lang::En),
+            "Saving mode: once `tasks.md` is written, stop and do not implement; Delilah will carry on in a new session."
+        );
+        let labels =
+            |lang| [Step::Plan, Step::Implement, Step::Review].map(|s| step_label(lang, s));
+        assert_eq!(
+            labels(Lang::Es),
+            ["Spec y plan", "Implementación", "Revisión"]
+        );
+        assert_eq!(
+            labels(Lang::En),
+            ["Spec and plan", "Implementation", "Review"]
+        );
+    }
 }
