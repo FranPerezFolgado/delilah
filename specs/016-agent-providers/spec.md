@@ -262,7 +262,10 @@ none names a Claude-only tool outside the Claude provider.
   effort, permissions, and usage reporting where the agent gives it.
 - **FR-002**: Each provider MUST translate what its agent reports into one common set
   of events (session started, turn started, text, step/tool call and its result,
-  turn ended, turn failed with a reason, usage, conversation id); task status,
+  code edited, permission requested, question asked, background work started and
+  ended, turn ended, turn failed with a reason, usage and limits, conversation id);
+  a provider that cannot report one of them says so, and the flow does without it
+  (FR-021). Task status,
   phases, saving mode, autopilot, CI autofix, the Inbox and the UI MUST consume only
   those events.
 - **FR-003**: The Claude provider MUST keep today's behaviour exactly: same command
@@ -290,14 +293,20 @@ none names a Claude-only tool outside the Claude provider.
   be an Antigravity setting, off by default; when it is on, every Antigravity run MUST
   also be sandboxed with Antigravity's own sandbox, and a run that cannot be
   sandboxed MUST NOT auto-approve. Otherwise the Delilah permission preference maps
-  to the closest Antigravity mode.
+  to an Antigravity mode chosen from the investigation's findings (US2 c), recorded
+  in the decisions log. Delilah MUST NOT write into Antigravity's own configuration;
+  anything per session goes in a per-session settings argument.
 - **FR-010**: It MUST recognise "authentication required" and show the task as
   needing an Antigravity login, with the fix, as a resumable state, not a failure.
 - **FR-011**: It MUST recognise quota exhaustion and pause the task with its own
   reason, resuming by itself at the reset time when known.
 - **FR-012**: Antigravity sessions MUST show in the conversation view (live text,
   step cards, working indicator); the conversation history MUST survive a restart of
-  the daemon and of the app.
+  the daemon and of the app. Each session's raw events and error output MUST be
+  kept in the task's folder, as terminal scrollback is today.
+- **FR-012a**: If the daemon stops while an Antigravity turn is running, the turn
+  MUST be recorded as interrupted at the next start, and the session MUST be
+  resumable from its conversation id (or started fresh if none was seen).
 - **FR-013**: Saving-mode handoffs, autopilot stalls, nudges, outcome file and
   finish, and the "plan session edited code" rule MUST work for Antigravity sessions
   from the common events.
@@ -305,6 +314,8 @@ none names a Claude-only tool outside the Claude provider.
 **Selection**
 
 - **FR-014**: Settings MUST offer a default agent for new tasks; unset means Claude.
+  A session's agent is, in order: its phase's agent (FR-016), the task's agent, the
+  default from Settings, Claude.
 - **FR-015**: Task creation (UI, CLI, API, Jira import, idea proposals) MUST accept
   an agent that overrides the default; the task stores it.
 - **FR-024**: The user MUST be able to change a task's agent at any time, except while
@@ -314,12 +325,18 @@ none names a Claude-only tool outside the Claude provider.
   then stops it and starts a new primary session with the new agent in the same
   worktree, told where the notes are. The old session stays in the task as a
   finished, reopenable tab with its own agent. A conversation is never moved from
-  one agent to another. Pending per-phase agents (FR-016) are kept.
+  one agent to another. Pending per-phase agents (FR-016) are kept. The new session
+  carries on the same step (and the same autopilot run, if any); Delilah tells it,
+  in provider-neutral text, to continue the task from the notes. The task's model and
+  effort reset to the new agent's default unless the user picks one in the same
+  change.
 - **FR-016**: On a saving-mode task the user MUST be able to set an agent per phase;
-  a phase without one uses the task's agent.
+  a phase without one uses the task's agent. Turning saving mode off clears them.
 - **FR-017**: At start, and when Settings is opened, Delilah MUST check which agent
-  CLIs are installed and runnable, show the missing ones disabled with the reason,
-  and refuse to start a session with a missing one with a clear error.
+  CLIs are installed and runnable (found on the agent's PATH and answering a
+  version call), show the missing ones disabled with the reason, and refuse to start
+  a session with, create a task with, or change a task to a missing one, with a clear
+  error. No minimum version is enforced; the version tested is recorded in the docs.
 - **FR-018**: Model (and effort) choices MUST be those of the session's agent.
 
 **Prompts**
