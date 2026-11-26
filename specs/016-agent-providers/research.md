@@ -81,7 +81,7 @@ One JSON object per line, tagged by `event`:
 ### D5. Antigravity is chat-only and never runs idea or project sessions
 - **Decision**: `runtime_kind` returns `Turns` for every Antigravity session. The chat/terminal switch is refused for it (409 "Antigravity only runs in chat"). Idea conversations, project sessions and setup stay Claude (spec assumptions).
 
-### D6. Permissions: Antigravity needs an explicit opt-in (needs the user's decision)
+### D6. Permissions: Antigravity needs an explicit opt-in (approved by the user 2026-11-26)
 - **Finding**: in print mode agy runs edits and shell commands without asking, `--sandbox` does not confine writes, and there is no headless approval channel. So "off by default" can't mean "agy asks".
 - **Proposed decision**: Antigravity is **disabled until the user turns on "Allow Antigravity to run without asking"** in Settings (one switch, off by default, with a short warning). When it is on, every run gets `--sandbox` (FR-009 as clarified) plus any deny rules the investigation finds work in `--settings`. `--dangerously-skip-permissions` is never passed unless the investigation shows the default mode blocks something that the opt-in should allow. Plan steps may use `--mode plan`, if the investigation confirms plan-mode output is usable.
 - **Rationale**: keeps FR-009's intent (nothing runs unattended without consent) given the observed behaviour; recorded as a decision (FR-023, US2 scenario 2).

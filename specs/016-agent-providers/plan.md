@@ -18,7 +18,7 @@ The agent is chosen per phase, then per task, then from the global default, then
 Claude. It can be changed later through a handoff. Startup checks which CLIs are
 installed. Login, quota and timeout get their own states. The investigation (US2)
 runs first. The planning probe already found that headless `agy` never asks for
-approval, which changes FR-009 (research D6, **needs the user's decision**).
+approval, which changes FR-009 (research D6, approved).
 
 ## Technical Context
 
@@ -176,11 +176,6 @@ Claude counterparts, and there is no new crate.
 | A third runtime variant (`Turns`) | agy has no hooks or PTY state; one process per turn is its observed model | reusing `StreamSession` would assume Claude's control protocol (interrupt, permission replies) |
 | Delilah-stored conversation for agy | the conversation view and history need entries; agy's store is private | reading `~/.gemini` breaks FR-009 and depends on an undocumented format |
 
-## Open decision for the user
+## Decision taken
 
-**D6, Antigravity permissions.** Headless `agy` ran a file write and a shell
-command without asking, and `--sandbox` did not stop a write outside the folder.
-Proposal: Antigravity stays unavailable until the user turns on "Allow Antigravity
-to run without asking" in Settings. When it is on, every run adds `--sandbox` plus
-whatever deny rules the investigation proves work. This replaces FR-009's
-"Delilah permission preference maps to an Antigravity mode".
+**D6** approved by the user on 2026-11-26: Antigravity stays unavailable until "Allow Antigravity to run without asking" is on; then `--sandbox` plus proven deny rules. FR-009 is updated to match.

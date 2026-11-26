@@ -248,6 +248,7 @@ none names a Claude-only tool outside the Claude provider.
 - Q: When can Antigravity auto-approve every permission? → A: Only with Antigravity's own `--sandbox`, which Delilah always adds when auto-approval is on (FR-009).
 - Q: How does an Antigravity task get the project's workflow commands? → A: First answered "a command per agent"; then superseded by the user: their own setup already adapts every skill and agent to Antigravity (and Codex), so Delilah sends the same commands unchanged and works only on what it launches (FR-019).
 - Q: Can a task's agent be changed after creation, and how? → A: Yes, at any time except mid-turn or with an ask waiting, as a handoff: save-notes in the outgoing session, then a new session with the new agent in the same worktree, seeded with the notes; conversations are never transferred between agents (what Conductor and Vibe Kanban do too) (FR-024).
+- Q: (Plan) Headless `agy` runs tools without asking; how is FR-009 kept? → A: Antigravity is unavailable until "Allow Antigravity to run without asking" is on; then `--sandbox` plus proven deny rules, never `--dangerously-skip-permissions` (research D6).
 - Q: Default time limit for an Antigravity turn? → A: 2 hours per turn, configurable in Settings, 0 = no limit; Claude unchanged (FR-008).
 
 ## Requirements *(mandatory)*
@@ -292,9 +293,11 @@ none names a Claude-only tool outside the Claude provider.
 - **FR-009**: It MUST NOT auto-approve all permissions by default. Auto-approval MUST
   be an Antigravity setting, off by default; when it is on, every Antigravity run MUST
   also be sandboxed with Antigravity's own sandbox, and a run that cannot be
-  sandboxed MUST NOT auto-approve. Otherwise the Delilah permission preference maps
-  to an Antigravity mode chosen from the investigation's findings (US2 c), recorded
-  in the decisions log. Delilah MUST NOT write into Antigravity's own configuration;
+  sandboxed MUST NOT auto-approve. Because headless `agy` never asks for approval
+  (observed, research D6), "auto-approval" means "Allow Antigravity to run without
+  asking": until the user turns it on, Antigravity cannot be selected or started; when
+  on, every run adds `--sandbox` and the deny rules the investigation proves work, and
+  never `--dangerously-skip-permissions`. Recorded in the decisions log. Delilah MUST NOT write into Antigravity's own configuration;
   anything per session goes in a per-session settings argument.
 - **FR-010**: It MUST recognise "authentication required" and show the task as
   needing an Antigravity login, with the fix, as a resumable state, not a failure.
