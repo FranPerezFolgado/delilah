@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use delilah_agents::runtime::RuntimeKind;
-use delilah_core::{Event, Step, TaskKey};
+use delilah_core::{AgentKind, Event, Step, TaskKey};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::Row;
@@ -67,6 +67,8 @@ pub struct SessionRecord {
     pub conversation: bool,
     /// The step of the saving-mode chain it runs; `None` for any other session.
     pub step: Option<Step>,
+    /// The agent that runs it, set at spawn; `None` is Claude.
+    pub agent: Option<AgentKind>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -443,8 +445,8 @@ async fn insert_session<'e>(
     s: &SessionRecord,
 ) -> Result<(), StoreError> {
     sqlx::query(
-        "INSERT INTO sessions (id, task_key, project, kind, label, is_primary, closed, created_at, read_only, step, conversation)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO sessions (id, task_key, project, kind, label, is_primary, closed, created_at, read_only, step, conversation, agent)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&s.id)
     .bind(project_of(&s.task).is_none().then_some(&s.task))
@@ -457,12 +459,13 @@ async fn insert_session<'e>(
     .bind(s.read_only)
     .bind(s.step.map(Step::name))
     .bind(s.conversation)
+    .bind(s.agent.map(AgentKind::name))
     .execute(executor)
     .await?;
     Ok(())
 }
 
-const SELECT: &str = "SELECT id, task_key, project, kind, label, is_primary, closed, read_only, step, conversation FROM sessions";
+const SELECT: &str = "SELECT id, task_key, project, kind, label, is_primary, closed, read_only, step, conversation, agent FROM sessions";
 
 impl Store {
     /// Records what a session waits on the user for, or clears it.
@@ -498,7 +501,7 @@ impl Store {
         &self,
     ) -> Result<Vec<(SessionRecord, crate::inbox::Attention)>, StoreError> {
         let rows = sqlx::query(
-            "SELECT id, task_key, project, kind, label, is_primary, closed, read_only, step, conversation, attention FROM sessions
+            "SELECT id, task_key, project, kind, label, is_primary, closed, read_only, step, conversation, agent, attention FROM sessions
              WHERE closed = 0 AND attention IS NOT NULL ORDER BY created_at, id",
         )
         .fetch_all(&self.pool)
@@ -704,6 +707,10 @@ fn session_from_row(row: &SqliteRow) -> Result<SessionRecord, StoreError> {
                     .ok_or_else(|| StoreError::Corrupt(format!("unknown session step `{s}`")))
             })
             .transpose()?,
+        // NULL or an unknown name reads as Claude.
+        agent: row
+            .try_get::<Option<String>, _>("agent")?
+            .and_then(|a| a.parse().ok()),
     })
 }
 
@@ -724,7 +731,28 @@ mod tests {
             read_only: false,
             conversation: false,
             step: None,
+            agent: None,
         }
+    }
+
+    #[tokio::test]
+    async fn session_agent_round_trips_and_null_reads_as_claude() {
+        let store = Store::in_memory().await.unwrap();
+        store
+            .create_task(&Task::new(TaskKey::new("PROJ-1"), "t", "feature"))
+            .await
+            .unwrap();
+        let mut a = session("a", SessionKind::Claude, true);
+        a.agent = Some(AgentKind::Antigravity);
+        store.create_session(&a).await.unwrap();
+        store
+            .create_session(&session("b", SessionKind::Claude, false))
+            .await
+            .unwrap();
+        let list = store.open_sessions(Some("PROJ-1")).await.unwrap();
+        let agent = |id: &str| list.iter().find(|s| s.id == id).unwrap().agent;
+        assert_eq!(agent("a"), Some(AgentKind::Antigravity));
+        assert_eq!(agent("b"), None);
     }
 
     #[tokio::test]

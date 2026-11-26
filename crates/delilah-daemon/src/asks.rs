@@ -534,6 +534,7 @@ pub(crate) mod tests {
                 read_only: false,
                 conversation: true,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();
@@ -776,6 +777,7 @@ pub(crate) mod tests {
                     read_only: false,
                     conversation: false,
                     step: None,
+                    agent: None,
                 })
                 .await
                 .unwrap();
@@ -961,6 +963,7 @@ pub(crate) mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();

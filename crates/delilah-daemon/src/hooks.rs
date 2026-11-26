@@ -623,6 +623,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();
@@ -855,6 +856,7 @@ mod tests {
             read_only: false,
             conversation: false,
             step: None,
+            agent: None,
         }
     }
 
@@ -1490,6 +1492,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();
@@ -1689,6 +1692,7 @@ mod background_tests {
                 read_only: false,
                 conversation: false,
                 step: Some(step),
+                agent: None,
             })
             .await
             .unwrap();

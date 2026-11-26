@@ -13,6 +13,7 @@ pub mod runtime;
 pub mod stream;
 pub mod suggest;
 pub mod transcript;
+pub mod turns;
 
 pub use delilah_core::{AgentKind, PhaseAgents};
 pub use events::{AgentEvent, Capabilities, FailureKind, Signal};

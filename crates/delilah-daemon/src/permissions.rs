@@ -874,6 +874,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             };
             self.app.store.create_session(&record).await.unwrap();
             self
@@ -1628,6 +1629,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();

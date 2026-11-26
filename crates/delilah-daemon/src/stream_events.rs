@@ -935,6 +935,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();

@@ -154,6 +154,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: Some(Step::Implement),
+                agent: None,
             })
             .await
             .unwrap();
@@ -243,6 +244,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: Some(delilah_core::Step::Review),
+                agent: None,
             })
             .await
             .unwrap();

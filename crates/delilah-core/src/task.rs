@@ -479,6 +479,15 @@ pub struct Task {
     /// `agent-models` preference).
     #[serde(default)]
     pub model: Option<crate::AgentModel>,
+    /// The coding agent that runs the task; `None` is Claude.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::AgentKind>,
+    /// Per-phase agents (saving mode only); a phase without an entry uses `agent`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_agents: Option<crate::PhaseAgents>,
+    /// The model for a non-Claude agent (free text); Claude keeps `model`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_model: Option<String>,
     /// When the task was created.
     #[serde(default = "Utc::now")]
     pub created_at: DateTime<Utc>,
@@ -522,6 +531,9 @@ impl Task {
             ci_autofix: false,
             allowed_tools: Vec::new(),
             model: None,
+            agent: None,
+            phase_agents: None,
+            agent_model: None,
             created_at: Utc::now(),
             finished_at: None,
             kind: crate::hierarchy::TaskKind::Normal,

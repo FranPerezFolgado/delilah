@@ -212,6 +212,7 @@ async fn open_for(
         read_only,
         conversation,
         step: None,
+        agent: None,
     };
     app.store.create_session(&record).await?;
     let prompt = prompt.as_deref();
@@ -446,6 +447,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             };
             app.store.create_session(&record).await.unwrap();
             let mut cmd = CommandBuilder::new("bash");
@@ -568,6 +570,7 @@ mod tests {
             read_only: true,
             conversation: false,
             step: None,
+            agent: None,
         };
         assert_eq!(view(&app, project).await.runtime, RuntimeKind::Pty);
     }

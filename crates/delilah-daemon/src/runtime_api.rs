@@ -394,6 +394,7 @@ mod tests {
             read_only: false,
             conversation: false,
             step: None,
+            agent: None,
         };
         app.store.create_session(&record).await.unwrap();
         let (runtime, events): (delilah_agents::runtime::Runtime, _) = if chat {

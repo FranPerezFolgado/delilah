@@ -791,6 +791,7 @@ async fn try_start<L: Launcher>(
         read_only: false,
         conversation: false,
         step: Some(step),
+        agent: None,
     };
     let from = old.as_ref().map(|s| s.id.as_str()).unwrap_or("");
     let new = app
@@ -979,6 +980,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: Some(Step::Plan),
+                agent: None,
             })
             .await
             .unwrap();
@@ -1401,6 +1403,7 @@ mod tests {
             read_only: false,
             conversation: false,
             step: Some(Step::Implement),
+            agent: None,
         };
         app.store
             .hand_over(key.as_str(), "plan-1", &new)
@@ -2026,6 +2029,7 @@ mod tests {
             read_only: false,
             conversation: false,
             step: Some(step),
+            agent: None,
         };
         app.store
             .hand_over(key.as_str(), "plan-1", &new)

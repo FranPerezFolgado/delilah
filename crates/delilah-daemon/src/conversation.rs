@@ -1099,6 +1099,7 @@ mod tests {
             read_only: false,
             conversation,
             step: None,
+            agent: None,
         }
     }
 

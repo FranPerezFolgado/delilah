@@ -745,6 +745,7 @@ pub(crate) async fn start_agent(
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await?;
         return Ok(());
@@ -1330,6 +1331,7 @@ fn first_session(
         read_only: false,
         conversation: false,
         step,
+        agent: None,
     };
     (session, prompt)
 }
@@ -2112,6 +2114,7 @@ mod tests {
             read_only: false,
             conversation: false,
             step: None,
+            agent: None,
         }
     }
 

@@ -601,6 +601,7 @@ mod tests {
                 read_only,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();
@@ -766,6 +767,7 @@ mod tests {
                 read_only: false,
                 conversation: true,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();
