@@ -16,9 +16,9 @@ parallel with US1 and Foundational. Its findings gate T042 onwards.
 
 ## Phase 1: Setup
 
-- [ ] T001 Create the folder `e2e/fixtures/agy/` with the observed stream-json samples from research.md Part 1: `ok.jsonl`, `write_file.jsonl`, `run_command.jsonl`, `resume.jsonl`, and `error_step_success.jsonl` (an `error_message` step inside a successful turn)
-- [ ] T002 [P] Add the `fake-agy` binary in `e2e/src/bin/fake-agy.rs`. It replays a scenario file (`--fake-dir`) as stream-json on stdout and records argv, cwd and env into `records/`. The scenarios are `ok`, `tools`, `login`, `quota`, `crash` (exit without `result`) and `hang` (never ends). Register it in `e2e/Cargo.toml`
-- [ ] T003 [P] Add a tripwire for the real `agy` and the env var `DELILAH_AGY_BIN` (pointing at `bin/agy-fake`) to the e2e environment in `e2e/src/env.rs`, following the `claude-fake` pattern (env.rs:140-177)
+- [X] T001 Create the folder `e2e/fixtures/agy/` with the observed stream-json samples from research.md Part 1: `ok.jsonl`, `write_file.jsonl`, `run_command.jsonl`, `resume.jsonl`, and `error_step_success.jsonl` (an `error_message` step inside a successful turn)
+- [X] T002 [P] Add the `fake-agy` binary in `e2e/src/bin/fake-agy.rs`. It replays a scenario file (`--fake-dir`) as stream-json on stdout and records argv, cwd and env into `records/`. The scenarios are `ok`, `tools`, `login`, `quota`, `crash` (exit without `result`) and `hang` (never ends). Register it in `e2e/Cargo.toml`
+- [X] T003 [P] Add a tripwire for the real `agy` and the env var `DELILAH_AGY_BIN` (pointing at `bin/agy-fake`) to the e2e environment in `e2e/src/env.rs`, following the `claude-fake` pattern (env.rs:140-177)
 
 ---
 
