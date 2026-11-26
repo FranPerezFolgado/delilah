@@ -103,8 +103,8 @@ it reaches "PR opened" with every phase recorded in the history.
    **Then** the run is cancelled, the turn ends, and the session can be continued.
 5. **Given** the daemon restarts while an Antigravity task is between turns, **When**
    the task is resumed, **Then** it continues the same Antigravity conversation.
-6. **Given** an Antigravity run exceeds the configured time limit, **When** the limit
-   is reached, **Then** the run is stopped and the task shows it timed out, as a
+6. **Given** an Antigravity turn runs longer than the time limit (2 hours unless
+   changed in Settings), **When** the limit is reached, **Then** the run is stopped and the task shows it timed out, as a
    resumable failure.
 
 ---
@@ -136,6 +136,11 @@ runs `agy`, and one created without a choice uses the default.
    task list, **Then** they can tell which agent runs it.
 5. **Given** Antigravity is chosen, **When** the user picks a model or effort,
    **Then** the choices are Antigravity's own, not Claude's.
+6. **Given** a Claude task whose turn has ended, **When** the user switches it to
+   Antigravity, **Then** Claude writes its notes, its session becomes a finished tab,
+   and a new Antigravity session starts in the same worktree pointed at the notes.
+7. **Given** a session is working, **When** the user tries to switch the agent,
+   **Then** it is refused with "wait for the turn to end or press Stop".
 
 ---
 
@@ -220,8 +225,11 @@ none names a Claude-only tool outside the Claude provider.
   run still ends correctly on its `result`.
 - The `agy` process dies without a `result`: the turn ends as a failure with the
   last error output, and the session is resumable if a conversation id was seen.
-- A task's agent is changed while a session is live: it applies to the next session
-  only; running sessions keep their agent.
+- A task's agent is changed while its session is working, or has a question or
+  permission waiting: the change is refused with "wait for the turn to end or press
+  Stop", as the chat/terminal switch does (FR-024).
+- The save-notes step of an agent change fails or the outgoing session is not live:
+  the new session starts anyway from the worktree and whatever notes exist.
 - Antigravity needs a permission in a mode where nobody can answer (autopilot): the
   task pauses with that reason, as autopilot does with Claude permission prompts.
 - The terminal view and features that need it (attach, switching to the terminal
@@ -239,6 +247,8 @@ none names a Claude-only tool outside the Claude provider.
 
 - Q: When can Antigravity auto-approve every permission? → A: Only with Antigravity's own `--sandbox`, which Delilah always adds when auto-approval is on (FR-009).
 - Q: How does an Antigravity task get the project's workflow commands? → A: First answered "a command per agent"; then superseded by the user: their own setup already adapts every skill and agent to Antigravity (and Codex), so Delilah sends the same commands unchanged and works only on what it launches (FR-019).
+- Q: Can a task's agent be changed after creation, and how? → A: Yes, at any time except mid-turn or with an ask waiting, as a handoff: save-notes in the outgoing session, then a new session with the new agent in the same worktree, seeded with the notes; conversations are never transferred between agents (what Conductor and Vibe Kanban do too) (FR-024).
+- Q: Default time limit for an Antigravity turn? → A: 2 hours per turn, configurable in Settings, 0 = no limit; Claude unchanged (FR-008).
 
 ## Requirements *(mandatory)*
 
@@ -271,8 +281,11 @@ none names a Claude-only tool outside the Claude provider.
   where reported, live text, usage and the conversation id.
 - **FR-007**: It MUST continue a conversation across turns, phases that share a
   session, and daemon restarts, using the conversation id.
-- **FR-008**: It MUST support the configured model and effort, a time limit per run,
-  cancellation from Stop, and structured output for the phases that need it.
+- **FR-008**: It MUST support the configured model and effort, cancellation from
+  Stop, structured output for the phases that need it, and a time limit per turn:
+  2 hours by default, set in Settings (0 means no limit). A turn that reaches it is
+  stopped and the task shows a resumable "timed out" failure. Claude sessions keep
+  having no limit.
 - **FR-009**: It MUST NOT auto-approve all permissions by default. Auto-approval MUST
   be an Antigravity setting, off by default; when it is on, every Antigravity run MUST
   also be sandboxed with Antigravity's own sandbox, and a run that cannot be
@@ -294,6 +307,14 @@ none names a Claude-only tool outside the Claude provider.
 - **FR-014**: Settings MUST offer a default agent for new tasks; unset means Claude.
 - **FR-015**: Task creation (UI, CLI, API, Jira import, idea proposals) MUST accept
   an agent that overrides the default; the task stores it.
+- **FR-024**: The user MUST be able to change a task's agent at any time, except while
+  its primary session is working or has a question or permission waiting (refused,
+  as the runtime switch is). The change MUST be a handoff: if the primary session is
+  live, Delilah types the save-notes command (when the `save-notes` preference is on),
+  then stops it and starts a new primary session with the new agent in the same
+  worktree, told where the notes are. The old session stays in the task as a
+  finished, reopenable tab with its own agent. A conversation is never moved from
+  one agent to another. Pending per-phase agents (FR-016) are kept.
 - **FR-016**: On a saving-mode task the user MUST be able to set an agent per phase;
   a phase without one uses the task's agent.
 - **FR-017**: At start, and when Settings is opened, Delilah MUST check which agent
