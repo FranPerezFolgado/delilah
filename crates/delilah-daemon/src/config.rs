@@ -23,6 +23,9 @@ pub struct Config {
     /// The `claude` binary for one-shot calls (`DELILAH_CLAUDE_BIN`, default `claude`);
     /// tests point it at a fake script.
     pub claude_bin: PathBuf,
+    /// The `agy` (Antigravity) binary (`DELILAH_AGY_BIN`, default `agy`); tests point it
+    /// at the fake one.
+    pub agy_bin: PathBuf,
     /// Program to run instead of `claude` (`DELILAH_AGENT_BIN`); only tests set it.
     pub agent_program: Option<PathBuf>,
     /// Claude's projects folder (`~/.claude/projects`), the only place a transcript is
@@ -46,10 +49,18 @@ fn claude_bin_from(value: Option<std::ffi::OsString>) -> PathBuf {
     }
 }
 
+/// The binary named by `DELILAH_AGY_BIN`, or `agy` when unset or empty.
+fn agy_bin_from(value: Option<std::ffi::OsString>) -> PathBuf {
+    match value {
+        Some(v) if !v.is_empty() => PathBuf::from(v),
+        _ => PathBuf::from("agy"),
+    }
+}
+
 impl Config {
     /// Reads `DELILAH_HOME` (default `~/.delilah`), `DELILAH_ADDR` (default
     /// 127.0.0.1:7420), `DELILAH_ALLOW_FILE_PROTOCOL=1`, `DELILAH_NOTIFY`,
-    /// `DELILAH_UI_ORIGIN`, `DELILAH_CLAUDE_BIN` and the test-only switches `DELILAH_AGENT_BIN`,
+    /// `DELILAH_UI_ORIGIN`, `DELILAH_CLAUDE_BIN`, `DELILAH_AGY_BIN` and the test-only switches `DELILAH_AGENT_BIN`,
     /// `DELILAH_SECRETS`, `DELILAH_JIRA_ALLOW_HTTP_LOOPBACK` and `DELILAH_PR_POLL_SECS`.
     pub fn from_env() -> Result<Self, String> {
         Self::from_vars(|k| std::env::var_os(k))
@@ -99,6 +110,7 @@ impl Config {
             },
         };
         let claude_bin = claude_bin_from(var_os("DELILAH_CLAUDE_BIN"));
+        let agy_bin = agy_bin_from(var_os("DELILAH_AGY_BIN"));
         let claude_projects = match var_os("HOME") {
             Some(user_home) => {
                 delilah_agents::transcript::projects_root_in(std::path::Path::new(&user_home))
@@ -113,6 +125,7 @@ impl Config {
             notify,
             ui_origin,
             claude_bin,
+            agy_bin,
             agent_program,
             claude_projects,
             gh_program,
@@ -160,6 +173,7 @@ impl Config {
             notify: false,
             ui_origin: None,
             claude_bin: PathBuf::from("claude"),
+            agy_bin: PathBuf::from("agy"),
             agent_program: None,
             claude_projects: Self::scratch_projects(),
             gh_program: None,
@@ -218,6 +232,23 @@ fn is_executable(path: &std::path::Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agy_bin_defaults_and_reads_the_given_path() {
+        assert_eq!(agy_bin_from(None), PathBuf::from("agy"));
+        assert_eq!(agy_bin_from(Some("".into())), PathBuf::from("agy"));
+        assert_eq!(
+            agy_bin_from(Some("/tmp/fake-agy".into())),
+            PathBuf::from("/tmp/fake-agy")
+        );
+        let cfg = Config::from_vars(|k| match k {
+            "HOME" => Some("/h".into()),
+            "DELILAH_AGY_BIN" => Some("/x/agy".into()),
+            _ => None,
+        })
+        .unwrap();
+        assert_eq!(cfg.agy_bin, PathBuf::from("/x/agy"));
+    }
 
     #[test]
     fn claude_bin_defaults_to_claude() {

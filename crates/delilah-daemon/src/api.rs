@@ -492,12 +492,31 @@ fn running_binary() -> (Option<String>, Option<u64>) {
 }
 
 /// A task as the API shows it: the stored task plus the progress of a parent task.
-#[derive(Debug, Serialize)]
+/// `agent` is always present (`"claude"` when the task has none); `phase_agents` and
+/// `agent_model` appear only when set.
+#[derive(Debug)]
 pub struct TaskDto {
-    #[serde(flatten)]
     pub task: Task,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub subtask_progress: Option<delilah_core::hierarchy::Progress>,
+}
+
+impl Serialize for TaskDto {
+    fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::Error;
+        let mut value = serde_json::to_value(&self.task).map_err(S::Error::custom)?;
+        let map = value
+            .as_object_mut()
+            .ok_or_else(|| S::Error::custom("a task is not an object"))?;
+        let agent = self.task.agent.unwrap_or(delilah_core::AgentKind::Claude);
+        map.insert("agent".into(), json!(agent));
+        if let Some(p) = &self.subtask_progress {
+            map.insert(
+                "subtask_progress".into(),
+                serde_json::to_value(p).map_err(S::Error::custom)?,
+            );
+        }
+        value.serialize(ser)
+    }
 }
 
 /// Tasks with the progress of their parent tasks: one progress query per parent task.
@@ -1179,6 +1198,27 @@ impl IntoResponse for ApiError {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn task_payload_always_carries_agent() {
+        let mut task = Task::new(TaskKey::new("PROJ-1"), "t", "project");
+        let dto = |t: &Task| TaskDto { task: t.clone(), subtask_progress: None };
+        let v = serde_json::to_value(dto(&task)).unwrap();
+        assert_eq!(v["agent"], "claude");
+        assert!(v.get("phase_agents").is_none() && v.get("agent_model").is_none());
+        task.agent = Some(delilah_core::AgentKind::Antigravity);
+        task.agent_model = Some("gemini".into());
+        task.phase_agents = Some(delilah_core::PhaseAgents {
+            plan: Some(delilah_core::AgentKind::Claude),
+            ..Default::default()
+        });
+        let v = serde_json::to_value(dto(&task)).unwrap();
+        assert_eq!(v["agent"], "antigravity");
+        assert_eq!(v["agent_model"], "gemini");
+        assert_eq!(v["phase_agents"], json!({"plan": "claude"}));
+        let text = serde_json::to_string(&dto(&task)).unwrap();
+        assert_eq!(text.matches("\"agent\":").count(), 1);
+    }
+
     use axum::body::Body;
     use axum::http::Request;
     use http_body_util::BodyExt;

@@ -4,6 +4,7 @@ import {
   type Health, type HistoryEntry, type InboxItem, type InboxKind, type JiraIssue, type MergeMethod, type PermissionCardEntry,
   type PrCheck, type PrSnapshot, type ReviewComment, type Session, type SetupInfo, type Task,
 } from "./api";
+import payloads from "./fixtures/agent-payloads.json";
 
 const item = (task: string, kind: InboxItem["kind"]): InboxItem =>
   ({ task, kind, title: task }) as InboxItem;
@@ -247,5 +248,18 @@ describe("request() error shapes", () => {
     expect([a.message, a.reason]).toEqual(["boom", undefined]);
     failWith(409, { error: "x", reason: "has-pr" });
     expect((await api.tasks().catch((x) => x)).reason).toBe("has-pr");
+  });
+});
+
+// Contract: the daemon's task and session payloads (fixtures/agent-payloads.json, whose
+// agent fields the daemon tests check) type-check against api.ts.
+describe("agent payloads", () => {
+  it("assigns to Task and Session, with agent always present", () => {
+    const task = payloads.task as Task;
+    const def = payloads.task_default as Task;
+    const session = payloads.session as Session;
+    expect([task.agent, task.agent_model, task.phase_agents]).toEqual(["antigravity", "gemini-3-pro", { plan: "claude", review: "antigravity" }]);
+    expect([def.agent, def.phase_agents, def.agent_model]).toEqual(["claude", undefined, undefined]);
+    expect(session.agent).toBe("antigravity");
   });
 });

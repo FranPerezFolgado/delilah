@@ -60,6 +60,11 @@ export interface ModelSuggestion {
   source: "heuristic" | "claude";
 }
 
+/** The coding agent behind a task or session. */
+export type AgentKind = "claude" | "antigravity";
+/** Per-phase agents (saving mode only); a phase without an entry uses the task's `agent`. */
+export interface PhaseAgents { plan?: AgentKind; implement?: AgentKind; review?: AgentKind }
+
 export interface Task {
   key: string;
   /** When the task was created (RFC 3339). */
@@ -73,6 +78,12 @@ export interface Task {
   /** The first message when `workflow` is `prompt`; null otherwise. */
   start_message?: string | null;
   phase: string | null;
+  /** The agent that runs the task; the daemon always sends it ("claude" when none was chosen). */
+  agent?: AgentKind;
+  /** Per-phase agents; absent when the task has none. */
+  phase_agents?: PhaseAgents;
+  /** The model of a non-Claude agent (free text); absent for Claude. */
+  agent_model?: string;
   status: TaskStatus;
   /** What the user keeps with the task; handed to the agent on start. */
   notes?: string | null;
@@ -461,6 +472,8 @@ export interface Session {
   conversation: boolean;
   /** The saving-mode step it works on, if any. */
   step: Step | null;
+  /** The agent that runs it; the daemon always sends it ("claude" when none was recorded). */
+  agent?: AgentKind;
   /** The live process's runtime, else the one it would launch with. "stream": chat mode, no terminal. */
   runtime?: "pty" | "stream";
   /** What the next launch uses: `runtime_override`, else the task's chat mode. */

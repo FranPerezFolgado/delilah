@@ -1,0 +1,61 @@
+{
+  "task": {
+    "key": "PROJ-1",
+    "created_at": "2026-11-01T10:00:00Z",
+    "finished_at": null,
+    "title": "Add login",
+    "project": "demo",
+    "workflow": "project",
+    "phase": null,
+    "status": {
+      "type": "queued"
+    },
+    "agent": "antigravity",
+    "agent_model": "gemini-3-pro",
+    "phase_agents": {
+      "plan": "claude",
+      "review": "antigravity"
+    },
+    "saving_mode": false,
+    "handoff": null,
+    "title_source": "initial",
+    "previous_title": null,
+    "branch_error": null
+  },
+  "task_default": {
+    "key": "PROJ-2",
+    "created_at": "2026-11-01T10:00:00Z",
+    "finished_at": null,
+    "title": "Fix typo",
+    "project": null,
+    "workflow": "project",
+    "phase": null,
+    "status": {
+      "type": "queued"
+    },
+    "agent": "claude",
+    "saving_mode": false,
+    "handoff": null,
+    "title_source": "initial",
+    "previous_title": null,
+    "branch_error": null
+  },
+  "session": {
+    "id": "s1",
+    "task": "PROJ-1",
+    "kind": "claude",
+    "label": "main",
+    "primary": true,
+    "closed": false,
+    "live": false,
+    "read_only": false,
+    "state": null,
+    "conversation": false,
+    "step": null,
+    "effective_runtime": "stream",
+    "runtime_override": null,
+    "last_activity_at": null,
+    "last_message": null,
+    "agent": "antigravity"
+  }
+}

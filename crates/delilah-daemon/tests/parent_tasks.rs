@@ -115,6 +115,7 @@ impl Env {
             notify: false,
             ui_origin: None,
             claude_bin: "claude".into(),
+            agy_bin: "agy".into(),
             agent_program: Some(fake),
             claude_projects: home.join("claude-projects"),
             gh_program: None,

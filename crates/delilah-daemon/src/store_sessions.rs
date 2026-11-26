@@ -67,7 +67,9 @@ pub struct SessionRecord {
     pub conversation: bool,
     /// The step of the saving-mode chain it runs; `None` for any other session.
     pub step: Option<Step>,
-    /// The agent that runs it, set at spawn; `None` is Claude.
+    /// The agent that runs it, set at spawn; `None` is Claude. Not serialized: the API
+    /// shows it through `SessionView::agent`, which is never null.
+    #[serde(skip)]
     pub agent: Option<AgentKind>,
 }
 

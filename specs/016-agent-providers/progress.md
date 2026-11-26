@@ -8,9 +8,9 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-01 | 1 | 1A | done | 1 | f594fe0 | |
 | WP-02 | 2 | 2A | done | 1 | 815a8d0 | test-only; phase review skipped |
 | WP-03 | 3 | 3A | done | 1 | 6e96a03 | |
-| WP-04 | 3 | 3B | done | 1 | PLACE | |
-| WP-05 | 3 | 3B | done | 1 | PLACE | |
-| WP-06 | 3 | 3C | pending | 0 | | |
+| WP-04 | 3 | 3B | done | 1 | fb8759b | |
+| WP-05 | 3 | 3B | done | 1 | fb8759b | |
+| WP-06 | 3 | 3C | done | 1 | PLACE | |
 | WP-07 | 4 | 4A | pending | 0 | | |
 | WP-08 | 5 | 5A | pending | 0 | | |
 | WP-09 | 5 | 5A | pending | 0 | | |
