@@ -181,6 +181,29 @@ describe("ConversationView", () => {
     expect(await findByText("Detenida: detuviste a Claude.")).toBeTruthy();
   });
 
+  it("uses the agent's name for an Antigravity session", async () => {
+    const agy = session({ agent: "antigravity" });
+    const a = setup(conv([{ id: "m1", at: "", kind: "marker", marker: "stopped" }]), agy);
+    expect(await a.findByText("Detenida: detuviste a Antigravity.")).toBeTruthy();
+    cleanup();
+    const b = setup(conv([], { needs_terminal: true }), agy);
+    expect(await b.findByText("Antigravity espera en la terminal")).toBeTruthy();
+    cleanup();
+    const c = setup(conv([], { transcript: "pending" }), { ...agy, conversation: false });
+    expect(await c.findByText("Esperando la conversación de Antigravity…")).toBeTruthy();
+    cleanup();
+    setLanguage("en");
+    const d = setup(conv([{ id: "m1", at: "", kind: "marker", marker: "stopped" }]), agy);
+    expect(await d.findByText("Stopped: you stopped Antigravity.")).toBeTruthy();
+  });
+
+  it("renders an unknown agy tool with the generic card", async () => {
+    const entry = { id: "t1", at: "", kind: "tool", tool: "agy_unknown_tool", summary: "Hace algo", input: { a: 1 }, is_error: false } as unknown as ConversationEntry;
+    const { findByText, getByRole } = setup(conv([entry]), session({ agent: "antigravity" }));
+    fireEvent.click(await findByText("Hace algo"));
+    expect(getByRole("group").textContent).toContain("agy_unknown_tool");
+  });
+
   it("shows the ⌘↵ hint on Enviar", async () => {
     const { findByRole } = setup(conv());
     expect((await findByRole("button", { name: /Enviar/ })).textContent).toContain("⌘↵");

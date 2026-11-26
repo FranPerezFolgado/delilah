@@ -10,10 +10,10 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-03 | 3 | 3A | done | 1 | 6e96a03 | |
 | WP-04 | 3 | 3B | done | 1 | fb8759b | |
 | WP-05 | 3 | 3B | done | 1 | fb8759b | |
-| WP-06 | 3 | 3C | done | 1 | PLACE | |
+| WP-06 | 3 | 3C | done | 1 | b1a6b37 | |
 | WP-07 | 4 | 4A | pending | 0 | | |
 | WP-08 | 5 | 5A | pending | 0 | | |
-| WP-09 | 5 | 5A | pending | 0 | | |
+| WP-09 | 5 | 5A | done | 1 | PLACE | |
 | WP-10 | 5 | 5B | pending | 0 | | |
 | WP-11 | 5 | 5C | pending | 0 | | |
 | WP-12 | 6 | 6A | pending | 0 | | |
@@ -41,3 +41,8 @@ Recorded by WP-02 (T008), with the Claude-pinning tests of T004-T007 already in.
 | `cargo test --workspace` | pass: 1687 tests, 0 failed (delilah-daemon lib: 1179 with the WP-02 follow-up tests; delilah-e2e included: 85 + 4) |
 | `cargo test -p delilah-e2e` | pass: 89 tests (85 + 4), 0 failed |
 | `cd app && npx vitest run` | pass: 115 files, 1368 tests, 0 failed (after `npm ci`) |
+| 3 | spec-compliance | MEDIUM | T016 contract test weak: fixture hand-written, no daemon test checks it; comment at api.test.ts:254 is false | app/src/api.test.ts |
+| 3 | architecture | MEDIUM | store.rs/api.rs keep growing; put agent persistence in store_sessions.rs or a new module | store.rs, api.rs |
+| 3 | architecture | LOW | Capabilities (events.rs) split from capabilities() (provider.rs); "None = Claude" repeated at readers (add agent_kind() helpers); TurnSession::wait resolves only on kill (WP-08 must track real exit) | agents/ |
+| 3 | contract | LOW | TS `agent?` optional while daemon always sends it | app/src/api.ts |
+| 3 | migration | LOW | Unknown agent name / invalid phase_agents JSON silently read as Claude (add warn log); set_agents clears on None (document) | store.rs |

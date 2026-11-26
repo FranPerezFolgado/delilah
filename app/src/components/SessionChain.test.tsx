@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { api, type Handoff, type Session, type Step, type Task } from "../api";
 import { setLanguage } from "../i18n";
 import { SessionChain } from "./SessionChain";
+import { sessionName } from "../chain";
 
 const task = (handoff: Handoff | null = null): Task => ({
   created_at: "2026-01-01T00:00:00Z", finished_at: null, key: "PROJ-1",
@@ -33,6 +34,17 @@ beforeEach(() => setLanguage("es"));
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe("session tab name", () => {
+  const main = (over: Partial<Session>): Session => ({ ...sess("a", "plan", true), step: null, ...over });
+  it("names the primary after its agent", () => {
+    expect(sessionName(main({}))).toBe("Claude principal");
+    expect(sessionName(main({ agent: "claude" }))).toBe("Claude principal");
+    expect(sessionName(main({ agent: "antigravity" }))).toBe("Antigravity principal");
+    setLanguage("en");
+    expect(sessionName(main({ agent: "antigravity" }))).toBe("Main Antigravity");
+  });
 });
 
 describe("SessionChain", () => {

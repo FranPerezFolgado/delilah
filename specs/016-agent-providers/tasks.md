@@ -92,7 +92,7 @@ Implementation:
 - [ ] T037 [US3] In `daemon/runtime_api.rs`, `POST /sessions/{id}/runtime` with `terminal` returns 409 `chat_only_agent` for Antigravity sessions. Add a test
 - [ ] T038 [US3] Check capabilities in `daemon/autopilot/ask.rs` and `daemon/permissions.rs`: with no `questions` or `permission_answers`, the flow carries on (FR-021) without waiting for a card. Add a test
 - [ ] T039 [US3] (FR-013, SC-003) Add the e2e tests in `e2e/tests/antigravity.rs`. A chat task on Antigravity shows live text and tool steps and stops on Stop. A phased saving-mode task on autopilot goes through plan, implement and review handoffs (the save-notes command is typed unchanged, FR-019) and reaches a draft PR. A session resumed after a daemon restart works
-- [ ] T040 [US3] Make the session tab name and the conversation-view strings neutral. In `app/src/chain.ts:21`, "Claude principal" becomes "<agent> principal". In `app/src/components/ConversationView.tsx` (lines 273, 329, 417), the strings use the session's agent name, and unknown agy tools fall back to the generic card in `ToolCard`. Add ES/EN entries to `app/src/i18n/en/ConversationView.ts`, and tests in `ConversationView.test.tsx` and `SessionChain.test.tsx`
+- [X] T040 [US3] Make the session tab name and the conversation-view strings neutral. In `app/src/chain.ts:21`, "Claude principal" becomes "<agent> principal". In `app/src/components/ConversationView.tsx` (lines 273, 329, 417), the strings use the session's agent name, and unknown agy tools fall back to the generic card in `ToolCard`. Add ES/EN entries to `app/src/i18n/en/ConversationView.ts`, and tests in `ConversationView.test.tsx` and `SessionChain.test.tsx`
 
 **Checkpoint**: MVP; the Antigravity autopilot reaches a draft PR with the fake agent.
 
