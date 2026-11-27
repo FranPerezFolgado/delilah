@@ -46,15 +46,14 @@ One JSON object per line, tagged by `event`:
 - Settings has a `permissionOverrides` key (example in agy's builtin skills: `["command(npm test)"]`). `--settings` takes a per-session JSON object and never saves it.
 - Consequence: FR-009's premise ("off by default" means agy asks) does not hold for print mode. See decision D6.
 
-### Still open, for the investigation task (US2)
+### Still open
 
-- (d) the not-logged-in and quota-exhausted output (needs a logged-out `HOME` and, for quota, a real or simulated exhaustion);
-- (e) what SIGINT or SIGTERM does mid-turn (partial `result`? exit code?);
-- (f) `--json-schema` → is it `result.structured_output`?;
-- (g) slash-command and skill expansion in print mode and where agy looks for them;
-- whether `permissionOverrides` / `toolPermission` in `--settings` can deny or limit tools in print mode, and what `--sandbox` restricts;
-- the `--input-format stream-json` long-lived process;
-- the `--effort` values and `agy models` output.
+Nothing. The investigation task (US2) answered (a) to (g) on `agy` 1.5.18; the findings
+and what could not be observed (no logged-in profile on the spike machine) are in
+[docs/archive/spikes/2026-11-26-antigravity-headless.md](../../docs/archive/spikes/2026-11-26-antigravity-headless.md).
+Corrections to this part: `permissionOverrides` is a `PreToolUse` hook output field, not
+a settings key; `--settings` accepts `permissions` (`allow`/`deny`/`ask`), `toolPermission`
+and `agentMode`, but not `hooks`.
 
 ## Part 2 — Decisions
 
@@ -71,7 +70,8 @@ One JSON object per line, tagged by `event`:
 ### D3. Antigravity runs one process per turn, resumed with `--conversation`
 - **Decision**: a new runtime variant `Runtime::Turns(Arc<TurnSession>)` in `delilah-agents`. `send_prompt` spawns `agy -p <text> --output-format stream-json [--conversation <id>] …` in the worktree; Stop kills the process group; exit without a `result` is a failure (FR-012a, edge cases). The conversation id from `init` is stored on the session (`sessions.conversation`, already there).
 - **Rationale**: observed to work; simplest crash and restart story (nothing long-lived to reattach); a timeout is just killing the turn.
-- **Alternatives**: a long-lived `--input-format stream-json` process (mirrors Claude's `StreamSession`). It stays the upgrade path if the investigation shows it is better. ACP (`agy acp`) is richer (permission requests!) but heavier; noted as the route to real approvals.
+- **Spike result**: the long-lived process takes `{"event":"user","message":{"content":"…"}}` lines, but a turn that hits `--print-timeout` ends as `SUCCESS` with an empty response, and agy does not exit by itself after a `result`; no gain for Delilah. Always pass `--print-timeout` (or enforce `turn_limit_minutes`), kill the process group after the `result`, and read `finished_reason`. SIGINT/SIGTERM give a partial `result` (`ERROR`, `interrupted`, exit 1) and the conversation id stays usable.
+- **Alternatives**: a long-lived `--input-format stream-json` process (mirrors Claude's `StreamSession`). Not chosen after the spike (see above); it stays an option. ACP (`agy acp`) is richer (permission requests!) but heavier; noted as the route to real approvals.
 
 ### D4. Delilah stores the Antigravity conversation itself
 - **Decision**: Antigravity text, tool steps and user prompts become `conversation_entries` rows (the table idea conversations use, migration 0014), so the conversation view and history work through the existing `conversation.rs` "stored entries" path with no transcript file. Raw stdout and stderr go to `<task folder>/sessions/<session-id>.agy.jsonl` / `.stderr` (FR-012).
@@ -83,7 +83,7 @@ One JSON object per line, tagged by `event`:
 
 ### D6. Permissions: Antigravity needs an explicit opt-in (approved by the user 2026-11-26)
 - **Finding**: in print mode agy runs edits and shell commands without asking, `--sandbox` does not confine writes, and there is no headless approval channel. So "off by default" can't mean "agy asks".
-- **Proposed decision**: Antigravity is **disabled until the user turns on "Allow Antigravity to run without asking"** in Settings (one switch, off by default, with a short warning). When it is on, every run gets `--sandbox` (FR-009 as clarified) plus any deny rules the investigation finds work in `--settings`. `--dangerously-skip-permissions` is never passed unless the investigation shows the default mode blocks something that the opt-in should allow. Plan steps may use `--mode plan`, if the investigation confirms plan-mode output is usable.
+- **Proposed decision**: Antigravity is **disabled until the user turns on "Allow Antigravity to run without asking"** in Settings (one switch, off by default, with a short warning). When it is on, every run gets `--sandbox` (FR-009 as clarified) plus deny rules passed as `--settings '{"permissions":{"deny":[…]}}'` (spike: accepted and listed by `/permissions`, replaces the profile's `deny` array, whether it blocks a tool in print mode is unverified without a login). `permissionOverrides` is not a settings key; a hard deny needs a `PreToolUse` hook in `.agents/hooks.json`, which Delilah does not write into the worktree. `--dangerously-skip-permissions` is never passed unless the investigation shows the default mode blocks something that the opt-in should allow. Plan steps may use `--mode plan`, if the investigation confirms plan-mode output is usable.
 - **Rationale**: keeps FR-009's intent (nothing runs unattended without consent) given the observed behaviour; recorded as a decision (FR-023, US2 scenario 2).
 - **Alternatives**: (a) treat agy's default as "manual" (silently unattended: rejected); (b) use ACP to get real permission requests (a larger runtime; noted as future work).
 
@@ -109,7 +109,7 @@ One JSON object per line, tagged by `event`:
 - **Decision**: audit the text Delilah writes (autopilot notes, autofix, limit resume, PR forwarding, handoff notes). Shared wording moves to neutral phrasing; anything Claude-only (`AskUserQuestion`, `TodoWrite`, "Claude") comes from `Provider::text(…)`, and the Claude provider returns exactly today's string (parity test per string). Workflow commands and `/save-session` are sent unchanged (FR-019).
 
 ### D12. Failure states
-- **Decision**: `Provider::classify_failure(exit, stderr, last_result)` → `NeedsLogin | QuotaExhausted{resets_at?} | TimedOut | Crashed | Other`. NeedsLogin and QuotaExhausted map to existing flows: an attention item / Inbox (`Signal::NeedsUser` with a reason) and `Event::LimitReached{resume_at}` (resume_at = reset, or now + 1 h if unknown, retried by the scheduler). The patterns come from the investigation's (d) output and live in `antigravity.rs` with fixture tests.
+- **Decision**: `Provider::classify_failure(exit, stderr, last_result)` → `NeedsLogin | QuotaExhausted{resets_at?} | TimedOut | Crashed | Other`. NeedsLogin and QuotaExhausted map to existing flows: an attention item / Inbox (`Signal::NeedsUser` with a reason) and `Event::LimitReached{resume_at}` (resume_at = reset, or now + 1 h if unknown, retried by the scheduler). The patterns live in `antigravity.rs` with fixture tests (`fixtures/agy/login.jsonl|stderr`, `quota.jsonl`). Observed: logged out = no `init`, one `result` `ERROR` "authentication failed or timed out", exit 1 after ~60 s, OAuth URL on stderr (`Authentication required`) → `NeedsLogin`; interrupted = `ERROR` "interrupted", exit 1 → stop, not a crash; `print_timeout` (`finished_reason`, may be `SUCCESS` with empty response) → `TimedOut`; `init` then a silent hang → `TimedOut` by the turn limit. Quota is constructed from agy's changelog (`exhausted your quota`, `prepaid balance`, `RESOURCE_EXHAUSTED`); a reset time is not guaranteed, so the now + 1 h fallback stays.
 
 ### D13. Tests use a fake `agy`
 - **Decision**: a `fake-agy` binary in the e2e crate's fake-agent package replays scripted stream-json (the observed shapes above, fixtures in `crates/delilah-e2e/fixtures/agy/`), including error cases (login, quota, crash, hang), behind `DELILAH_AGY_BIN`. A tripwire stops the real `agy` from running in tests.

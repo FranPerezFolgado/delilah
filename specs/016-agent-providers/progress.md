@@ -11,9 +11,9 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-04 | 3 | 3B | done | 1 | fb8759b | |
 | WP-05 | 3 | 3B | done | 1 | fb8759b | |
 | WP-06 | 3 | 3C | done | 1 | b1a6b37 | |
-| WP-07 | 4 | 4A | pending | 0 | | |
+| WP-07 | 4 | 4A | done | 1 | PLACE | spike: no logged-in agy; (b),(c),(f) not observed, quota.jsonl constructed |
 | WP-08 | 5 | 5A | pending | 0 | | |
-| WP-09 | 5 | 5A | done | 1 | PLACE | |
+| WP-09 | 5 | 5A | done | 1 | 8ada087 | |
 | WP-10 | 5 | 5B | pending | 0 | | |
 | WP-11 | 5 | 5C | pending | 0 | | |
 | WP-12 | 6 | 6A | pending | 0 | | |

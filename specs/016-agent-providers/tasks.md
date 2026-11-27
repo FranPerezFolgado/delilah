@@ -56,15 +56,15 @@ parallel with US1 and Foundational. Its findings gate T042 onwards.
 **Independent test**: every item in the spike doc has an observed answer, and `research.md` "Still open" is empty.
 Run the probes in a scratch folder outside the repo; never write into `~/.gemini`.
 
-- [ ] T017 [P] [US2] (d) Capture the not-logged-in output by running with an empty `HOME` (or `--settings` pointing at an empty profile): stdout, stderr, exit code and the `result` status. Save the sample to `e2e/fixtures/agy/login.jsonl` plus `login.stderr`
-- [ ] T018 [P] [US2] (d) Find the quota-exhausted output: look in the agy logs, the docs and `agy --help` for its error shape. If it can't be reproduced, write down where the shape came from. Save `e2e/fixtures/agy/quota.jsonl`, and record whether a reset time is given
-- [ ] T019 [P] [US2] (e) Send SIGINT and then SIGTERM mid-turn, and record whether a partial `result` arrives, the exit code, and whether the conversation can be resumed afterwards
-- [ ] T020 [P] [US2] (f) Run `--json-schema` with a small schema and record where the structured output lands in `result`
-- [ ] T021 [P] [US2] (g) Check slash-command and skill expansion in print mode (`/save-session`, a project workflow command), where agy looks for them, and what `--disable-slash-commands` changes
-- [ ] T022 [P] [US2] (c) Find out whether `--settings '{"permissionOverrides":…}'` and `toolPermission` can deny or limit `run_command` and file writes in print mode, and what `--sandbox` restricts (network, binaries). This decides the deny rules in D6
-- [ ] T023 [P] [US2] (b) Try the long-lived process with `--input-format stream-json`: several turns, interrupting, and what happens at exit. Record whether it beats one process per turn (D3)
-- [ ] T024 [P] [US2] Record the `agy models` output, the `--effort` values and `agy --version`
-- [ ] T025 [US2] Write `docs/archive/spikes/2026-11-26-antigravity-headless.md` (findings (a) to (g) and the version), update `research.md` (empty "Still open"; adjust D3, D6 and D12 if needed), and add decisions D1 to D13 to `docs/decisions.md`, with anything cut and why
+- [X] T017 [P] [US2] (d) Capture the not-logged-in output by running with an empty `HOME` (or `--settings` pointing at an empty profile): stdout, stderr, exit code and the `result` status. Save the sample to `e2e/fixtures/agy/login.jsonl` plus `login.stderr`
+- [X] T018 [P] [US2] (d) Find the quota-exhausted output: look in the agy logs, the docs and `agy --help` for its error shape. If it can't be reproduced, write down where the shape came from. Save `e2e/fixtures/agy/quota.jsonl`, and record whether a reset time is given
+- [X] T019 [P] [US2] (e) Send SIGINT and then SIGTERM mid-turn, and record whether a partial `result` arrives, the exit code, and whether the conversation can be resumed afterwards
+- [X] T020 [P] [US2] (f) Run `--json-schema` with a small schema and record where the structured output lands in `result`
+- [X] T021 [P] [US2] (g) Check slash-command and skill expansion in print mode (`/save-session`, a project workflow command), where agy looks for them, and what `--disable-slash-commands` changes
+- [X] T022 [P] [US2] (c) Find out whether `--settings '{"permissionOverrides":…}'` and `toolPermission` can deny or limit `run_command` and file writes in print mode, and what `--sandbox` restricts (network, binaries). This decides the deny rules in D6
+- [X] T023 [P] [US2] (b) Try the long-lived process with `--input-format stream-json`: several turns, interrupting, and what happens at exit. Record whether it beats one process per turn (D3)
+- [X] T024 [P] [US2] Record the `agy models` output, the `--effort` values and `agy --version`
+- [X] T025 [US2] Write `docs/archive/spikes/2026-11-26-antigravity-headless.md` (findings (a) to (g) and the version), update `research.md` (empty "Still open"; adjust D3, D6 and D12 if needed), and add decisions D1 to D13 to `docs/decisions.md`, with anything cut and why
 
 **Checkpoint**: D6's deny rules and D12's patterns are known, so T042 and later can start.
 
