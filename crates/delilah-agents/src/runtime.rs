@@ -405,11 +405,18 @@ mod tests {
 
     #[tokio::test]
     async fn turns_runtime_answers_every_method_without_panicking() {
-        let rt = Runtime::Turns(Arc::new(TurnSession::new()));
+        let new = || {
+            Arc::new(TurnSession::new(
+                crate::antigravity::TurnLaunch::new("/nonexistent/agy", "/"),
+                None,
+            ))
+        };
+        let rt = Runtime::Turns(new());
         assert!(rt.as_pty().is_none());
         assert!(rt.as_stream().is_none());
         assert!(rt.same(&rt.clone()));
-        assert!(!rt.same(&Runtime::Turns(Arc::new(TurnSession::new()))));
+        assert!(!rt.same(&Runtime::Turns(new())));
+        // the binary does not exist: the prompt can't start a turn
         assert!(rt.send_prompt("hola").await.is_err());
         rt.stop().await.unwrap();
         assert!(!rt.has_exited());

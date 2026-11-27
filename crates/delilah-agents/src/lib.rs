@@ -1,5 +1,6 @@
 //! Agent adapters (Claude Code first): launch, resume and status detection.
 
+pub mod antigravity;
 pub mod branch_name;
 pub mod claude;
 pub mod env;
