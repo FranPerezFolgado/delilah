@@ -36,7 +36,14 @@ pub async fn session_live(
         .get(&id)
         .ok_or_else(|| ApiError::not_found(format!("session {id} is not running")))?;
     // Subscribed before the upgrade finishes, so nothing said after the request is lost.
-    let events = live.runtime.as_stream().map(|s| s.subscribe());
+    let events = match live.runtime.as_stream() {
+        Some(s) => Some(s.subscribe()),
+        // Antigravity's text comes from its pump, in the same shape.
+        None if matches!(live.runtime, delilah_agents::runtime::Runtime::Turns(_)) => {
+            Some(crate::agent_events::subscribe_text(&id))
+        }
+        None => None,
+    };
     let progress = live.subscribe_progress();
     Ok(ws.on_upgrade(move |mut socket| async move {
         match events {

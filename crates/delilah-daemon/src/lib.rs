@@ -1,6 +1,7 @@
 //! The always-running process: scheduler, hook server and API.
 
 mod actions;
+mod agent_events;
 mod activity;
 mod activity_log;
 pub mod api;
@@ -15,6 +16,7 @@ mod branching;
 mod changes;
 pub mod config;
 mod conversation;
+mod conversation_stored;
 pub mod events;
 mod files;
 pub mod gh;
@@ -43,6 +45,7 @@ pub mod preview;
 mod preview_api;
 mod progress;
 mod projects;
+mod providers;
 pub mod proposals;
 pub mod prs;
 mod run;

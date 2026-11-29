@@ -301,6 +301,10 @@ pub async fn get(
         entry["id"] = json!(entry["id"].to_string());
     }
     let mut stored: Vec<Value> = stored.as_array().cloned().unwrap_or_default();
+    // An Antigravity session has no transcript: its stored tool steps are its tools.
+    if record.agent == Some(delilah_core::AgentKind::Antigravity) {
+        crate::conversation_stored::shape(&mut stored);
+    }
     // The transcript has the same messages as the stored ones: hidden once it is there
     // (an idea keeps none of its own; a message not yet delivered stays in view).
     if has_transcript {

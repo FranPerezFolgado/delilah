@@ -223,7 +223,7 @@ pub(crate) fn arm_fallback(app: &AppState, live: crate::sessions::Live, task: &s
 }
 
 /// Resolves when the process is gone; never for a pump without a process to watch.
-async fn process_exit(runtime: Option<&Runtime>) {
+pub(crate) async fn process_exit(runtime: Option<&Runtime>) {
     match runtime {
         Some(runtime) => runtime.wait().await,
         None => std::future::pending().await,
@@ -391,7 +391,7 @@ fn mentions_limit(subtype: &str, result: Option<&str>) -> bool {
 
 /// The stream's way to the pause the `StopFailure` hook gives a terminal session. Not
 /// twice: a session already paused has been told.
-async fn pause_on_limit(app: &AppState, task: &str, session: &str) {
+pub(crate) async fn pause_on_limit(app: &AppState, task: &str, session: &str) {
     if app
         .sessions
         .get(session)
