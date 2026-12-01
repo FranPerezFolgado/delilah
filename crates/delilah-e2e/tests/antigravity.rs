@@ -84,8 +84,8 @@ fn wait_status(env: &Env, key: &str, want: &str) {
 #[cfg(feature = "e2e")]
 fn enable_agy(env: &Env) {
     let api = env.api();
-    api.set_preference("pref:antigravity", json!({ "allow_unattended": true }));
-    api.set_preference("pref:default-agent", json!("antigravity"));
+    api.set_preference("antigravity", json!({ "allow_unattended": true }));
+    api.set_preference("default-agent", json!("antigravity"));
 }
 
 // ── T039 (a): live text, tool steps, and Stop ────────────────────────────────

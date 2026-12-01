@@ -577,6 +577,7 @@ async fn create_task(
 ) -> Result<(StatusCode, Json<Task>), ApiError> {
     // Validate the agent before creating anything.
     crate::providers::check_agent(&app, body.new.agent).await?;
+    crate::providers::validate_arg("agent_model", body.new.agent_model.as_deref().unwrap_or(""))?;
     let mut task = build_task_with(&app, body.new, body.prompt).await?;
     task.chat_mode = body.chat_mode;
     app.store.create_task(&task).await?;
@@ -849,6 +850,7 @@ async fn update_task(
     check_autopilot(autopilot, saving_mode)?;
     // Validate the agent before any write; `None` = keep it as-is, so no check needed.
     crate::providers::check_agent(&app, agent).await?;
+    crate::providers::validate_arg("agent_model", agent_model.as_deref().unwrap_or(""))?;
     let view = view.as_deref().map(parse_view).transpose()?;
     if let Some(title) = &mut change.title {
         *title = title.trim().to_string();
@@ -1154,6 +1156,14 @@ impl ApiError {
 
     pub fn bad_request(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, message)
+    }
+
+    /// A 400 with a machine-readable `reason`.
+    pub fn bad_request_reason(message: impl Into<String>, reason: &str) -> Self {
+        Self {
+            reason: Some(reason.to_string()),
+            ..Self::bad_request(message)
+        }
     }
 
     pub fn not_found(message: impl Into<String>) -> Self {

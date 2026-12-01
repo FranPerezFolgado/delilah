@@ -25,12 +25,15 @@ fn validate_antigravity(value: &serde_json::Value) -> Result<(), ApiError> {
         return Ok(());
     }
     // Deserialize to validate types and reject unknown fields.
-    serde_json::from_value::<crate::providers::AgyPrefs>(value.clone()).map_err(|e| {
-        ApiError::bad_request(format!(
-            "`antigravity` must be an object with allow_unattended (bool), \
+    let prefs =
+        serde_json::from_value::<crate::providers::AgyPrefs>(value.clone()).map_err(|e| {
+            ApiError::bad_request(format!(
+                "`antigravity` must be an object with allow_unattended (bool), \
              turn_limit_minutes (u32), model (string?) and effort (string?): {e}"
-        ))
-    })?;
+            ))
+        })?;
+    crate::providers::validate_arg("model", prefs.model.as_deref().unwrap_or(""))?;
+    crate::providers::validate_arg("effort", prefs.effort.as_deref().unwrap_or(""))?;
     Ok(())
 }
 
@@ -316,6 +319,9 @@ mod tests {
             json!({ "allow_unattended": "yes" }),
             json!({ "turn_limit_minutes": -1 }),
             json!({ "unknown_field": true }),
+            json!({ "model": "--yolo" }),
+            json!({ "effort": "-x" }),
+            json!({ "model": "a b" }),
         ] {
             let (code, _) = call(&app, "PUT", uri, Some(bad.clone())).await;
             assert_eq!(code, StatusCode::BAD_REQUEST, "{bad}");

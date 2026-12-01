@@ -1069,9 +1069,10 @@ export const api = {
   /** The agents' CLIs; `refresh` probes them again instead of using the daemon's cache. */
   getAgents: (refresh = false) => request<AgentsStatus>(`/api/v1/agents${refresh ? "?refresh=1" : ""}`),
   /** Moves the task to another agent: a new primary session continues from its notes.
+   *  Resolves to `{ session }`, the id of that new session.
    *  409 `busy`, `agent_unavailable` or `antigravity_not_allowed`; 400 when it is already that agent's. */
   setTaskAgent: (key: string, agent: AgentKind, model?: string) =>
-    post<{ session: Session }>(`/api/v1/tasks/${key}/agent`, { agent, ...(model ? { model } : {}) }),
+    post<{ session: string }>(`/api/v1/tasks/${key}/agent`, { agent, ...(model ? { model } : {}) }),
   preference: <T>(key: string) => request<T | null>(`/api/v1/preferences/${key}`),
   // Rejects (400) a bad key, a value over 64 KiB, and for `agent-permissions` anything
   // but "auto" | "default"; the stored value is kept.

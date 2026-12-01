@@ -266,6 +266,15 @@ enum Command {
         autopilot: AutopilotFlags,
         #[command(flatten)]
         autofix: AutofixFlags,
+        #[command(flatten)]
+        agent: AgentFlags,
+    },
+    /// Lists the agents (Claude, Antigravity): whether each CLI is installed, its version
+    /// and why it is not available.
+    Agents {
+        /// Probe the CLIs again instead of using the daemon's last result.
+        #[arg(long)]
+        refresh: bool,
     },
     /// Shows a task and its history.
     Show { key: String },
@@ -319,6 +328,8 @@ enum Command {
         autopilot: AutopilotFlags,
         #[command(flatten)]
         autofix: AutofixFlags,
+        #[command(flatten)]
+        agent: AgentFlags,
     },
     /// Opens the live terminal of a task's agent (Ctrl-] detaches). With `--parent
     /// <KEY>` it instead attaches a never-started normal task to that parent task.
@@ -393,6 +404,50 @@ enum Command {
     Task(TaskCommand),
 }
 
+/// Which agent runs a new task (`new`, `run`).
+#[derive(clap::Args, Debug, Default, Clone)]
+struct AgentFlags {
+    /// The agent that runs the task (default: the default agent in Settings, then Claude).
+    #[arg(long, value_parser = ["claude", "antigravity"])]
+    agent: Option<String>,
+    /// The model for the agent (Antigravity).
+    #[arg(long, value_name = "NAME")]
+    agent_model: Option<String>,
+}
+
+/// Adds `agent` and `agent_model` to a request body only when the user gave them.
+fn with_agent(mut body: serde_json::Value, flags: &AgentFlags) -> serde_json::Value {
+    if let Some(agent) = &flags.agent {
+        body["agent"] = json!(agent);
+    }
+    if let Some(model) = flags.agent_model.as_deref().filter(|m| !m.is_empty()) {
+        body["agent_model"] = json!(model);
+    }
+    body
+}
+
+/// One line per agent: name, availability, version and the reason it is not available.
+fn agents_table(agents: &[serde_json::Value]) -> String {
+    let mut out = format!(
+        "{:<12} {:<10} {:<16} {}\n",
+        "AGENT", "AVAILABLE", "VERSION", "REASON"
+    );
+    for a in agents {
+        out.push_str(&format!(
+            "{:<12} {:<10} {:<16} {}\n",
+            a["agent"].as_str().unwrap_or("?"),
+            if a["available"].as_bool().unwrap_or(false) {
+                "yes"
+            } else {
+                "no"
+            },
+            a["version"].as_str().unwrap_or("-"),
+            a["reason"].as_str().unwrap_or("")
+        ));
+    }
+    out
+}
+
 /// Sub-commands of `delilah task`.
 #[derive(Subcommand)]
 enum TaskCommand {
@@ -402,6 +457,7 @@ enum TaskCommand {
         /// The task key.
         key: String,
         /// The agent to use: `claude` or `antigravity`.
+        #[arg(value_parser = ["claude", "antigravity"])]
         agent: String,
         /// Optional model override for the new session.
         #[arg(long)]
@@ -1263,6 +1319,7 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
             saving,
             autopilot,
             autofix,
+            agent,
         } => {
             // A subtask takes the parent task's project and has a free key.
             let free = free || parent.is_some() || parent_task && key.is_none();
@@ -1284,12 +1341,15 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
             with_hierarchy(&mut body, parent_task, parent.as_deref());
             let task: Task = api.post(
                 "/api/v1/tasks",
-                &with_ci_autofix(
-                    with_autopilot(
-                        with_saving_mode(with_chat(body, chat), saving.choice()),
-                        autopilot.choice(),
+                &with_agent(
+                    with_ci_autofix(
+                        with_autopilot(
+                            with_saving_mode(with_chat(body, chat), saving.choice()),
+                            autopilot.choice(),
+                        ),
+                        autofix.choice(),
                     ),
-                    autofix.choice(),
+                    &agent,
                 ),
             )?;
             println!(
@@ -1350,6 +1410,7 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
             saving,
             autopilot,
             autofix,
+            agent,
         } => {
             let mut body = json!({
                 "key": key, "title": title.unwrap_or_default(), "project": project.unwrap_or_default(),
@@ -1357,12 +1418,15 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
                 "submodules": submodules, "branch": branch, "prompt": prompt,
             });
             with_choice(&mut body, choice(checkout, worktree));
-            let body = with_ci_autofix(
-                with_autopilot(
-                    with_saving_mode(with_chat(body, chat), saving.choice()),
-                    autopilot.choice(),
+            let body = with_agent(
+                with_ci_autofix(
+                    with_autopilot(
+                        with_saving_mode(with_chat(body, chat), saving.choice()),
+                        autopilot.choice(),
+                    ),
+                    autofix.choice(),
                 ),
-                autofix.choice(),
+                &agent,
             );
             let task: Task = api.post("/api/v1/runs", &body)?;
             println!(
@@ -1471,6 +1535,15 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
             }
         }
         Command::Jira(JiraCommand::Import(args)) => jira_import(api, &args)?,
+        Command::Agents { refresh } => {
+            let path = if refresh {
+                "/api/v1/agents?refresh=1"
+            } else {
+                "/api/v1/agents"
+            };
+            let agents: Vec<serde_json::Value> = api.get(path)?;
+            print!("{}", agents_table(&agents));
+        }
         Command::Task(TaskCommand::Agent { key, agent, model }) => {
             let mut body = json!({ "agent": agent });
             if let Some(m) = model.as_deref().filter(|m| !m.is_empty()) {
@@ -2770,6 +2843,59 @@ mod tests {
     // -------------------------------------------------------------------------
     // task agent tests
     // -------------------------------------------------------------------------
+
+    #[test]
+    fn new_and_run_carry_the_agent_flags_only_when_given() {
+        let body = |args: &[&str]| match Cli::try_parse_from(args).unwrap().command {
+            Command::New { agent, .. } | Command::Run { agent, .. } => {
+                with_agent(json!({"key": "K"}), &agent)
+            }
+            _ => panic!("not new/run"),
+        };
+        let b = body(&["delilah", "new", "K", "--title", "t", "--project", "p"]);
+        assert!(b.get("agent").is_none() && b.get("agent_model").is_none());
+        let b = body(&[
+            "delilah",
+            "new",
+            "K",
+            "--title",
+            "t",
+            "--project",
+            "p",
+            "--agent",
+            "antigravity",
+            "--agent-model",
+            "flash",
+        ]);
+        assert_eq!(
+            (b["agent"].as_str(), b["agent_model"].as_str()),
+            (Some("antigravity"), Some("flash"))
+        );
+        let b = body(&["delilah", "run", "K", "--agent", "claude"]);
+        assert_eq!(b["agent"], "claude");
+        assert!(Cli::try_parse_from(["delilah", "run", "K", "--agent", "gemini"]).is_err());
+        assert!(Cli::try_parse_from(["delilah", "task", "agent", "K", "gemini"]).is_err());
+    }
+
+    #[test]
+    fn agents_parses_refresh_and_prints_a_table() {
+        let parsed = Cli::try_parse_from(["delilah", "agents", "--refresh"]).unwrap();
+        assert!(matches!(parsed.command, Command::Agents { refresh: true }));
+        let table = agents_table(&[
+            json!({"agent": "claude", "available": true, "version": "2.1"}),
+            json!({"agent": "antigravity", "available": false, "reason": "not found"}),
+        ]);
+        let lines: Vec<&str> = table.lines().collect();
+        assert!(lines[0].starts_with("AGENT"));
+        assert!(
+            lines[1].contains("claude") && lines[1].contains("yes") && lines[1].contains("2.1")
+        );
+        assert!(
+            lines[2].contains("antigravity")
+                && lines[2].contains("no")
+                && lines[2].contains("not found")
+        );
+    }
 
     #[test]
     fn task_agent_parses_key_agent_and_optional_model() {

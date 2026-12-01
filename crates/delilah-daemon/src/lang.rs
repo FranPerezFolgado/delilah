@@ -39,6 +39,19 @@ pub fn builtin_start(lang: Lang) -> &'static str {
     }
 }
 
+/// Where `/save-session` leaves the notes of a session, relative to the workspace.
+pub const NOTES_DIR: &str = "docs/sessions";
+
+/// What the session that takes over after an agent change is told first: neutral, no
+/// agent's own vocabulary.
+pub fn continue_from_notes(lang: Lang, path: &str) -> String {
+    lang.pick(
+        "Continúa esta tarea desde tus notas en {path}: otra sesión las dejó al cambiar de agente.",
+        "Continue this task from your notes at {path}: a previous session left them when the agent changed.",
+    )
+    .replace("{path}", path)
+}
+
 /// The review step's prompt in the "Spec Kit (`/feature`)" preset (the one place
 /// that names `/review`).
 pub fn review_text(lang: Lang) -> &'static str {

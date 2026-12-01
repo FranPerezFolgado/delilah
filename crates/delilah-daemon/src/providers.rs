@@ -121,6 +121,41 @@ pub(crate) async fn check_agent(app: &AppState, agent: Option<AgentKind>) -> Res
     Ok(())
 }
 
+/// Checks the CLI of the agent a task is switched to: Antigravity as [`check_agent`]
+/// does; Claude must also be installed (409 `agent_unavailable`).
+pub(crate) async fn check_switch_target(app: &AppState, agent: AgentKind) -> Result<(), ApiError> {
+    if agent == AgentKind::Claude {
+        let program = app
+            .config
+            .agent_program
+            .as_deref()
+            .unwrap_or(&app.config.claude_bin);
+        if !agy_available(program) {
+            return Err(ApiError::conflict_reason(
+                format!(
+                    "the Claude CLI was not found ({}): install it or set DELILAH_CLAUDE_BIN",
+                    program.display()
+                ),
+                "agent_unavailable",
+            ));
+        }
+        return Ok(());
+    }
+    check_agent(app, Some(agent)).await
+}
+
+/// A model or effort name goes to the agent's command line: it must not look like a
+/// flag or carry whitespace and control characters (400).
+pub(crate) fn validate_arg(what: &str, value: &str) -> Result<(), ApiError> {
+    let v = value.trim();
+    if v.starts_with('-') || v.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(ApiError::bad_request(format!(
+            "`{what}` must not start with \"-\" or contain spaces or control characters"
+        )));
+    }
+    Ok(())
+}
+
 /// `GET /api/v1/agents[?refresh=1]`: the availability of each agent. With `refresh=1`
 /// re-runs the probe; otherwise the last cached result is returned (or a fresh probe if
 /// this is the first call).
@@ -257,7 +292,8 @@ pub(crate) async fn checked_agy_launch(
     app: &AppState,
     session: &SessionRecord,
 ) -> Result<TurnLaunch, ApiError> {
-    if !AgyPrefs::load(app).await.allow_unattended {
+    let prefs = AgyPrefs::load(app).await;
+    if !prefs.allow_unattended {
         return Err(ApiError::unprocessable(
             "Antigravity runs without asking for permission: allow it in Settings before using it",
         ));
@@ -267,6 +303,13 @@ pub(crate) async fn checked_agy_launch(
             "the Antigravity CLI was not found ({}): install it or set DELILAH_AGY_BIN",
             app.config.agy_bin.display()
         )));
+    }
+    // The values reach the CLI's arguments: whatever was stored without the API's
+    // checks (a run, an old preference) is refused here too.
+    validate_arg("model", prefs.model.as_deref().unwrap_or(""))?;
+    validate_arg("effort", prefs.effort.as_deref().unwrap_or(""))?;
+    if let Ok(Some(task)) = app.store.get_task(&TaskKey::new(&session.task)).await {
+        validate_arg("agent_model", task.agent_model.as_deref().unwrap_or(""))?;
     }
     agy_launch(app, session).await
 }
@@ -543,5 +586,15 @@ mod tests {
         let (code3, body3) = api_call(&app, "/api/v1/agents?refresh=1").await;
         assert_eq!(code3, axum::http::StatusCode::OK);
         assert_eq!(body3.as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn model_and_effort_names_cannot_look_like_flags() {
+        assert!(validate_arg("model", "").is_ok());
+        assert!(validate_arg("model", "gemini-3-flash").is_ok());
+        for bad in ["-x", "--yolo", " --yolo", "a b", "a\nb"] {
+            let e = validate_arg("model", bad).unwrap_err();
+            assert_eq!(e.status, axum::http::StatusCode::BAD_REQUEST, "{bad}");
+        }
     }
 }
