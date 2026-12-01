@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Task, UsageReport } from "../api";
 import type { ConnectionStatus } from "../connection";
 import { t } from "../i18n";
@@ -12,15 +13,23 @@ const nameOf = (n: string) => (NAMES[n] ? t(NAMES[n]) : n);
 
 const COUNTED: StatusFilter[] = ["run", "wait", "pause", "err"];
 
+/** `resets_at` arrives in epoch seconds; tolerate milliseconds. */
+const clock = (at: number) =>
+  new Date(at < 1e12 ? at * 1000 : at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
 export interface StatusBarProps {
   status: ConnectionStatus;
   tasks: Task[];
   usage: UsageReport | null;
   onFilter: (status: StatusFilter) => void;
   onLogs: () => void;
+  /** Autopilot pauses are Inbox items: their count opens it. */
+  onOpenInbox: () => void;
+  /** Shown next to Logs (the update pill). */
+  children?: ReactNode;
 }
 
-export function StatusBar({ status, tasks, usage, onFilter, onLogs }: StatusBarProps) {
+export function StatusBar({ status, tasks, usage, onFilter, onLogs, onOpenInbox, children }: StatusBarProps) {
   const up = status === "up";
   const counts: Record<StatusFilter, number> = { run: 0, wait: 0, pause: 0, err: 0 };
   for (const task of tasks) {
@@ -33,6 +42,7 @@ export function StatusBar({ status, tasks, usage, onFilter, onLogs }: StatusBarP
     pause: t("{n} en pausa", { n: counts.pause }),
     err: t("{n} con error", { n: counts.err }),
   };
+  const autopilot = tasks.filter((k) => k.autopilot?.state === "paused").length;
 
   return (
     <footer className="statusbar">
@@ -47,15 +57,26 @@ export function StatusBar({ status, tasks, usage, onFilter, onLogs }: StatusBarP
               {label[k]}
             </button>
           ))}
+          {autopilot > 0 && (
+            <button type="button" className="sb-btn sb-pause" onClick={onOpenInbox}>
+              {t("{n} con el autopiloto en pausa", { n: autopilot })}
+            </button>
+          )}
         </span>
       )}
       <span className="sb-usage">
         {usage ? (
           Object.entries(usage.rate_limits).map(([name, w]) => {
             const used = Math.round(w.used_percentage ?? 0);
+            const full = used >= 100;
             return (
-              <span key={name} className={used >= 80 ? "sb-hot" : undefined}>
+              <span
+                key={name}
+                className={full ? "sb-full" : used >= 80 ? "sb-hot" : undefined}
+                title={used >= 80 ? t("Quedan pocas peticiones en esta ventana de uso") : undefined}
+              >
                 {t("Claude")} {nameOf(name)} <span className="mono">{used} %</span>
+                {full && w.resets_at ? ` · ${t("vuelve a las {time}", { time: clock(w.resets_at) })}` : null}
               </span>
             );
           })
@@ -63,6 +84,7 @@ export function StatusBar({ status, tasks, usage, onFilter, onLogs }: StatusBarP
           <span>{t("Uso de Claude: llega con el primer turno de un agente")}</span>
         )}
       </span>
+      {children}
       <button type="button" className="sb-btn" onClick={onLogs}>{t("Logs")}</button>
     </footer>
   );

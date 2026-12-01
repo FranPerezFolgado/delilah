@@ -56,16 +56,46 @@ describe("Toast", () => {
     expect(qt("rápido")).toBeNull();
   });
 
-  it("errors and 'te espera' persist", () => {
+  it("an error without an action goes away after 12 s; one with an action and 'te espera' persist", () => {
     mount();
     act(() => {
       toast({ text: "fallo", kind: "error" });
+      toast({ text: "reintento", kind: "error", action: { label: "Reintentar", run: () => {} } });
       toast({ text: "espera", kind: "wait" });
     });
+    act(() => void vi.advanceTimersByTime(11900));
+    expect(document.querySelector(".toast-more")?.textContent).toBe("+2");
     act(() => void vi.advanceTimersByTime(60000));
+    expect(document.querySelector(".toast-more")?.textContent).toBe("+1");
     expand();
-    expect(qt("fallo")).not.toBeNull();
+    expect(qt("fallo")).toBeNull();
+    expect(qt("reintento")).not.toBeNull();
     expect(qt("espera")).not.toBeNull();
+  });
+
+  it("a keyed toast with a ttl expires, keeps its timer when re-pushed with the same text, and calls onExpire", () => {
+    mount();
+    const onExpire = vi.fn();
+    const onDismiss = vi.fn();
+    act(() => void toast({ key: "w", kind: "wait", text: "A te espera", ttl: 8000, onExpire, onDismiss }));
+    act(() => void vi.advanceTimersByTime(5000));
+    // A refresh pushes the same content again: the timer goes on.
+    act(() => void toast({ key: "w", kind: "wait", text: "A te espera", ttl: 8000, onExpire, onDismiss }));
+    act(() => void vi.advanceTimersByTime(3100));
+    expect(qt("A te espera")).toBeNull();
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("a keyed toast re-pushed with new text starts its ttl again", () => {
+    mount();
+    act(() => void toast({ key: "w", kind: "wait", text: "uno", ttl: 8000 }));
+    act(() => void vi.advanceTimersByTime(5000));
+    act(() => void toast({ key: "w", kind: "wait", text: "dos", ttl: 8000 }));
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(qt("dos")).not.toBeNull();
+    act(() => void vi.advanceTimersByTime(3100));
+    expect(qt("dos")).toBeNull();
   });
 
   it("keeps at most 3, dropping the oldest", () => {
@@ -144,7 +174,7 @@ describe("Toast", () => {
 
   it("info timers live in the store, without a host", () => {
     pushToast({ text: "solo", ttl: 1000 });
-    pushToast({ text: "err", kind: "error" });
+    pushToast({ text: "err", kind: "error", action: { label: "R", run: () => {} } });
     pushToast({ text: "kw", key: "w" });
     vi.advanceTimersByTime(60000);
     mount();
