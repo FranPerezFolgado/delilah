@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AGENT_MODELS, api, ApiError, isCheckoutDirty, type AgentModel, type BranchProposal, type ModelSuggestion, type Project, type Session, type Submodule, type SubmoduleSuggestion, type Task, type TaskView } from "../api";
+import { AGENT_MODELS, api, ApiError, DEFAULT_ANTIGRAVITY_PREFS, isCheckoutDirty, type AgentKind, type AgentModel, type AgentsStatus, type AntigravityPrefs, type BranchProposal, type ModelSuggestion, type Project, type Session, type Submodule, type SubmoduleSuggestion, type Task, type TaskView } from "../api";
 import { branchName } from "../branchName";
 import { modelLabel } from "../agentModels";
 import { isPhased } from "../workflowPresets";
@@ -73,6 +73,13 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
   const savingTouched = useRef(!!existing);
   // The task's own model; null follows Settings.
   const [model, setModel] = useState<AgentModel | null>(existing?.model ?? null);
+  // The agent that runs it: a backlog task's, else the `default-agent` preference until the user picks one.
+  const [agent, setAgent] = useState<AgentKind>(existing?.agent ?? "claude");
+  const agentTouched = useRef(!!existing);
+  // The model of a non-Claude agent (free text; empty follows the Antigravity preference).
+  const [agentModel, setAgentModel] = useState(existing?.agent_model ?? "");
+  const [agents, setAgents] = useState<AgentsStatus | null>(null);
+  const [agyPrefs, setAgyPrefs] = useState<AntigravityPrefs>(DEFAULT_ANTIGRAVITY_PREFS);
   // The "Sugerir" button exists only while the model-suggestion preference is on.
   const [suggestionOn, setSuggestionOn] = useState(false);
   const [modelHint, setModelHint] = useState<ModelSuggestion | "loading" | null>(null);
@@ -112,6 +119,17 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
   const autopilotOn = autopilot && autopilotAllowed;
   // Sent as a boolean whenever there is something to clear: absent keeps the stored one.
   const autopilotField = autopilotAllowed || existing?.autopilot ? { autopilot: autopilotOn } : {};
+  // Sent when the user picked one (or it is not Claude); otherwise the daemon uses the default-agent preference.
+  const agentFields = agentTouched.current || agent !== "claude"
+    ? { agent, ...(agent === "antigravity" && agentModel.trim() ? { agent_model: agentModel.trim() } : {}) }
+    : {};
+  // Why an agent cannot be picked (the CLI is missing, or Antigravity has no opt-in), else null.
+  const agentReason = (a: AgentKind): string | null => {
+    const st = agents?.find((x) => x.agent === a);
+    if (st && !st.available) return st.reason ?? t("no se encontró");
+    if (a === "antigravity" && !agyPrefs.allow_unattended) return t("actívalo en Ajustes");
+    return null;
+  };
   // Always sent resolved: what the toggle shows is what the task gets.
   const autofixOn = autofix ?? autofixDefault(project?.settings.ci_autofix, autopilotOn);
   // The branch name: proposed while the developer hasn't touched it. With the project's
@@ -130,6 +148,20 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
   const [edited, setEdited] = useState(false);
   const editedRef = useRef(false);
   const [branchHint, setBranchHint] = useState<"loading" | BranchProposal["source"] | null>(null);
+
+  useEffect(() => {
+    Promise.all([api.getAgents(), api.preference<AgentKind>("default-agent"), api.preference<Partial<AntigravityPrefs>>("antigravity")])
+      .then(([list, preferred, prefs]) => {
+        const agy = { ...DEFAULT_ANTIGRAVITY_PREFS, ...(prefs && typeof prefs === "object" ? prefs : {}) };
+        setAgyPrefs(agy);
+        setAgents(list);
+        // The default is only preselected when it can run; otherwise Claude stays.
+        if (!agentTouched.current && preferred === "antigravity" && agy.allow_unattended && list.find((a) => a.agent === "antigravity")?.available) {
+          setAgent("antigravity");
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (savingTouched.current) return;
@@ -298,6 +330,7 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
         in_checkout: inCheckout,
         saving_mode: autopilotAllowed && (savingMode || autopilotOn),
         model,
+        ...agentFields,
         ...autopilotField,
         ci_autofix: autofixOn,
         view,
@@ -337,6 +370,7 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
           : {
               saving_mode: autopilotAllowed && (savingMode || autopilotOn),
               model,
+              ...agentFields,
               ...autopilotField,
               ci_autofix: autofixOn,
               view,
@@ -470,7 +504,34 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
                 ticket={existing ? (existing.key.startsWith("LIBRE-") ? "" : existing.key) : origin === "jira" ? key.trim() : ""} title={title.trim()}
                 value={start} errors={startErrors} onChange={setStart} />
             )}
-            {origin !== "claude" && !asParent && (
+            {origin !== "claude" && !asParent && agents && (
+              <div className="field">
+                <span className="ntd-sub-hd">{t("Agente")}</span>
+                <select className="input" aria-label={t("Agente")} value={agent}
+                  onChange={(e) => { agentTouched.current = true; setAgent(e.target.value as AgentKind); }}>
+                  {(["claude", "antigravity"] as const).map((a) => {
+                    const reason = agentReason(a);
+                    // The agent already chosen stays selectable so the select never shows a value it lacks.
+                    return (
+                      <option key={a} value={a} disabled={!!reason && a !== agent}>
+                        {a === "claude" ? "Claude Code" : "Antigravity"}{reason ? ` (${t("no disponible: {reason}", { reason })})` : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+                {agent === "antigravity" && agentReason("antigravity") && (
+                  <span className="error ntd-help">{t("Antigravity no está disponible: {reason}", { reason: agentReason("antigravity")! })}</span>
+                )}
+              </div>
+            )}
+            {origin !== "claude" && !asParent && agent === "antigravity" && (
+              <div className="field">
+                <span className="ntd-sub-hd">{t("Modelo")}</span>
+                <input className="input" aria-label={t("Modelo")} value={agentModel} placeholder={agyPrefs.model ?? t("Según ajustes")}
+                  onChange={(e) => setAgentModel(e.target.value)} />
+              </div>
+            )}
+            {origin !== "claude" && !asParent && agent === "claude" && (
               <div className="field">
                 <span className="ntd-sub-hd">
                   {t("Modelo")}

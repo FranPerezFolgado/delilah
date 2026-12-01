@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AGENT_MODELS, api, ASK_POSITIONS, DEFAULT_AGENT_MODELS, type AgentModel, type AgentModels, type AgentPermissions, type AskPosition, type Health } from "../api";
+import { AGENT_MODELS, api, ASK_POSITIONS, DEFAULT_AGENT_MODELS, DEFAULT_ANTIGRAVITY_PREFS, type AgentKind, type AgentModel, type AgentsStatus, type AntigravityPrefs, type AgentModels, type AgentPermissions, type AskPosition, type Health } from "../api";
 import { modelLabel } from "../agentModels";
 import { isDesktop, revealInFinder } from "../platform";
 import { Button, Row, Segmented, Toggle } from "./ui";
@@ -42,11 +42,125 @@ function phaseLabel(phase: (typeof MODEL_PHASES)[number]): string {
   }
 }
 
+const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", antigravity: "Antigravity" };
+
+/** The default agent, the Antigravity opt-in and the status of each agent's CLI (probed again on open). */
+function AgentsSection({ onError }: { onError: (message: string | null) => void }) {
+  const [agents, setAgents] = useState<AgentsStatus | null>(null);
+  const [defaultAgent, setDefaultAgent] = useState<AgentKind>("claude");
+  const [agy, setAgy] = useState<AntigravityPrefs>(DEFAULT_ANTIGRAVITY_PREFS);
+  const [busy, setBusy] = useState(true);
+
+  useEffect(() => {
+    api.getAgents(true).then(setAgents).catch(() => setAgents([]));
+    Promise.all([api.preference<AgentKind>("default-agent"), api.preference<Partial<AntigravityPrefs>>("antigravity")])
+      .then(([agent, prefs]) => {
+        setDefaultAgent(agent === "antigravity" ? "antigravity" : "claude");
+        setAgy({ ...DEFAULT_ANTIGRAVITY_PREFS, ...prefs });
+      })
+      .catch((e) => onError((e as Error).message))
+      .finally(() => setBusy(false));
+  }, []);
+
+  const chooseDefault = async (value: AgentKind) => {
+    if (value === defaultAgent || busy) return;
+    onError(null);
+    setBusy(true);
+    try {
+      await api.setPreference("default-agent", value);
+      setDefaultAgent(value);
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveAgy = async (change: Partial<AntigravityPrefs>) => {
+    const next = { ...agy, ...change };
+    onError(null);
+    setBusy(true);
+    try {
+      // The whole object; the daemon refuses a bad value and the field goes back.
+      await api.setPreference("antigravity", next);
+      setAgy(next);
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Text fields save on blur, and only when they changed; empty clears.
+  const blurText = (field: "model" | "effort") => (e: { target: { value: string } }) => {
+    const value = e.target.value.trim();
+    if (value !== (agy[field] ?? "")) saveAgy({ [field]: value || null });
+  };
+  const blurLimit = (e: { target: { value: string } }) => {
+    const n = Number.parseInt(e.target.value, 10);
+    if (Number.isFinite(n) && n >= 0 && n !== agy.turn_limit_minutes) saveAgy({ turn_limit_minutes: n });
+  };
+  const defaultOptions = (["claude", "antigravity"] as const).map((a) => {
+    const st = agents?.find((x) => x.agent === a);
+    return { value: a, label: AGENT_NAMES[a], disabled: busy || (a === "antigravity" && !agy.allow_unattended) || (st != null && !st.available) };
+  });
+
+  return (
+    <section id="settings-agentes" aria-labelledby="settings-agentes-h">
+      <h2 id="settings-agentes-h">{t("Agentes")}</h2>
+      <div className="settings-field">
+        <Segmented mode="radio" label={t("Agente por defecto")} value={defaultAgent} onChange={(v) => chooseDefault(v as AgentKind)} options={defaultOptions} />
+        <p className="settings-help">{t("El agente de las tareas nuevas, salvo que la tarea elija otro.")}</p>
+      </div>
+      <div className="settings-field">
+        <h3>{t("Estado de los agentes")}</h3>
+        {agents === null ? (
+          <p className="settings-help">{t("Comprobando…")}</p>
+        ) : (
+          agents.map((a) => (
+            <div key={a.agent} className="settings-line" data-testid={`agent-status-${a.agent}`}>
+              <span>{AGENT_NAMES[a.agent]}</span>
+              <span className="muted">
+                {a.available
+                  ? a.version ? t("Instalado · {version}", { version: a.version }) : t("Instalado")
+                  : t("No disponible: {reason}", { reason: a.reason ?? t("no se encontró") })}
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+      <div className="settings-field">
+        <h3>Antigravity</h3>
+        <Toggle label={t("Permitir que Antigravity trabaje sin preguntar")} pressed={agy.allow_unattended} disabled={busy}
+          onChange={(on) => saveAgy({ allow_unattended: on })} />
+        <p className="settings-help" role="note">
+          {t("Aviso: Antigravity ejecuta comandos y edita archivos sin pedir permiso. Actívalo solo si confías en la tarea.")}
+        </p>
+        <label className="settings-line">
+          <span>{t("Límite por turno (minutos, 0 = sin límite)")}</span>
+          <input className="input" type="number" min={0} aria-label={t("Límite por turno (minutos, 0 = sin límite)")}
+            key={`limit-${agy.turn_limit_minutes}`} defaultValue={agy.turn_limit_minutes} disabled={busy} onBlur={blurLimit} />
+        </label>
+        <label className="settings-line">
+          <span>{t("Modelo de Antigravity")}</span>
+          <input className="input" aria-label={t("Modelo de Antigravity")} key={`model-${agy.model ?? ""}`}
+            defaultValue={agy.model ?? ""} disabled={busy} onBlur={blurText("model")} />
+        </label>
+        <label className="settings-line">
+          <span>{t("Esfuerzo de Antigravity")}</span>
+          <input className="input" aria-label={t("Esfuerzo de Antigravity")} key={`effort-${agy.effort ?? ""}`}
+            defaultValue={agy.effort ?? ""} disabled={busy} onBlur={blurText("effort")} />
+        </label>
+      </div>
+    </section>
+  );
+}
+
 const SECTIONS = [
   { id: "general", label: "General" },
   { id: "preguntas", label: "Preguntas" },
   { id: "ahorro", label: "Modo ahorro" },
   { id: "modelo", label: "Modelo del agente" },
+  { id: "agentes", label: "Agentes" },
   { id: "actualizaciones", label: "Actualizaciones" },
   { id: "atajos", label: "Atajos de teclado" },
   { id: "diagnostico", label: "Diagnóstico" },
@@ -360,6 +474,7 @@ export function SettingsView({ bindings, onChange, language, onLanguage, askPosi
                 <p className="settings-help">{t("Delilah propone un modelo según la tarea; tú decides si lo aplicas.")}</p>
               </div>
             </section>
+            <AgentsSection onError={setError} />
             <section id="settings-actualizaciones" aria-labelledby="settings-actualizaciones-h">
               <h2 id="settings-actualizaciones-h">{t("Actualizaciones")}</h2>
               <div className="settings-field">

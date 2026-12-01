@@ -856,3 +856,70 @@ describe("NewTaskDialog parent tasks and subtasks", () => {
     expect(queryByText("Crear tarea padre")).toBeNull();
   });
 });
+
+describe("NewTaskDialog agent picker", () => {
+  const both = [{ agent: "claude" as const, available: true }, { agent: "antigravity" as const, available: true }];
+  const prefs = (map: Record<string, unknown>) =>
+    vi.spyOn(api, "preference").mockImplementation((async (k: string) => map[k] ?? null) as never);
+  const open = (props: Partial<React.ComponentProps<typeof NewTaskDialog>> = {}) =>
+    render(<NewTaskDialog projects={[web]} draft={{ key: "PROJ-1", title: "Algo", components: [] }} onClose={() => {}} onStarted={() => {}} onSaved={() => {}} onConversation={() => {}} {...props} />);
+  const opt = (c: HTMLElement) => Array.from(c.querySelectorAll("option")).find((o) => o.textContent?.startsWith("Antigravity")) as HTMLOptionElement;
+  const started = { key: "PROJ-1" } as Task;
+
+  it("disables Antigravity with the reason when its CLI is missing", async () => {
+    prefs({ antigravity: { allow_unattended: true } });
+    vi.spyOn(api, "getAgents").mockResolvedValue([both[0], { agent: "antigravity", available: false, reason: "not found (agy)" }]);
+    const { container, getByLabelText } = open();
+    await waitFor(() => expect(getByLabelText("Agente")).toBeTruthy());
+    expect(opt(container).disabled).toBe(true);
+    expect(opt(container).textContent).toContain("no disponible: not found (agy)");
+  });
+
+  it("disables Antigravity without the opt-in, naming Settings", async () => {
+    prefs({});
+    vi.spyOn(api, "getAgents").mockResolvedValue(both);
+    const { container, getByLabelText } = open();
+    await waitFor(() => expect(getByLabelText("Agente")).toBeTruthy());
+    expect(opt(container).disabled).toBe(true);
+    expect(opt(container).textContent).toContain("actívalo en Ajustes");
+  });
+
+  it("preselects the default agent, swaps the model picker, and sends agent and agent_model", async () => {
+    prefs({ "default-agent": "antigravity", antigravity: { allow_unattended: true, model: "gemini-x" } });
+    vi.spyOn(api, "getAgents").mockResolvedValue(both);
+    const run = vi.spyOn(api, "run").mockResolvedValue(started);
+    const { container, getByLabelText } = open();
+    await waitFor(() => expect((getByLabelText("Agente") as HTMLSelectElement).value).toBe("antigravity"));
+    const model = getByLabelText("Modelo") as HTMLInputElement;
+    expect(model.tagName).toBe("INPUT");
+    expect(model.placeholder).toBe("gemini-x");
+    fireEvent.change(model, { target: { value: " gemini-y " } });
+    fireEvent.submit(container.querySelector("form")!);
+    await waitFor(() => expect(run).toHaveBeenCalled());
+    expect(run.mock.calls[0][0]).toMatchObject({ agent: "antigravity", agent_model: "gemini-y" });
+  });
+
+  it("with Claude (default) it shows the Claude model select and sends no agent", async () => {
+    prefs({ antigravity: { allow_unattended: true } });
+    vi.spyOn(api, "getAgents").mockResolvedValue(both);
+    const run = vi.spyOn(api, "run").mockResolvedValue(started);
+    const { container, getByLabelText } = open();
+    await waitFor(() => expect(getByLabelText("Agente")).toBeTruthy());
+    expect((getByLabelText("Modelo") as HTMLElement).tagName).toBe("SELECT");
+    fireEvent.submit(container.querySelector("form")!);
+    await waitFor(() => expect(run).toHaveBeenCalled());
+    expect(run.mock.calls[0][0]).not.toHaveProperty("agent");
+  });
+
+  it("an explicit Claude choice is sent, and the backlog save carries the agent too", async () => {
+    prefs({ "default-agent": "antigravity", antigravity: { allow_unattended: true } });
+    vi.spyOn(api, "getAgents").mockResolvedValue(both);
+    const create = vi.spyOn(api, "createTask").mockResolvedValue(started);
+    const { getByLabelText, getByText } = open();
+    await waitFor(() => expect((getByLabelText("Agente") as HTMLSelectElement).value).toBe("antigravity"));
+    fireEvent.change(getByLabelText("Agente"), { target: { value: "claude" } });
+    fireEvent.click(getByText("Guardar en backlog"));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0][0]).toMatchObject({ agent: "claude" });
+  });
+});

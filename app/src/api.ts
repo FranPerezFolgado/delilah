@@ -64,6 +64,29 @@ export interface ModelSuggestion {
 export type AgentKind = "claude" | "antigravity";
 /** Per-phase agents (saving mode only); a phase without an entry uses the task's `agent`. */
 export interface PhaseAgents { plan?: AgentKind; implement?: AgentKind; review?: AgentKind }
+export const AGENT_KINDS: AgentKind[] = ["claude", "antigravity"];
+
+/** One agent's CLI as `GET /api/v1/agents` reports it. */
+export interface AgentStatus {
+  agent: AgentKind;
+  available: boolean;
+  version?: string;
+  /** Why it is not available (CLI not found, failed probe). */
+  reason?: string;
+}
+export type AgentsStatus = AgentStatus[];
+
+/** The `antigravity` preference. */
+export interface AntigravityPrefs {
+  /** Off by default: Antigravity sessions are refused until the user opts in. */
+  allow_unattended: boolean;
+  /** 0 = no limit. */
+  turn_limit_minutes: number;
+  model?: string | null;
+  effort?: string | null;
+}
+/** What the preference holds until it is saved. */
+export const DEFAULT_ANTIGRAVITY_PREFS: AntigravityPrefs = { allow_unattended: false, turn_limit_minutes: 120, model: null, effort: null };
 
 export interface Task {
   key: string;
@@ -255,6 +278,10 @@ export interface NewBacklogTask {
   saving_mode?: boolean;
   /** Absent or null: follow Settings. */
   model?: AgentModel | null;
+  /** Absent: the `default-agent` preference. 409 `agent_unavailable` / `antigravity_not_allowed`. */
+  agent?: AgentKind;
+  /** The model of a non-Claude agent (free text). */
+  agent_model?: string;
   /** Implies saving mode. */
   autopilot?: boolean;
   /** Absent: the project's default. */
@@ -277,6 +304,9 @@ export interface BacklogChange {
   saving_mode?: boolean;
   /** Absent: unchanged; null: back to following Settings. */
   model?: AgentModel | null;
+  /** Backlog only; 409 `agent_unavailable` / `antigravity_not_allowed`. */
+  agent?: AgentKind;
+  agent_model?: string;
   /** Implies saving mode. */
   autopilot?: boolean;
   /** Absent: the project's default. */
@@ -303,6 +333,10 @@ export interface RunRequest {
   saving_mode?: boolean;
   /** Absent: a backlog task keeps its own; null: follow Settings; a value sets it. */
   model?: AgentModel | null;
+  /** Absent: the `default-agent` preference. 409 `agent_unavailable` / `antigravity_not_allowed`. */
+  agent?: AgentKind;
+  /** The model of a non-Claude agent (free text). */
+  agent_model?: string;
   /** Implies saving mode. */
   autopilot?: boolean;
   /** Absent: the project's default. */
@@ -1032,6 +1066,12 @@ export const api = {
   jiraIssues: (who: JiraWho, progress: JiraProgress, sprint: JiraSprintFilter) =>
     request<JiraIssue[]>(`/api/v1/jira/issues?who=${who}&progress=${progress}&sprint=${sprint}`),
   sessions: () => request<Session[]>("/api/v1/sessions"),
+  /** The agents' CLIs; `refresh` probes them again instead of using the daemon's cache. */
+  getAgents: (refresh = false) => request<AgentsStatus>(`/api/v1/agents${refresh ? "?refresh=1" : ""}`),
+  /** Moves the task to another agent: a new primary session continues from its notes.
+   *  409 `busy`, `agent_unavailable` or `antigravity_not_allowed`; 400 when it is already that agent's. */
+  setTaskAgent: (key: string, agent: AgentKind, model?: string) =>
+    post<{ session: Session }>(`/api/v1/tasks/${key}/agent`, { agent, ...(model ? { model } : {}) }),
   preference: <T>(key: string) => request<T | null>(`/api/v1/preferences/${key}`),
   // Rejects (400) a bad key, a value over 64 KiB, and for `agent-permissions` anything
   // but "auto" | "default"; the stored value is kept.

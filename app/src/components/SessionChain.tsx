@@ -13,6 +13,8 @@ const STATES: Record<ChainState, string> = {
   waiting: "esperando",
 };
 
+const agentName = (a?: string) => (a === "antigravity" ? "Antigravity" : "Claude Code");
+
 interface Props {
   task: Task;
   sessions: Session[];
@@ -65,6 +67,7 @@ export function SessionChain({ task, sessions, onOpenSession, onChanged }: Props
             {i > 0 && <span className="chain-arrow" aria-hidden="true">→</span>}
             <span className="chain-mark" aria-hidden="true">{MARKS[c.state]}</span>
             <span className="chain-name">{label}</span>
+            {s && <span className="chain-agent muted">{agentName(s.agent)}</span>}
             {c.state === "active" && s && (
               <button className="btn btn-ghost" onClick={() => onOpenSession(s.id)}>
                 {t("Abrir")}

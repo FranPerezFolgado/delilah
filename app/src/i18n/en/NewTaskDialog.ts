@@ -29,4 +29,9 @@ export const EN: Record<string, string> = {
   "Tipo de tarea": "Task type",
   "Tarea normal": "Normal task",
   "Tarea padre": "Parent task",
+  Agente: "Agent",
+  "no disponible: {reason}": "unavailable: {reason}",
+  "Antigravity no está disponible: {reason}": "Antigravity is not available: {reason}",
+  "no se encontró": "not found",
+  "actívalo en Ajustes": "turn it on in Settings",
 };

@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
-import { api, taskKind, type PrSnapshot, type SpecPhase, type Task } from "../api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { api, DEFAULT_ANTIGRAVITY_PREFS, taskKind, type AgentKind, type AgentsStatus, type AntigravityPrefs, type PrSnapshot, type SpecPhase, type Task } from "../api";
 import { t } from "../i18n";
 import { COLUMNS, phaseLabel, type HeaderPhase } from "../phases";
 import { keyOf } from "../shortcuts";
@@ -7,7 +7,7 @@ import { relativeTime } from "../time";
 import { COMPACT_MAIN, useContainerWidth } from "../useWidth";
 import { AutopilotControls } from "./AutopilotControls";
 import { PreviewControl } from "./PreviewControl";
-import { Button, IconButton, Menu, PhaseBars, PrChip, StatusBadge } from "./ui";
+import { Button, ConfirmDialog, IconButton, Menu, PhaseBars, PrChip, StatusBadge } from "./ui";
 import { progressLabel } from "./SubtaskList";
 import "./TaskHeader.css";
 
@@ -38,6 +38,8 @@ export interface TaskHeaderProps {
   branchMissing?: boolean;
 }
 
+const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", antigravity: "Antigravity" };
+
 /** The task screen's header: key, editable title, status, phase, controls. Compact when the
  *  main area (not the window) is narrow. */
 export function TaskHeader(p: TaskHeaderProps) {
@@ -58,6 +60,45 @@ export function TaskHeader(p: TaskHeaderProps) {
     if (task.previous_title) api.updateTask(owner, { title: task.previous_title }).then(p.onChanged).catch(fail);
   };
   const setPhase = (column: SpecPhase) => api.setPhase(owner, column).then(p.onChanged).catch(fail);
+
+  // Agent badge and "Cambiar de agente…": the CLIs and the Antigravity opt-in are read once per header.
+  const agent: AgentKind = task.agent ?? "claude";
+  const [agents, setAgents] = useState<AgentsStatus | null>(null);
+  const [agy, setAgy] = useState<AntigravityPrefs>(DEFAULT_ANTIGRAVITY_PREFS);
+  const [switching, setSwitching] = useState<AgentKind | null>(null);
+  useEffect(() => {
+    if (done) return;
+    Promise.all([api.getAgents(), api.preference<Partial<AntigravityPrefs>>("antigravity")])
+      .then(([list, prefs]) => {
+        setAgents(list);
+        setAgy({ ...DEFAULT_ANTIGRAVITY_PREFS, ...(prefs && typeof prefs === "object" ? prefs : {}) });
+      })
+      .catch(() => {});
+  }, [done]);
+  // Why the task cannot change agent now (the daemon refuses these too), else null.
+  const busyReason =
+    task.status.type === "running" ? t("Está trabajando: espera a que termine el turno")
+    : task.status.type === "waiting-for-user" ? t("Espera una respuesta tuya")
+    : task.handoff && (task.handoff.stage === "saving" || task.handoff.stage === "starting") ? t("Está pasando a la sesión siguiente")
+    : null;
+  const reasonFor = (target: AgentKind): string | null => {
+    if (busyReason) return busyReason;
+    const st = agents?.find((a) => a.agent === target);
+    if (st && !st.available) return t("No disponible: {reason}", { reason: st.reason ?? t("no se encontró") });
+    if (target === "antigravity" && !agy.allow_unattended) return t("Actívalo en Ajustes (Agentes)");
+    return null;
+  };
+  const switchAgent = async () => {
+    const target = switching;
+    setSwitching(null);
+    if (!target) return;
+    try {
+      await api.setTaskAgent(owner, target);
+      p.onChanged();
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   const kind = taskKind(task);
   // The parent task whose branch would be pushed: this task, or a subtask's parent task.
@@ -110,6 +151,29 @@ export function TaskHeader(p: TaskHeaderProps) {
       ) : (
         <StatusBadge status={task.status} />
       )}
+      {kind !== "parent_task" && (
+        done ? (
+          <span className="badge neutral th-agent">{AGENT_NAMES[agent]}</span>
+        ) : (
+          <Menu
+            trigger={(m) => (
+              <button type="button" className="badge neutral th-agent" aria-label={t("Agente: {agent}", { agent: AGENT_NAMES[agent] })}
+                title={t("Cambiar de agente…")} {...m}>
+                {AGENT_NAMES[agent]}
+              </button>
+            )}
+            items={(["claude", "antigravity"] as const).filter((a) => a !== agent).map((a) => {
+              const reason = reasonFor(a);
+              return {
+                label: t("Cambiar a {agent}…", { agent: AGENT_NAMES[a] }) + (reason ? ` — ${reason}` : ""),
+                title: reason ?? undefined,
+                disabled: !!reason,
+                onSelect: () => setSwitching(a),
+              };
+            })}
+          />
+        )
+      )}
       {kind === "normal" && !done && (
         <Menu
           trigger={(m) => (
@@ -161,6 +225,15 @@ export function TaskHeader(p: TaskHeaderProps) {
           icon="sidebar"
           pressed={p.showTree}
           onClick={p.onToggleTree}
+        />
+      )}
+      {switching && (
+        <ConfirmDialog
+          title={t("Cambiar a {agent}", { agent: AGENT_NAMES[switching] })}
+          body={t("La sesión actual guarda sus notas y termina; {agent} continúa desde ellas en una sesión nueva.", { agent: AGENT_NAMES[switching] })}
+          action={t("Cambiar de agente")}
+          onClose={() => setSwitching(null)}
+          onConfirm={switchAgent}
         />
       )}
     </div>

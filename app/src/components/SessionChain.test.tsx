@@ -129,4 +129,14 @@ describe("SessionChain", () => {
     const again = render(<SessionChain task={ap} sessions={sessions} onOpenSession={() => {}} onChanged={() => {}} />);
     await waitFor(() => expect(again.getByLabelText(/^PR, terminada/)).toBeTruthy());
   });
+
+  it("shows each session's agent (FR-022)", () => {
+    const sessions = [
+      { ...sess("a", "plan", false), agent: "claude" as const },
+      { ...sess("b", "implement", true), agent: "antigravity" as const },
+    ];
+    const { container } = render(<SessionChain task={task()} sessions={sessions} onOpenSession={() => {}} onChanged={() => {}} />);
+    const names = Array.from(container.querySelectorAll(".chain-agent")).map((n) => n.textContent);
+    expect(names).toEqual(["Claude Code", "Antigravity"]);
+  });
 });

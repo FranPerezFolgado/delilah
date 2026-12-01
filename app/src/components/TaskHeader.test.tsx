@@ -210,3 +210,69 @@ it("has no parent task menu on a parent task or a subtask", () => {
   setup({}, { kind: "subtask", parent_task: "DEL-1" });
   expect(screen.queryByRole("button", { name: "Tarea padre" })).toBeNull();
 });
+
+const agentList = [
+  { agent: "claude" as const, available: true },
+  { agent: "antigravity" as const, available: true },
+];
+const item = (name: RegExp) => screen.getByRole("menuitem", { name });
+
+it("shows the agent badge", async () => {
+  vi.spyOn(api, "getAgents").mockResolvedValue(agentList);
+  vi.spyOn(api, "preference").mockResolvedValue(null);
+  setup({}, { agent: "antigravity", status: { type: "waiting-for-user" } });
+  expect(screen.getByRole("button", { name: "Agente: Antigravity" })).toBeTruthy();
+});
+
+it("Change agent: greys out the options with the reason (working, no opt-in, missing CLI)", async () => {
+  vi.spyOn(api, "getAgents").mockResolvedValue([agentList[0], { agent: "antigravity", available: false, reason: "not found" }]);
+  vi.spyOn(api, "preference").mockResolvedValue({ allow_unattended: true });
+  setup({}, { agent: "claude", status: { type: "running" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agente: Claude Code" }));
+  const it1 = item(/Cambiar a Antigravity/) as HTMLButtonElement;
+  expect(it1.disabled).toBe(true);
+  expect(it1.textContent).toContain("Está trabajando");
+  cleanup();
+
+  setup({}, { agent: "claude", status: { type: "waiting-for-user" }, handoff: { to: "implement", stage: "saving" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agente: Claude Code" }));
+  expect(item(/Cambiar a Antigravity/).textContent).toContain("Espera una respuesta");
+  cleanup();
+
+  setup({}, { agent: "claude", status: { type: "queued" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agente: Claude Code" }));
+  await waitFor(() => expect(item(/Cambiar a Antigravity/).textContent).toContain("No disponible: not found"));
+});
+
+it("Change agent: Antigravity without the opt-in says to turn it on in Settings", async () => {
+  vi.spyOn(api, "getAgents").mockResolvedValue(agentList);
+  vi.spyOn(api, "preference").mockResolvedValue(null);
+  setup({}, { agent: "claude", status: { type: "queued" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agente: Claude Code" }));
+  await waitFor(() => expect(item(/Cambiar a Antigravity/).textContent).toContain("Actívalo en Ajustes"));
+  expect((item(/Cambiar a Antigravity/) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("Change agent: confirms, calls the endpoint and refreshes; a refusal goes to onError", async () => {
+  vi.spyOn(api, "getAgents").mockResolvedValue(agentList);
+  vi.spyOn(api, "preference").mockResolvedValue({ allow_unattended: true });
+  const set = vi.spyOn(api, "setTaskAgent").mockResolvedValueOnce({ session: {} as never }).mockRejectedValueOnce(new Error("busy"));
+  const { props } = setup({}, { agent: "claude", status: { type: "queued" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agente: Claude Code" }));
+  await waitFor(() => expect((item(/Cambiar a Antigravity/) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(item(/Cambiar a Antigravity/));
+  fireEvent.click(screen.getByRole("button", { name: "Cambiar de agente" }));
+  await waitFor(() => expect(set).toHaveBeenCalledWith("DEL-12", "antigravity"));
+  await waitFor(() => expect(props.onChanged).toHaveBeenCalled());
+
+  fireEvent.click(screen.getByRole("button", { name: "Agente: Claude Code" }));
+  fireEvent.click(item(/Cambiar a Antigravity/));
+  fireEvent.click(screen.getByRole("button", { name: "Cambiar de agente" }));
+  await waitFor(() => expect(props.onError).toHaveBeenCalledWith("busy"));
+});
+
+it("a done task shows the badge without a menu", () => {
+  setup({}, { agent: "antigravity", status: { type: "done" } });
+  expect(screen.queryByRole("button", { name: /Agente:/ })).toBeNull();
+  expect(screen.getByText("Antigravity")).toBeTruthy();
+});
