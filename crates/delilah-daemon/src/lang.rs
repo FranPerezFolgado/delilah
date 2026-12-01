@@ -280,6 +280,16 @@ pub fn refusal_body(lang: Lang, r: Refusal, detail: Value) -> Value {
     Value::Object(body)
 }
 
+/// Words that only mean something to Claude Code; no text Delilah writes for another
+/// agent may carry them (FR-020).
+#[cfg(test)]
+pub(crate) fn assert_agent_neutral(what: &str, text: &str) {
+    let lower = text.to_lowercase();
+    for word in ["claude", "askuserquestion", "todowrite"] {
+        assert!(!lower.contains(word), "{what} names {word}: {text}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,6 +322,40 @@ mod tests {
                     review: review_text(lang).into(),
                 }
             );
+        }
+    }
+
+    /// FR-020/SC-006: the shared texts name no Claude-only tool or product, so they
+    /// are the same for every agent and need no per-agent choice.
+    #[test]
+    fn shared_prompts_have_no_claude_only_words() {
+        use crate::autopilot::notes::{autopilot_plan_note, nudge_text, recheck_text, step_note};
+        use delilah_core::Step;
+        let out = std::path::Path::new("/h/tasks/PROJ-1/autopilot/review-s1.json");
+        for lang in [Lang::Es, Lang::En] {
+            let mut all = vec![
+                ("builtin_start", builtin_start(lang).to_string()),
+                (
+                    "continue_from_notes",
+                    continue_from_notes(lang, "docs/sessions/n.md"),
+                ),
+                ("plan note", autopilot_plan_note(lang, "PROJ-1")),
+                ("recheck", recheck_text(lang, out)),
+                ("nudge", nudge_text(lang).to_string()),
+                (
+                    "limit resume",
+                    crate::actions::continue_prompt(lang).to_string(),
+                ),
+                ("autofix", crate::autofix::prompt(lang, 1, &[])),
+            ];
+            for step in [Step::Plan, Step::Implement, Step::Review] {
+                if let Some(n) = step_note(lang, step, out) {
+                    all.push(("step note", n));
+                }
+            }
+            for (what, text) in all {
+                assert_agent_neutral(what, &text);
+            }
         }
     }
 

@@ -846,6 +846,23 @@ mod tests {
         }
     }
 
+    /// FR-020: the forwarded PR texts name no Claude-only word.
+    #[test]
+    fn forwarded_pr_prompts_are_agent_neutral() {
+        let ci = json!({ "checks": [{ "name": "build", "url": "https://ci.example/b" }] });
+        let review = json!({
+            "review": { "author": "alice", "body": "Please split this" },
+            "comments": [{ "author": "bob", "path": "src/a.rs", "line": 7, "body": "nit" }],
+        });
+        for lang in [Lang::Es, Lang::En] {
+            crate::lang::assert_agent_neutral("ci", &ci_prompt(lang, "https://gh/pr/1", &ci));
+            crate::lang::assert_agent_neutral(
+                "review",
+                &review_prompt(lang, "https://gh/pr/1", &review),
+            );
+        }
+    }
+
     /// FR-003: the exact PR texts Claude gets, pinned before the provider refactor.
     #[test]
     fn golden_forwarded_pr_prompts() {
