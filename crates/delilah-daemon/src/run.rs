@@ -197,6 +197,10 @@ pub struct RunRequest {
     /// The model for the agent (Antigravity); ignored for Claude.
     #[serde(default)]
     pub agent_model: Option<String>,
+    /// The agent of each phase (saving mode only; ignored otherwise). Left out: what a
+    /// backlog task chose.
+    #[serde(default)]
+    pub phase_agents: Option<delilah_core::PhaseAgents>,
 }
 
 pub async fn start_run(
@@ -263,7 +267,9 @@ pub(crate) async fn start_run_with(
         .agent
         .or_else(|| existing.as_ref().map(|t| t.agent))
         .flatten();
-    crate::providers::check_agent(&app, effective_agent).await?;
+    let effective_agent_or_default = crate::providers::effective_agent(&app, effective_agent).await;
+    crate::providers::check_agent(&app, effective_agent_or_default).await?;
+    crate::providers::check_phase_agents(&app, req.phase_agents.as_ref()).await?;
     let saving_mode = match (req.saving_mode, &existing) {
         (Some(on), _) => on,
         (None, Some(task)) => task.saving_mode,
@@ -500,20 +506,19 @@ pub(crate) async fn start_run_with(
                 app.store.set_model(&key, model).await?;
             }
             // Agent: a request with `agent = Some(x)` overrides the stored one;
-            // `agent_model` likewise; phase_agents is kept as is.
-            if req.agent.is_some() || req.agent_model.is_some() {
+            // `agent_model` and `phase_agents` likewise (the latter only in saving mode).
+            if req.agent.is_some() || req.agent_model.is_some() || req.phase_agents.is_some() {
                 let new_model = req
                     .agent_model
                     .as_deref()
                     .filter(|m| !m.trim().is_empty())
                     .or(updated.agent_model.as_deref());
+                let phase_agents = match saving_mode {
+                    true => req.phase_agents.or(updated.phase_agents),
+                    false => None,
+                };
                 app.store
-                    .set_agents(
-                        &key,
-                        effective_agent,
-                        updated.phase_agents.as_ref(),
-                        new_model,
-                    )
+                    .set_agents(&key, effective_agent, phase_agents.as_ref(), new_model)
                     .await?;
             }
             updated.notes
@@ -534,6 +539,7 @@ pub(crate) async fn start_run_with(
             task.model = req.model.flatten();
             task.agent = effective_agent;
             task.agent_model = req.agent_model.clone().filter(|m| !m.trim().is_empty());
+            task.phase_agents = req.phase_agents.filter(|_| saving_mode);
             if crate::branching::is_free(&key) {
                 task.title_source = delilah_core::TitleSource::Initial;
             }
@@ -4937,6 +4943,7 @@ mod tests {
             model: None,
             agent: None,
             agent_model: None,
+            phase_agents: None,
         }
     }
 

@@ -569,6 +569,9 @@ struct CreateTask {
     /// `workflow`, it implies `prompt`.
     #[serde(default)]
     prompt: Option<String>,
+    /// The agent of each phase: kept only when the task ends up in saving mode.
+    #[serde(default)]
+    phase_agents: Option<delilah_core::PhaseAgents>,
 }
 
 async fn create_task(
@@ -576,10 +579,13 @@ async fn create_task(
     Json(body): Json<CreateTask>,
 ) -> Result<(StatusCode, Json<Task>), ApiError> {
     // Validate the agent before creating anything.
-    crate::providers::check_agent(&app, body.new.agent).await?;
+    let agent = crate::providers::effective_agent(&app, body.new.agent).await;
+    crate::providers::check_agent(&app, agent).await?;
+    crate::providers::check_phase_agents(&app, body.phase_agents.as_ref()).await?;
     crate::providers::validate_arg("agent_model", body.new.agent_model.as_deref().unwrap_or(""))?;
     let mut task = build_task_with(&app, body.new, body.prompt).await?;
     task.chat_mode = body.chat_mode;
+    task.phase_agents = body.phase_agents.filter(|_| task.saving_mode);
     app.store.create_task(&task).await?;
     app.emit(crate::events::Topic::Tasks);
     Ok((StatusCode::CREATED, Json(task)))
@@ -850,6 +856,7 @@ async fn update_task(
     check_autopilot(autopilot, saving_mode)?;
     // Validate the agent before any write; `None` = keep it as-is, so no check needed.
     crate::providers::check_agent(&app, agent).await?;
+    crate::providers::check_phase_agents(&app, phase_agents.as_ref()).await?;
     crate::providers::validate_arg("agent_model", agent_model.as_deref().unwrap_or(""))?;
     let view = view.as_deref().map(parse_view).transpose()?;
     if let Some(title) = &mut change.title {
@@ -2841,6 +2848,114 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::CONFLICT, "{body}");
         assert_eq!(body["reason"], "antigravity_not_allowed");
+    }
+
+    #[tokio::test]
+    async fn post_tasks_stores_phase_agents_in_saving_mode() {
+        let (app, state) = app_agy_allowed().await;
+        let (status, task) = call(
+            &app,
+            "POST",
+            "/api/v1/tasks",
+            Some(json!({
+                "free": true, "title": "phased", "project": "web", "saving_mode": true,
+                "phase_agents": {"plan": "claude", "review": "antigravity"}
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{task}");
+        assert_eq!(
+            task["phase_agents"],
+            json!({"plan": "claude", "review": "antigravity"})
+        );
+        let stored = state
+            .store
+            .get_task(&TaskKey::new("LIBRE-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            stored.phase_agents.unwrap().review,
+            Some(delilah_core::AgentKind::Antigravity)
+        );
+    }
+
+    #[tokio::test]
+    async fn post_tasks_ignores_phase_agents_without_saving_mode() {
+        let (app, _) = app_agy_allowed().await;
+        let (status, task) = call(
+            &app,
+            "POST",
+            "/api/v1/tasks",
+            Some(json!({
+                "free": true, "title": "plain", "project": "web", "saving_mode": false,
+                "phase_agents": {"plan": "claude"}
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{task}");
+        assert!(task.get("phase_agents").is_none(), "{task}");
+    }
+
+    #[tokio::test]
+    async fn post_tasks_checks_the_phase_agents() {
+        let (app, _) = app_with_project().await;
+        let (status, body) = call(
+            &app,
+            "POST",
+            "/api/v1/tasks",
+            Some(json!({
+                "free": true, "title": "phased", "project": "web", "saving_mode": true,
+                "phase_agents": {"review": "antigravity"}
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"], "antigravity_not_allowed");
+    }
+
+    #[tokio::test]
+    async fn post_tasks_checks_the_default_agent_when_agent_is_omitted() {
+        let (app, state) = app_with_project().await;
+        state
+            .store
+            .set_setting(crate::providers::DEFAULT_AGENT_PREF, &"antigravity")
+            .await
+            .unwrap();
+        let (status, body) = call(
+            &app,
+            "POST",
+            "/api/v1/tasks",
+            Some(json!({"free": true, "title": "t", "project": "web"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"], "antigravity_not_allowed");
+    }
+
+    /// The fixture the TypeScript client is tested against must deserialise into the
+    /// daemon's types, and the task must serialise back to the same JSON.
+    #[test]
+    fn shared_agent_payload_fixture_matches_the_daemon_types() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../app/src/fixtures/agent-payloads.json"
+        ))
+        .unwrap();
+        for name in ["task", "task_default"] {
+            let task: Task = serde_json::from_value(fixture[name].clone())
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            let v = serde_json::to_value(TaskDto {
+                task: task.clone(),
+                subtask_progress: None,
+            })
+            .unwrap();
+            assert_eq!(v["agent"], fixture[name]["agent"], "{name}");
+            assert_eq!(v.get("phase_agents"), fixture[name].get("phase_agents"));
+            assert_eq!(v.get("agent_model"), fixture[name].get("agent_model"));
+        }
+        // SessionView is serialize-only: its `agent` must at least be a known kind.
+        serde_json::from_value::<delilah_core::AgentKind>(fixture["session"]["agent"].clone())
+            .unwrap();
     }
 }
 

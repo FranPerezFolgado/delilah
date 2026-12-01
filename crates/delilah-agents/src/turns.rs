@@ -77,7 +77,14 @@ fn open_log(path: &PathBuf) -> Option<File> {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    OpenOptions::new().create(true).append(true).open(path).ok()
+    use std::os::unix::fs::OpenOptionsExt;
+    // Raw agent output can carry secrets: owner-only.
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(path)
+        .ok()
 }
 
 impl TurnSession {
@@ -424,6 +431,13 @@ esac
         assert!(out.contains(r#""conversation_id":"conv-1""#));
         let err = std::fs::read_to_string(dir.path().join("logs/s.stderr")).unwrap();
         assert!(err.contains("boom"));
+        for log in ["logs/s.agy.jsonl", "logs/s.stderr"] {
+            let mode = std::fs::metadata(dir.path().join(log))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{log}");
+        }
     }
 
     #[tokio::test]

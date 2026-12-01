@@ -1,0 +1,11 @@
+## WP-21F — done
+Tasks:    1 HIGH phase_agents on POST /tasks and /runs ✓, 2 default-agent check at create/run ✓, 3 fixture test ✓, 4 agy logs 0600 ✓
+Files:
+- crates/delilah-daemon/src/api.rs — `phase_agents` on CreateTask (POST /tasks body); validated, stored only if the task is saving mode; PATCH now also checks its phase agents; create_task resolves the default-agent preference before check_agent; 5 new tests (stores / ignored without saving mode / 409 on phase agent / default Antigravity 409 / fixture deserialises)
+- crates/delilah-daemon/src/run.rs — `phase_agents` on RunRequest; validated, stored on new task (saving mode only), set on an existing backlog task (saving mode only; cleared if saving mode is off); effective agent resolved via default pref before check_agent; test literals updated
+- crates/delilah-daemon/src/providers.rs — `effective_agent`, `check_phase_agents`
+- crates/delilah-agents/src/turns.rs — raw log files opened with mode 0600 (OpenOptionsExt); mode asserted in the existing tee test
+- crates/delilah-e2e/tests/antigravity.rs — per-phase test now sends `phase_agents` in the create body and asserts it is returned (no PATCH)
+- specs/016-agent-providers/contracts/http-api.md — documents phase_agents on create/run (ignored when not saving mode), default-agent 409, PATCH check
+Tests:    cargo test -p delilah-daemon (1244 pass; 2 timing tests flaked once under load while e2e ran in parallel, pass alone), cargo test -p delilah-agents (182 pass), cargo test -p delilah-e2e --features e2e (all pass), cargo fmt --check, cargo clippy --workspace --all-targets: clean
+Notes:    jira_import.rs and proposals.rs build `NewTask` literals and are not in the allowed list, so `phase_agents` was NOT added to NewTask; it sits on CreateTask (the POST /tasks body) instead. Same HTTP contract; Jira import and proposals never take phase_agents. No test for a /runs start with phase_agents on a backlog task (needs a real workspace start); the new-task and backlog paths share the same validation/store code, covered through POST /tasks and the e2e. The fixture test deserialises `task`/`task_default` into Task and checks the TaskDto output; SessionView is serialize-only, so only its `agent` is parsed as AgentKind.

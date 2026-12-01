@@ -3,8 +3,8 @@
 All additive. Old clients ignore the new fields; omitting them means today's behaviour.
 
 ## Changed
-- `POST /api/v1/tasks`, `POST /api/v1/runs` (`NewTask`): optional `agent: "claude"|"antigravity"`, `agent_model: string`. 409 `agent_unavailable` when its CLI is missing; 409 `antigravity_not_allowed` when the opt-in is off.
-- `PATCH /api/v1/tasks/{key}` (backlog): optional `agent`, `agent_model`, `phase_agents`.
+- `POST /api/v1/tasks`, `POST /api/v1/runs` (`NewTask`): optional `agent: "claude"|"antigravity"`, `agent_model: string`, `phase_agents: {plan?, implement?, review?}` (each `"claude"|"antigravity"`; kept only when the task ends up in saving mode, silently ignored otherwise; each named agent gets the same checks as `agent`). An omitted `agent` is resolved to the default-agent preference before the check, so a default of Antigravity gives the 409 at creation too. 409 `agent_unavailable` when its CLI is missing; 409 `antigravity_not_allowed` when the opt-in is off.
+- `PATCH /api/v1/tasks/{key}` (backlog): optional `agent`, `agent_model`, `phase_agents` (its agents are checked like `agent`).
 - `GET` task and session payloads: `agent` (always present, `"claude"` for NULL), `phase_agents?`, `agent_model?`.
 - `PUT /api/v1/preferences/default-agent`: body `"claude"|"antigravity"`. `PUT /api/v1/preferences/antigravity`: body as data-model.md; 400 on bad values.
 - `POST /api/v1/sessions/{id}/runtime` (`terminal`): 409 `chat_only_agent` for Antigravity sessions.

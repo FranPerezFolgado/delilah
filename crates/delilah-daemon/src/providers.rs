@@ -121,6 +121,34 @@ pub(crate) async fn check_agent(app: &AppState, agent: Option<AgentKind>) -> Res
     Ok(())
 }
 
+/// The agent a new task will run: the given one, else the default-agent preference
+/// (an unknown value is ignored), else `None` (Claude).
+pub(crate) async fn effective_agent(app: &AppState, agent: Option<AgentKind>) -> Option<AgentKind> {
+    match agent {
+        Some(a) => Some(a),
+        None => app
+            .store
+            .setting::<AgentKind>(DEFAULT_AGENT_PREF)
+            .await
+            .ok()
+            .flatten(),
+    }
+}
+
+/// [`check_agent`] for every agent a per-phase selection names.
+pub(crate) async fn check_phase_agents(
+    app: &AppState,
+    phase_agents: Option<&delilah_core::PhaseAgents>,
+) -> Result<(), ApiError> {
+    let Some(p) = phase_agents else {
+        return Ok(());
+    };
+    for agent in [p.plan, p.implement, p.review] {
+        check_agent(app, agent).await?;
+    }
+    Ok(())
+}
+
 /// Checks the CLI of the agent a task is switched to: Antigravity as [`check_agent`]
 /// does; Claude must also be installed (409 `agent_unavailable`).
 pub(crate) async fn check_switch_target(app: &AppState, agent: AgentKind) -> Result<(), ApiError> {

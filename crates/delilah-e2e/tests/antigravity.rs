@@ -586,16 +586,13 @@ fn per_phase_agents_run_plan_on_claude_and_implement_and_review_on_agy() {
         "project": "signal",
         "saving_mode": true,
         "autopilot": true,
+        "phase_agents": {"plan": "claude", "implement": "antigravity", "review": "antigravity"},
     }));
     assert_eq!(created["key"], KEY, "{created}");
-    let (st, body) = api.raw(
-        reqwest::Method::PATCH,
-        &format!("/api/v1/tasks/{KEY}"),
-        Some(json!({"phase_agents": {
-            "plan": "claude", "implement": "antigravity", "review": "antigravity"
-        }})),
+    assert_eq!(
+        created["phase_agents"]["implement"], "antigravity",
+        "the create body's phase_agents is stored: {created}"
     );
-    assert_eq!(st, 200, "set phase agents: {body}");
     api.start_run(json!({"key": KEY, "title": "Per-phase agents", "project": "signal"}));
 
     let sessions = env.wait_for("the implement and review sessions", LONG, || {
