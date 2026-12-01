@@ -99,6 +99,17 @@ async fn set_session_runtime_with(
             "only a task's Claude sessions switch runtime",
         ));
     }
+    // Antigravity has no terminal: its turns are one process each (FR-009).
+    if record.agent == Some(delilah_core::AgentKind::Antigravity) {
+        return Err(if target == RuntimeKind::Pty {
+            ApiError::conflict_reason(
+                "this agent only has a chat: it has no terminal to switch to",
+                "chat_only_agent",
+            )
+        } else {
+            ApiError::conflict(format!("the session already runs in {}", mode_word(target)))
+        });
+    }
     let live = app.sessions.get(&id).filter(|l| !l.runtime.has_exited());
     let current = match &live {
         Some(l) if l.runtime.as_stream().is_some() => RuntimeKind::Stream,
@@ -971,5 +982,28 @@ mod tests {
         if let Some(l) = app.sessions.get("main") {
             let _ = l.runtime.kill();
         }
+    }
+
+    #[tokio::test]
+    async fn an_antigravity_session_cannot_go_to_the_terminal() {
+        let app = task_in(true, "exec sleep 5").await;
+        sqlx::query("UPDATE sessions SET agent = 'antigravity' WHERE id = 'main'")
+            .execute(&app.store.pool)
+            .await
+            .unwrap();
+        let r = |mode: &str| SetRuntime { mode: mode.into() };
+        let err = set_session_runtime_with(app.clone(), "main".into(), r("terminal"), SWITCH_SETTLE)
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::CONFLICT);
+        assert_eq!(err.reason.as_deref(), Some("chat_only_agent"));
+        // Still on its chat: nothing changed.
+        assert_eq!(running_on_stream(&app), Some(true));
+        let err = set_session_runtime_with(app.clone(), "main".into(), r("chat"), SWITCH_SETTLE)
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::CONFLICT);
+        assert_ne!(err.reason.as_deref(), Some("chat_only_agent"));
+        kill_all(&app);
     }
 }

@@ -14,8 +14,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-07 | 4 | 4A | done | 1 | f75dd8c | spike: no logged-in agy; (b),(c),(f) not observed, quota.jsonl constructed |
 | WP-08 | 5 | 5A | done | 1 | 8a5503d | |
 | WP-09 | 5 | 5A | done | 1 | 8ada087 | |
-| WP-10 | 5 | 5B | done | 1 | PLACE | conv id in setting agy-conversation:<session>; tool steps as Marker entries |
-| WP-11 | 5 | 5C | pending | 0 | | |
+| WP-10 | 5 | 5B | done | 1 | e8ed47b | conv id in setting agy-conversation:<session>; tool steps as Marker entries |
+| WP-11 | 5 | 5C | done | 1 | PLACE | T039 phased-autopilot e2e pending (noted in report) |
 | WP-12 | 6 | 6A | pending | 0 | | |
 | WP-13 | 6 | 6B | pending | 0 | | |
 | WP-14 | 6 | 6B | pending | 0 | | |

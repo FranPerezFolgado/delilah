@@ -4,9 +4,6 @@
 //! text for the view, the progress, the stored conversation and the saved conversation id.
 //! The table is in `specs/016-agent-providers/contracts/provider.md`.
 
-// Not called until `run.rs` spawns Antigravity sessions (WP-11).
-#![allow(dead_code)]
-
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;

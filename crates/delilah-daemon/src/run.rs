@@ -11,7 +11,7 @@ use delilah_agents::pty::PtySession;
 use delilah_agents::runtime::{self, Runtime, RuntimeKind};
 use delilah_core::hierarchy::{Refusal, TaskKind};
 use delilah_core::workflow::{self, StartRequest, TaskWorkflow};
-use delilah_core::{Event, ProjectKind, Step, Task, TaskKey, TaskStatus};
+use delilah_core::{AgentKind, Event, ProjectKind, Step, Task, TaskKey, TaskStatus};
 use delilah_git::{Deadline, FetchOutcome, GitOptions, RepoBase, WorkspaceSpec};
 use serde::Deserialize;
 use serde_json::json;
@@ -1346,9 +1346,33 @@ pub(crate) const FIRST_TURN_TIMEOUT: Duration = Duration::from_secs(60);
 /// flags or its login does so well within it.
 pub(crate) const SETTLE: Duration = Duration::from_millis(700);
 
+/// The agent a session runs: the one stored at spawn, else the one its task and step
+/// resolve to (a project session, an idea conversation or a shell is always Claude's
+/// terminal or a shell).
+pub(crate) async fn session_agent(
+    app: &AppState,
+    session: &SessionRecord,
+) -> Result<AgentKind, ApiError> {
+    if let Some(agent) = session.agent {
+        return Ok(agent);
+    }
+    if session.kind != SessionKind::Claude
+        || session.conversation
+        || project_of(&session.task).is_some()
+    {
+        return Ok(AgentKind::Claude);
+    }
+    Ok(match app.store.get_task(&TaskKey::new(&session.task)).await? {
+        Some(task) => crate::providers::agent_for(app, &task, session.step).await,
+        None => AgentKind::Claude,
+    })
+}
+
 /// Whether a session runs on a stream (chat mode) rather than a terminal: only a
 /// task's Claude sessions do, when the task has the flag. Project sessions and idea
-/// conversations are always terminals.
+/// conversations are always terminals. An Antigravity session is always a chat: its
+/// turns are a runtime of their own (`Runtime::Turns`) that the chat view drives, so it
+/// reports the chat kind, as the terminal has no meaning for it.
 pub(crate) async fn runtime_kind(
     app: &AppState,
     session: &SessionRecord,
@@ -1358,6 +1382,9 @@ pub(crate) async fn runtime_kind(
         || project_of(&session.task).is_some()
     {
         return Ok(RuntimeKind::Pty);
+    }
+    if session_agent(app, session).await? == AgentKind::Antigravity {
+        return Ok(RuntimeKind::Stream);
     }
     // The session's own runtime wins over the task's flag.
     let chat = match app
@@ -1461,7 +1488,7 @@ pub(crate) struct Spawned {
     runtime: Runtime,
     /// A chat-mode agent's first message and how it is watched; nothing for a terminal
     /// (it has its prompt on the command line) or a resume without a prompt.
-    first: Option<(String, StreamStart)>,
+    first: Option<(String, Option<StreamStart>)>,
     timeout: Duration,
 }
 
@@ -1509,8 +1536,22 @@ impl Spawned {
     /// the real CLI says nothing (not even its `system/init`) before it. An agent that
     /// exits or stays silent fails the start; any failure leaves no session behind.
     pub(crate) async fn send_first(mut self, app: &AppState) -> Result<(), ApiError> {
-        let Some((prompt, mut start)) = self.first.take() else {
+        let Some((prompt, start)) = self.first.take() else {
             return Ok(());
+        };
+        // An Antigravity turn has no first word to wait for; the prompt is stored as it
+        // is sent and a failure comes through its events.
+        let Some(mut start) = start else {
+            crate::conversation_stored::record_user(app, &self.id, &prompt).await;
+            return match self.runtime.send_prompt(&prompt).await {
+                Ok(()) => Ok(()),
+                Err(e) => {
+                    self.discard(app).await;
+                    Err(ApiError::internal(format!(
+                        "cannot send the first message: {e}"
+                    )))
+                }
+            };
         };
         let sent = self
             .runtime
@@ -1663,8 +1704,30 @@ pub(crate) async fn spawn_session(
     guard: bool,
 ) -> Result<Spawned, ApiError> {
     // Nothing to resume if Claude never got a first message: start it afresh.
-    let resume =
+    let claude_resume =
         resume && claude::has_conversation_in(&app.config.claude_projects, workspace, &session.id);
+    // A session with no stored agent that has a Claude conversation is Claude's, whatever
+    // the preference says now; any other is resolved and stored here, once.
+    let mut resolved = session.clone();
+    if resolved.agent.is_none() && claude_resume {
+        resolved.agent = Some(AgentKind::Claude);
+    }
+    let agent = session_agent(app, &resolved).await?;
+    if session.agent != Some(agent) {
+        resolved.agent = Some(agent);
+        sqlx::query("UPDATE sessions SET agent = ? WHERE id = ?")
+            .bind(agent.name())
+            .bind(&session.id)
+            .execute(&app.store.pool)
+            .await
+            .map_err(crate::store::StoreError::from)?;
+    }
+    let session = &resolved;
+    // Antigravity resumes through its own conversation id, not Claude's transcript.
+    let resume = match agent {
+        AgentKind::Antigravity => resume,
+        _ => claude_resume,
+    };
     // No control character reaches the agent's command line.
     let prompt = prompt.map(crate::actions::sanitize_prompt);
     let prompt = prompt.as_deref();
@@ -1675,7 +1738,18 @@ pub(crate) async fn spawn_session(
     let log = task_dir.join(format!("{}-{}.log", session.kind.name(), session.id));
     let spawn_error =
         |e: std::io::Error| ApiError::internal(format!("cannot start the session: {e}"));
+    let mut agy_events = None;
     let (runtime, events) = match session.kind {
+        SessionKind::Claude if agent == AgentKind::Antigravity => {
+            let launch = crate::providers::checked_agy_launch(app, session).await?;
+            let logs = delilah_agents::turns::TurnLogs {
+                stdout: task_dir.join(format!("{}.agy.jsonl", session.id)),
+                stderr: task_dir.join(format!("{}.stderr", session.id)),
+            };
+            let turns = delilah_agents::turns::TurnSession::new(launch, Some(logs));
+            agy_events = turns.take_events();
+            (Runtime::Turns(Arc::new(turns)), None)
+        }
         SessionKind::Claude => {
             let (permission, plugin_dir, append_system_prompt) =
                 launch_flags(session, &app.config, app.agent_permissions());
@@ -1780,6 +1854,12 @@ pub(crate) async fn spawn_session(
         first: None,
         timeout: first_turn_timeout,
     };
+    if let Some(events) = agy_events {
+        crate::agent_events::spawn_pump(app, &session.task, &session.id, events);
+        // No wait for a first word: the process of a turn only exists once a prompt is
+        // sent, and a failed turn reaches the pump as an event.
+        spawned.first = prompt.map(|p| (p.to_string(), None));
+    }
     if let Some(events) = events {
         let started = crate::stream_events::spawn_pump(app, &session.id, &session.task, events);
         let mut start = StreamStart { started, up: false };
@@ -1797,7 +1877,7 @@ pub(crate) async fn spawn_session(
             spawned.discard(app).await;
             return Err(e);
         }
-        spawned.first = prompt.map(|p| (p.to_string(), start));
+        spawned.first = prompt.map(|p| (p.to_string(), Some(start)));
     }
     Ok(spawned)
 }
@@ -4401,7 +4481,13 @@ mod tests {
             err.message
         );
         let after = app.store.session("conv-1").await.unwrap().unwrap();
-        assert_eq!(after, original, "still the project's, as it was");
+        // spawn_session resolves and stores the agent (Claude) before the rollback; the
+        // restored session has agent: Some(Claude) rather than None.
+        let expected = SessionRecord {
+            agent: Some(delilah_core::AgentKind::Claude),
+            ..original
+        };
+        assert_eq!(after, expected, "still the project's, as it was");
     }
 
     #[tokio::test]

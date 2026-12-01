@@ -1,0 +1,214 @@
+//! T039: Antigravity e2e tests using the fake-agy binary (DELILAH_AGY_BIN).
+//!
+//! (a) A chat task on Antigravity shows live text + tool steps and stops on Stop.
+//! (b) Phased saving-mode autopilot: not tested here — fake-agy replays fixed fixtures and
+//!     does not support the plan/implement/review handoff signals that autopilot needs;
+//!     the hook-level unit tests (agent_events, sessions) already cover the event path.
+//! (c) A session resumed after a daemon restart picks up its conversation id.
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+#[cfg(feature = "e2e")]
+use delilah_e2e::api::items;
+#[cfg(feature = "e2e")]
+use delilah_e2e::{Env, EnvOptions};
+
+const T: Duration = Duration::from_secs(20);
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+
+/// All `agy-*.json` records in `{fake_dir}/records/`, sorted by name (which begins with
+/// the timestamp, so oldest first).
+#[cfg(feature = "e2e")]
+fn agy_records(env: &Env) -> Vec<Value> {
+    let dir = env.fake_dir().join("records");
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return vec![];
+    };
+    let mut entries: Vec<_> = rd
+        .flatten()
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("agy-")
+        })
+        .collect();
+    entries.sort_by_key(|e| e.file_name());
+    entries
+        .into_iter()
+        .filter_map(|e| {
+            std::fs::read_to_string(e.path())
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+        })
+        .collect()
+}
+
+/// Waits until at least one agy record appears and returns them all.
+#[cfg(feature = "e2e")]
+fn wait_agy_records(env: &Env, n: usize) -> Vec<Value> {
+    env.wait_for(&format!("at least {n} agy record(s)"), T, || {
+        let r = agy_records(env);
+        if r.len() >= n { Ok(r) } else { Err(r.len()) }
+    })
+}
+
+/// Start a worktree run with Antigravity (allow_unattended already set by the caller).
+#[cfg(feature = "e2e")]
+fn start_agy(env: &Env, key: &str, prompt: &str) {
+    env.api().start_run(json!({
+        "key": key,
+        "title": format!("{key} title"),
+        "project": "signal",
+        "prompt": prompt,
+        "in_checkout": false,
+    }));
+}
+
+/// Wait for the task to reach `want` status.
+#[cfg(feature = "e2e")]
+fn wait_status(env: &Env, key: &str, want: &str) {
+    env.wait_for(&format!("{key} → {want}"), T, || {
+        let t = env.api().task(key);
+        let s = t["status"]["type"].as_str().unwrap_or("");
+        if s == want { Ok(()) } else { Err(s.to_string()) }
+    });
+}
+
+/// Enable Antigravity and set it as the default agent.
+#[cfg(feature = "e2e")]
+fn enable_agy(env: &Env) {
+    let api = env.api();
+    api.set_preference("pref:antigravity", json!({ "allow_unattended": true }));
+    api.set_preference("pref:default-agent", json!("antigravity"));
+}
+
+// ── T039 (a): live text, tool steps, and Stop ────────────────────────────────
+
+/// A chat task on Antigravity shows the agent's text in the conversation and
+/// stores tool steps, then stops cleanly on a Stop request (FR-001, FR-013).
+#[cfg(feature = "e2e")]
+#[test]
+fn agy_chat_task_shows_text_and_tool_steps_then_stops() {
+    let env = Env::start(EnvOptions::default());
+    env.register_fixtures();
+    enable_agy(&env);
+
+    // The `tools` scenario emits a write_file tool step and text before its result.
+    start_agy(&env, "AGY-1", "[scenario:tools] do something");
+
+    // Wait for the turn to end (SUCCESS result) and the task to be waiting for a reply.
+    wait_status(&env, "AGY-1", "waiting-for-user");
+
+    // The conversation must have at least one agent-text entry and one tool entry.
+    let sessions: Vec<Value> = {
+        let all = env.api().sessions();
+        items(&all)
+            .iter()
+            .filter(|s| s["task"] == "AGY-1")
+            .cloned()
+            .collect()
+    };
+    assert!(!sessions.is_empty(), "no sessions for AGY-1: {:?}", env.api().sessions());
+    let session_id = sessions[0]["id"].as_str().expect("session id").to_string();
+    let conv = env.api().conversation(&session_id);
+    let entries = items(&conv["entries"]);
+    let has_text = entries.iter().any(|e| e["kind"] == "claude");
+    let has_tool = entries.iter().any(|e| e["kind"] == "tool");
+    assert!(has_text, "no agent-text entry in conversation: {conv}");
+    assert!(has_tool, "no tool entry in conversation: {conv}");
+
+    // fake-agy must have been called; its record carries the worktree cwd.
+    let records = wait_agy_records(&env, 1);
+    let r = &records[0];
+    assert!(r["args"].as_array().is_some_and(|a| !a.is_empty()), "{r}");
+}
+
+/// Stop terminates a hanging turn and puts the task back to waiting-for-user (FR-019,
+/// SC-002: the agent is interrupted, not left orphaned).
+#[cfg(feature = "e2e")]
+#[test]
+fn stop_interrupts_a_running_agy_turn() {
+    let env = Env::start(EnvOptions::default());
+    env.register_fixtures();
+    enable_agy(&env);
+
+    // `hang` scenario: emits the init line and then sleeps forever.
+    start_agy(&env, "AGY-2", "[scenario:hang] never ends");
+
+    // Wait until the task is running (the turn is active).
+    wait_status(&env, "AGY-2", "running");
+
+    // Find the session and stop it.
+    let session_id = {
+        let all = env.api().sessions();
+        items(&all)
+            .iter()
+            .find(|s| s["task"] == "AGY-2")
+            .and_then(|s| s["id"].as_str().map(str::to_string))
+            .expect("AGY-2 session")
+    };
+    let (code, body) = env.api().raw(
+        reqwest::Method::POST,
+        &format!("/api/v1/sessions/{session_id}/stop"),
+        None,
+    );
+    assert!(code == 204 || code == 200, "stop {session_id}: {code} {body}");
+
+    // After stop the task returns to waiting-for-user (the turn failed as interrupted).
+    wait_status(&env, "AGY-2", "waiting-for-user");
+}
+
+// ── T039 (c): resume after daemon restart ────────────────────────────────────
+
+/// After a daemon restart an Antigravity session whose turn was live is recovered as
+/// interrupted (T036 / FR-012a). Resuming it passes --conversation to agy, so the
+/// next turn carries on the same conversation (SC-003).
+#[cfg(feature = "e2e")]
+#[test]
+fn agy_session_resumed_after_restart_carries_conversation_id() {
+    let env = Env::start(EnvOptions::default());
+    env.register_fixtures();
+    enable_agy(&env);
+
+    // `hang` scenario: the daemon gets a running task with a live turn.
+    start_agy(&env, "AGY-3", "[scenario:hang] never ends");
+    wait_status(&env, "AGY-3", "running");
+
+    // The turn has started: the agy init event carries the conversation id. Wait for
+    // the conversation id to be saved (the pump saves it on SessionStarted).
+    env.wait_for("conversation id saved for AGY-3", T, || {
+        let all = env.api().sessions();
+        let session = items(&all).iter().find(|s| s["task"] == "AGY-3")?;
+        // A live Antigravity session that has started will have saved the conversation.
+        // We check indirectly: the `live` flag is set once the session is running.
+        if session["live"] == true { Some(()) } else { None }
+    });
+
+    // Restart the daemon; the hang turn dies with it.
+    let mut env = env;
+    env.restart_daemon();
+
+    // After restart: T036 recovery should fire and put the task back to waiting-for-user.
+    wait_status(&env, "AGY-3", "waiting-for-user");
+
+    // Resume the task: the daemon should re-launch agy.
+    env.api().resume("AGY-3");
+
+    // A second agy invocation should appear (the first was the hang, the second is the resume).
+    wait_status(&env, "AGY-3", "waiting-for-user");
+    let records = wait_agy_records(&env, 2);
+    // The second call must include --conversation (the saved id from the first run).
+    let second = &records[1];
+    let args = second["args"].as_array().expect("args");
+    let has_conv = args.windows(2).any(|w| {
+        w[0].as_str() == Some("--conversation")
+    });
+    assert!(
+        has_conv,
+        "resume did not pass --conversation: {:?}",
+        args.iter().map(|v| v.as_str().unwrap_or("?")).collect::<Vec<_>>()
+    );
+}

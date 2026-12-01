@@ -1,8 +1,5 @@
 //! Which agent runs a session, and how Antigravity is launched for it (spec 016).
 
-// Not called until `run.rs` spawns Antigravity sessions (WP-11).
-#![allow(dead_code)]
-
 use std::time::Duration;
 
 use delilah_agents::antigravity::TurnLaunch;
@@ -103,6 +100,47 @@ pub(crate) async fn agy_launch(
     launch.env = delilah_agents::env::agent_env();
     launch.conversation = crate::agent_events::saved_conversation(app, &session.id).await;
     Ok(launch)
+}
+
+/// What the session's agent can do (a session with no stored agent is Claude's).
+pub(crate) async fn session_capabilities(
+    app: &AppState,
+    session: &str,
+) -> delilah_agents::events::Capabilities {
+    let agent = match app.store.session(session).await {
+        Ok(Some(record)) => record.agent.unwrap_or_default(),
+        _ => AgentKind::Claude,
+    };
+    delilah_agents::provider::capabilities(agent)
+}
+
+/// Whether the Antigravity CLI can be run: a path that is a file, or a name found on PATH.
+pub(crate) fn agy_available(bin: &std::path::Path) -> bool {
+    if bin.components().count() > 1 || bin.is_absolute() {
+        return bin.is_file();
+    }
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(bin).is_file()))
+}
+
+/// The launch of an Antigravity session, or why it can't start: the unattended opt-in
+/// (research D6) is off, or the CLI is not installed.
+pub(crate) async fn checked_agy_launch(
+    app: &AppState,
+    session: &SessionRecord,
+) -> Result<TurnLaunch, ApiError> {
+    if !AgyPrefs::load(app).await.allow_unattended {
+        return Err(ApiError::unprocessable(
+            "Antigravity runs without asking for permission: allow it in Settings before using it",
+        ));
+    }
+    if !agy_available(&app.config.agy_bin) {
+        return Err(ApiError::unprocessable(format!(
+            "the Antigravity CLI was not found ({}): install it or set DELILAH_AGY_BIN",
+            app.config.agy_bin.display()
+        )));
+    }
+    agy_launch(app, session).await
 }
 
 #[cfg(test)]
@@ -254,5 +292,27 @@ mod tests {
         let l = agy_launch(&app, &session).await.ok().unwrap();
         assert_eq!(l.model.as_deref(), Some("pref-model"));
         assert_eq!(l.turn_limit, None);
+    }
+
+    #[tokio::test]
+    async fn a_checked_launch_needs_the_opt_in_and_the_cli() {
+        let app = app().await;
+        let session = with_session(&app, None).await;
+        let refused = checked_agy_launch(&app, &session).await.err().unwrap();
+        assert!(refused.message().contains("Settings"), "{}", refused.message());
+        app.store
+            .set_setting(ANTIGRAVITY_PREF, &serde_json::json!({ "allow_unattended": true }))
+            .await
+            .unwrap();
+        // /opt/agy does not exist.
+        let refused = checked_agy_launch(&app, &session).await.err().unwrap();
+        assert!(refused.message().contains("not found"), "{}", refused.message());
+    }
+
+    #[test]
+    fn agy_available_checks_a_path_or_the_path_variable() {
+        assert!(agy_available(std::path::Path::new("/bin/sh")));
+        assert!(!agy_available(std::path::Path::new("/opt/no-such-agy")));
+        assert!(!agy_available(std::path::Path::new("no-such-agy-binary-xyz")));
     }
 }

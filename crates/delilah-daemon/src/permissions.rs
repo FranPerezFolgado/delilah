@@ -246,6 +246,8 @@ pub(crate) async fn update_card(
 /// the previous process gets the expiry recorded, and stays waiting (resumable like any
 /// task whose agent died). A wait from a finished turn has no such ask: untouched.
 pub async fn reconcile_lost(app: &AppState) -> Result<(), crate::store::StoreError> {
+    // Antigravity turns that died with the previous daemon (FR-012a) fail as interrupted.
+    crate::sessions::recover_interrupted_agy(app).await?;
     for task in app.store.list_tasks().await? {
         if task.status != TaskStatus::WaitingForUser || has_pending_ask(app, task.key.as_str()) {
             continue;
@@ -322,6 +324,13 @@ pub async fn on_request(
 ) {
     // A request after the session is gone must not leave an ask nobody can answer.
     if app.sessions.get(session).is_none() {
+        return;
+    }
+    // An agent that cannot be answered (FR-021) has nobody waiting for a card.
+    if !crate::providers::session_capabilities(app, session)
+        .await
+        .permission_answers
+    {
         return;
     }
     let rules = match app.store.get_task(&TaskKey::new(task)).await {
@@ -1725,5 +1734,27 @@ mod tests {
             assert_eq!(status, StatusCode::NO_CONTENT);
             assert_eq!(f.turn_text().await, format!("denied: {expected}"));
         }
+    }
+
+    #[tokio::test]
+    async fn an_agent_that_cannot_be_answered_gets_no_card() {
+        let f = Fixture::with_status(TaskStatus::Running).await.with_record().await;
+        sqlx::query("UPDATE sessions SET agent = 'antigravity' WHERE id = 's-1'")
+            .execute(&f.app.store.pool)
+            .await
+            .unwrap();
+        on_request(
+            &f.app,
+            "PROJ-1",
+            "s-1",
+            "req-1".into(),
+            "Bash".into(),
+            serde_json::json!({ "command": "ls" }),
+            None,
+        )
+        .await;
+        assert!(f.app.permissions.list().is_empty());
+        assert_eq!(f.status().await, TaskStatus::Running);
+        let _ = f.live.runtime.kill();
     }
 }

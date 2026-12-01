@@ -7,9 +7,6 @@
 //! `claude` (the neutral "agent reply"), and a tool step is a `marker` carrying a
 //! `tool_step` object, which [`shape`] turns into the `tool` entry the view already knows.
 
-// Not called until `run.rs` spawns Antigravity sessions (WP-11).
-#![allow(dead_code)]
-
 use serde_json::{Value, json};
 
 use crate::events::Topic;
