@@ -20,4 +20,5 @@ export const EN: Record<string, string> = {
   "No disponible: {reason}": "Unavailable: {reason}",
   "no se encontró": "not found",
   "Actívalo en Ajustes (Agentes)": "Turn it on in Settings (Agents)",
+  "Antigravity agotó su cuota; se reanuda a las {time}": "Antigravity is out of quota; it resumes at {time}",
 };

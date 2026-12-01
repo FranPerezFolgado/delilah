@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, DEFAULT_ANTIGRAVITY_PREFS, taskKind, type AgentKind, type AgentsStatus, type AntigravityPrefs, type PrSnapshot, type SpecPhase, type Task } from "../api";
+import { api, hhmm, DEFAULT_ANTIGRAVITY_PREFS, taskKind, type AgentKind, type AgentsStatus, type AntigravityPrefs, type PrSnapshot, type SpecPhase, type Task } from "../api";
 import { t } from "../i18n";
 import { COLUMNS, phaseLabel, type HeaderPhase } from "../phases";
 import { keyOf } from "../shortcuts";
@@ -150,6 +150,11 @@ export function TaskHeader(p: TaskHeaderProps) {
         <span className="badge neutral th-progress" title={t("Tarea padre")}>{progressLabel(task)}</span>
       ) : (
         <StatusBadge status={task.status} />
+      )}
+      {agent === "antigravity" && task.status.type === "paused-by-limit" && (
+        <span className="muted trunc th-quota">
+          {t("Antigravity agotó su cuota; se reanuda a las {time}", { time: hhmm(task.status.resume_at) })}
+        </span>
       )}
       {kind !== "parent_task" && (
         done ? (

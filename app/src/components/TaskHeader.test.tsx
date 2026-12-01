@@ -276,3 +276,22 @@ it("a done task shows the badge without a menu", () => {
   expect(screen.queryByRole("button", { name: /Agente:/ })).toBeNull();
   expect(screen.getByText("Antigravity")).toBeTruthy();
 });
+
+const PAUSED = { type: "paused-by-limit", resume_at: "2026-01-01T10:30:00" } as Task["status"];
+
+it("says an Antigravity task is out of quota, until the reset time", () => {
+  setLanguage("en");
+  setup({}, { agent: "antigravity", status: PAUSED });
+  expect(screen.getByText(/Antigravity is out of quota/)).toBeTruthy();
+});
+
+it("shows no quota line for a Claude task paused by its limit", () => {
+  setLanguage("en");
+  setup({}, { status: PAUSED });
+  expect(screen.queryByText(/out of quota/)).toBeNull();
+});
+
+it("shows the quota line in Spanish", () => {
+  setup({}, { agent: "antigravity", status: PAUSED });
+  expect(screen.getByText(/Antigravity agotó su cuota/)).toBeTruthy();
+});
