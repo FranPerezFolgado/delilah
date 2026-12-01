@@ -333,3 +333,188 @@ fn agy_saving_mode_autopilot_plan_to_implement_phase_transition() {
         "no session with step=implement found after phase transition: {sessions:?}",
     );
 }
+
+// ── T054: failure states (FR-008, FR-010, FR-011, SC-005) ────────────────────
+
+/// The names of a task's recorded events, oldest first.
+#[cfg(feature = "e2e")]
+fn event_names(env: &Env, key: &str) -> Vec<String> {
+    let events = env.api().task_events(key);
+    items(&events)
+        .iter()
+        .map(|e| e["event"]["type"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
+/// The inbox items of a task.
+#[cfg(feature = "e2e")]
+fn inbox_of(env: &Env, key: &str) -> Vec<Value> {
+    let inbox = env.api().inbox();
+    items(&inbox)
+        .iter()
+        .filter(|i| i["task"] == key || i["session"]["task"] == key)
+        .cloned()
+        .collect()
+}
+
+/// The id of the task's (first) session.
+#[cfg(feature = "e2e")]
+fn session_of(env: &Env, key: &str) -> String {
+    let all = env.api().sessions();
+    items(&all)
+        .iter()
+        .find(|s| s["task"] == key)
+        .and_then(|s| s["id"].as_str().map(str::to_string))
+        .unwrap_or_else(|| panic!("no session for {key}"))
+}
+
+/// A phased workflow on the `signal` project, which autopilot needs.
+#[cfg(feature = "e2e")]
+fn use_phased_workflow(env: &Env) {
+    let api = env.api();
+    let projects = api.projects();
+    let mut settings = items(&projects)
+        .iter()
+        .find(|p| p["name"] == "signal")
+        .expect("signal project")["settings"]
+        .clone();
+    settings["workflow"] = json!({
+        "kind": "phased",
+        "plan": "/feature {task}",
+        "implement": "/orchestrate {spec_dir}",
+        "review": "/review {task}",
+    });
+    let (st, body) = api.raw(
+        reqwest::Method::PUT,
+        "/api/v1/projects/signal/settings",
+        Some(settings),
+    );
+    assert_eq!(st, 200, "set workflow: {body}");
+    api.set_preference("save-notes", json!(false));
+}
+
+/// Switch what the next fake-agy run does.
+#[cfg(feature = "e2e")]
+fn set_scenario(env: &Env, name: &str) {
+    std::fs::write(env.fake_dir().join("agy-scenario"), format!("{name}\n"))
+        .expect("write agy-scenario");
+}
+
+/// Logged out: the task waits with the login hint in the Inbox and an `agent-asked`
+/// event; once the user logs in, resuming carries on the same task.
+#[cfg(feature = "e2e")]
+#[test]
+fn agy_login_needed_waits_with_a_hint_and_resumes_after_login() {
+    let env = Env::start(EnvOptions::default());
+    env.register_fixtures();
+    enable_agy(&env);
+    set_scenario(&env, "login");
+    start_agy(&env, "AGY-L1", "work");
+    wait_status(&env, "AGY-L1", "waiting-for-user");
+
+    let items = env.wait_for("the login item in the Inbox", T, || {
+        let i = inbox_of(&env, "AGY-L1");
+        if i.is_empty() { Err(0) } else { Ok(i) }
+    });
+    let text = items[0]["text"].as_str().unwrap_or_default();
+    assert!(
+        text.contains("agy") && text.contains("login"),
+        "no login hint: {items:?}"
+    );
+    assert!(
+        event_names(&env, "AGY-L1").contains(&"agent-asked".to_string()),
+        "{:?}",
+        event_names(&env, "AGY-L1")
+    );
+
+    // The user logs in; the same task resumes.
+    set_scenario(&env, "ok");
+    let session = session_of(&env, "AGY-L1");
+    env.api().reply(&session, "logged in, go on");
+    env.wait_for("the resumed turn to run", T, || {
+        let n = agy_records(&env).len();
+        if n >= 2 { Ok(()) } else { Err(n) }
+    });
+    wait_status(&env, "AGY-L1", "waiting-for-user");
+    assert!(
+        inbox_of(&env, "AGY-L1")
+            .iter()
+            .all(|i| !i["text"].as_str().unwrap_or_default().contains("login")),
+        "the login item stayed: {:?}",
+        inbox_of(&env, "AGY-L1")
+    );
+}
+
+/// Quota spent: the task pauses with a reset time, a
+/// `limit-reached` event, and the autopilot does not go on with it; resuming after the
+/// quota is back carries on.
+#[cfg(feature = "e2e")]
+#[test]
+fn agy_quota_exhausted_pauses_the_task_and_resumes() {
+    let env = Env::start(EnvOptions::default());
+    env.register_fixtures();
+    enable_agy(&env);
+    use_phased_workflow(&env);
+    set_scenario(&env, "quota");
+    env.api().start_run(json!({
+        "key": "AGY-Q1",
+        "title": "AGY-Q1 title",
+        "project": "signal",
+        "in_checkout": false,
+        "saving_mode": true,
+        "autopilot": true,
+    }));
+    wait_status(&env, "AGY-Q1", "paused-by-limit");
+
+    let task = env.api().task("AGY-Q1");
+    // The one-hour fallback itself is checked in the daemon's unit tests.
+    assert!(
+        task["status"]["resume_at"]
+            .as_str()
+            .is_some_and(|t| !t.is_empty()),
+        "no resume_at: {task}"
+    );
+    assert!(
+        event_names(&env, "AGY-Q1").contains(&"limit-reached".to_string()),
+        "{:?}",
+        event_names(&env, "AGY-Q1")
+    );
+    // The autopilot (still "running": the pause is the task's) starts no other turn while
+    // the quota is out.
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(agy_records(&env).len(), 1, "{task}");
+
+    set_scenario(&env, "ok");
+    env.api().resume("AGY-Q1");
+    wait_agy_records(&env, 2);
+    wait_status(&env, "AGY-Q1", "waiting-for-user");
+}
+
+/// agy's own print timeout: the task waits with a "timed out" item, resumable.
+#[cfg(feature = "e2e")]
+#[test]
+fn agy_timed_out_turn_waits_with_a_timed_out_item_and_resumes() {
+    let env = Env::start(EnvOptions::default());
+    env.register_fixtures();
+    enable_agy(&env);
+    set_scenario(&env, "timeout");
+    start_agy(&env, "AGY-T1", "work");
+    wait_status(&env, "AGY-T1", "waiting-for-user");
+    let items = env.wait_for("the timed-out item", T, || {
+        let i = inbox_of(&env, "AGY-T1");
+        if i.is_empty() { Err(0) } else { Ok(i) }
+    });
+    assert!(
+        items[0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("timed out"),
+        "{items:?}"
+    );
+
+    set_scenario(&env, "ok");
+    let session = session_of(&env, "AGY-T1");
+    env.api().reply(&session, "try again");
+    wait_agy_records(&env, 2);
+    wait_status(&env, "AGY-T1", "waiting-for-user");
+}

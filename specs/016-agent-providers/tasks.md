@@ -121,10 +121,10 @@ Implementation:
 **Goal**: "needs login", "quota exhausted" and "timed out" are their own states (FR-008, FR-010, FR-011, SC-005).
 **Independent test**: the `fake-agy` scenarios `login`, `quota` and `hang` each show their state, Inbox item and notification, and autopilot pauses.
 
-- [ ] T051 [P] [US5] Tests in `agents/antigravity.rs` for `classify_failure` over T017's and T018's fixtures (login and quota, with and without a reset time) and the deadline (TimedOut)
-- [ ] T052 [US5] Implement the login and quota patterns in `agents/antigravity.rs` from the spike's observed output
-- [ ] T053 [US5] Map failures in `daemon/agent_events.rs`. NeedsLogin becomes a `Notification` attention with the fix ("run `agy` and log in"), resumable. QuotaExhausted becomes `stream_events::pause_on_limit` with `resume_at` (the reset time, or now + 1 h) so the scheduler retries it. TimedOut becomes a resumable "timed out" failure
-- [ ] T054 [US5] Add e2e tests in `e2e/tests/antigravity.rs` for the login, quota and hang scenarios: their state, Inbox item, notification event, autopilot pause, and resume after the fix
+- [X] T051 [P] [US5] Tests in `agents/antigravity.rs` for `classify_failure` over T017's and T018's fixtures (login and quota, with and without a reset time) and the deadline (TimedOut)
+- [X] T052 [US5] Implement the login and quota patterns in `agents/antigravity.rs` from the spike's observed output
+- [X] T053 [US5] Map failures in `daemon/agent_events.rs`. NeedsLogin becomes a `Notification` attention with the fix ("run `agy` and log in"), resumable. QuotaExhausted becomes `stream_events::pause_on_limit` with `resume_at` (the reset time, or now + 1 h) so the scheduler retries it. TimedOut becomes a resumable "timed out" failure
+- [X] T054 [US5] Add e2e tests in `e2e/tests/antigravity.rs` for the login, quota and hang scenarios: their state, Inbox item, notification event, autopilot pause, and resume after the fix
 - [ ] T055 [P] [US5] UI texts for the three states in `app/src/components/` (the task's status line and Inbox item), with ES/EN entries and tests
 
 ---

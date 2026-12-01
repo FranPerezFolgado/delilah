@@ -259,11 +259,17 @@ impl Pump {
 
         // The quota and the interrupt end the turn their own way.
         match &event {
-            AgentEvent::LimitHit { .. }
+            AgentEvent::LimitHit { resets_at }
             | AgentEvent::TurnFailed {
-                reason: FailureKind::QuotaExhausted { .. },
+                reason: FailureKind::QuotaExhausted { resets_at },
             } => {
-                crate::stream_events::pause_on_limit(&self.app, &self.task, &self.session).await;
+                crate::stream_events::pause_on_quota(
+                    &self.app,
+                    &self.task,
+                    &self.session,
+                    *resets_at,
+                )
+                .await;
                 return;
             }
             AgentEvent::TurnFailed {
@@ -566,6 +572,91 @@ mod tests {
         let items = inbox(&state).await;
         assert_eq!(items.len(), 1, "{items:?}");
         assert!(items[0]["text"].as_str().unwrap().contains("login"));
+    }
+
+    /// Runs `events` through a pump and waits for it to end.
+    async fn pump_events(state: &AppState, events: Vec<AgentEvent>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let pump = spawn_pump(state, "PROJ-1", "s-1", rx);
+        for event in events {
+            tx.send(event).unwrap();
+        }
+        drop(tx);
+        pump.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn quota_pauses_the_task_until_the_reset_time() {
+        let state = running_task().await;
+        let reset = Utc::now() + chrono::Duration::hours(3);
+        pump_events(
+            &state,
+            vec![
+                AgentEvent::TurnStarted,
+                AgentEvent::TurnFailed {
+                    reason: FailureKind::QuotaExhausted {
+                        resets_at: Some(reset),
+                    },
+                },
+            ],
+        )
+        .await;
+        let task = state
+            .store
+            .get_task(&TaskKey::new("PROJ-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        let TaskStatus::PausedByLimit { resume_at } = task.status else {
+            panic!("{:?}", task.status);
+        };
+        assert!((resume_at - reset).num_seconds().abs() <= 1, "{resume_at}");
+        // Claude's usage state is left as it was.
+        assert!(state.latest_limits().is_none());
+    }
+
+    #[tokio::test]
+    async fn quota_without_a_reset_time_retries_in_an_hour() {
+        let state = running_task().await;
+        pump_events(
+            &state,
+            vec![
+                AgentEvent::TurnStarted,
+                AgentEvent::TurnFailed {
+                    reason: FailureKind::QuotaExhausted { resets_at: None },
+                },
+            ],
+        )
+        .await;
+        let task = state
+            .store
+            .get_task(&TaskKey::new("PROJ-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        let TaskStatus::PausedByLimit { resume_at } = task.status else {
+            panic!("{:?}", task.status);
+        };
+        let wait = (resume_at - Utc::now()).num_seconds();
+        assert!((3590..=3601).contains(&wait), "{wait}");
+        assert!(state.latest_limits().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_timeout_waits_with_a_timed_out_item_in_the_inbox() {
+        let state = running_task().await;
+        feed(&state, AgentEvent::TurnStarted).await;
+        feed(
+            &state,
+            AgentEvent::TurnFailed {
+                reason: FailureKind::TimedOut,
+            },
+        )
+        .await;
+        assert_eq!(status(&state).await, TaskStatus::WaitingForUser);
+        let items = inbox(&state).await;
+        assert_eq!(items.len(), 1, "{items:?}");
+        assert!(items[0]["text"].as_str().unwrap().contains("timed out"));
     }
 
     #[tokio::test]

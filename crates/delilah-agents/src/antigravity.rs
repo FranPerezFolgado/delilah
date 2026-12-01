@@ -171,23 +171,82 @@ fn is_edit_tool(name: &str) -> bool {
         .any(|w| matches!(w, "write" | "replace" | "sed" | "edit"))
 }
 
-/// Why a turn failed: an interruption, a crash (no `result`), or anything else.
-/// Login and quota are told apart in a later step.
-pub fn classify_failure(exit: Option<i32>, _stderr: &str, result: Option<&Value>) -> FailureKind {
-    match result {
-        Some(r) => {
-            let error = r["error"].as_str().unwrap_or("").to_lowercase();
-            if error.contains("interrupted") {
-                FailureKind::Interrupted
+/// Why a turn failed: an interruption, a login or quota problem, agy's own print timeout,
+/// a crash (no `result`), or anything else. Patterns come from the spike's observed output
+/// (login) and agy's changelog (quota, see `docs/archive/spikes/2026-11-26-antigravity-headless.md`);
+/// both the result's `error` and stderr are searched, since agy repeats one in the other.
+pub fn classify_failure(exit: Option<i32>, stderr: &str, result: Option<&Value>) -> FailureKind {
+    let error = result
+        .and_then(|r| r["error"].as_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let finished = result
+        .and_then(|r| r["finished_reason"].as_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let text = format!("{error}\n{}", stderr.to_lowercase());
+    let has = |needles: &[&str]| needles.iter().any(|n| text.contains(n));
+
+    if error.contains("interrupted") {
+        FailureKind::Interrupted
+    } else if has(&[
+        "exhausted your quota",
+        "prepaid balance",
+        "resource_exhausted",
+        "quota exceeded",
+    ]) {
+        FailureKind::QuotaExhausted {
+            resets_at: reset_time(&text),
+        }
+    } else if has(&[
+        "authentication required",
+        "authentication failed",
+        "authentication timed out",
+        "not logged in",
+        "not logged into",
+    ]) {
+        FailureKind::NeedsLogin
+    } else if finished == "print_timeout" || has(&["print timeout", "deadline_exceeded"]) {
+        FailureKind::TimedOut
+    } else if result.is_some() {
+        FailureKind::Other
+    } else {
+        let _ = exit;
+        FailureKind::Crashed
+    }
+}
+
+/// When the quota comes back, if the text carries a `quotaResetDelay` (a Go-style duration
+/// such as `3600s` or `1h30m`). `text` is lowercase. Not guaranteed to be there: no real
+/// sample has it, so `None` is the usual answer.
+fn reset_time(text: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    let rest = &text[text.find("quotaresetdelay")? + "quotaresetdelay".len()..];
+    let rest = rest.trim_start_matches(|c: char| !c.is_ascii_digit());
+    let mut secs = 0.0_f64;
+    let mut chars = rest.chars().peekable();
+    let mut any = false;
+    loop {
+        let mut num = String::new();
+        while let Some(&c) = chars.peek() {
+            if c.is_ascii_digit() || c == '.' {
+                num.push(c);
+                chars.next();
             } else {
-                FailureKind::Other
+                break;
             }
         }
-        None => {
-            let _ = exit;
-            FailureKind::Crashed
-        }
+        let Ok(n) = num.parse::<f64>() else { break };
+        let factor = match chars.next() {
+            Some('h') => 3600.0,
+            Some('m') => 60.0,
+            Some('s') => 1.0,
+            _ => break,
+        };
+        secs += n * factor;
+        any = true;
     }
+    (any && secs > 0.0 && secs < 30.0 * 86400.0)
+        .then(|| chrono::Utc::now() + chrono::Duration::seconds(secs.ceil() as i64))
 }
 
 #[cfg(test)]
@@ -283,13 +342,17 @@ mod tests {
 
     #[test]
     fn error_results_fail_the_turn() {
-        for name in ["quota.jsonl", "login.jsonl"] {
+        for (name, reason) in [
+            (
+                "quota.jsonl",
+                FailureKind::QuotaExhausted { resets_at: None },
+            ),
+            ("login.jsonl", FailureKind::NeedsLogin),
+        ] {
             let ev = parse(name);
             assert_eq!(
                 ev.last(),
-                Some(&AgentEvent::TurnFailed {
-                    reason: FailureKind::Other
-                }),
+                Some(&AgentEvent::TurnFailed { reason }),
                 "{name}"
             );
         }
@@ -319,6 +382,97 @@ mod tests {
         );
         let r = json!({"status":"ERROR","error":"weird"});
         assert_eq!(classify_failure(Some(1), "", Some(&r)), FailureKind::Other);
+    }
+
+    fn result_of(name: &str) -> Value {
+        let line = fixture(name)
+            .lines()
+            .find(|l| l.contains("\"event\":\"result\""))
+            .unwrap()
+            .to_string();
+        serde_json::from_str::<Value>(&line).unwrap()["result"].clone()
+    }
+
+    #[test]
+    fn login_fixture_needs_login() {
+        let r = result_of("login.jsonl");
+        let stderr = fixture("login.stderr");
+        assert_eq!(
+            classify_failure(Some(1), &stderr, Some(&r)),
+            FailureKind::NeedsLogin
+        );
+        // The result alone, or the stderr alone, is enough.
+        assert_eq!(
+            classify_failure(Some(1), "", Some(&r)),
+            FailureKind::NeedsLogin
+        );
+        assert_eq!(
+            classify_failure(Some(1), &stderr, None),
+            FailureKind::NeedsLogin
+        );
+    }
+
+    #[test]
+    fn quota_fixture_is_exhausted_with_no_reset_time() {
+        let r = result_of("quota.jsonl");
+        assert_eq!(
+            classify_failure(Some(1), "", Some(&r)),
+            FailureKind::QuotaExhausted { resets_at: None }
+        );
+        let r = json!({"status":"ERROR","error":"Your organization's prepaid balance is insufficient."});
+        assert_eq!(
+            classify_failure(Some(1), "", Some(&r)),
+            FailureKind::QuotaExhausted { resets_at: None }
+        );
+    }
+
+    #[test]
+    fn quota_with_a_reset_delay_gives_the_reset_time() {
+        let r = result_of("quota.jsonl");
+        let stderr = r#"error: You have exhausted your quota on this model.
+AGY_ERROR: {"status":"RESOURCE_EXHAUSTED","quotaResetDelay":"1h30m"}"#;
+        let before = chrono::Utc::now();
+        let FailureKind::QuotaExhausted {
+            resets_at: Some(at),
+        } = classify_failure(Some(1), stderr, Some(&r))
+        else {
+            panic!("no reset time");
+        };
+        let wait = (at - before).num_seconds();
+        assert!((5399..=5405).contains(&wait), "{wait}");
+
+        let stderr = r#"{"status":"RESOURCE_EXHAUSTED","quotaResetDelay":"3600.5s"}"#;
+        assert!(matches!(
+            classify_failure(Some(1), stderr, None),
+            FailureKind::QuotaExhausted { resets_at: Some(_) }
+        ));
+    }
+
+    #[test]
+    fn print_timeout_is_a_timeout_not_a_login() {
+        let r = json!({"status":"ERROR","error":"print timeout after 15s with the turn still in progress; the response is partial","finished_reason":"print_timeout"});
+        assert_eq!(
+            classify_failure(Some(1), "", Some(&r)),
+            FailureKind::TimedOut
+        );
+        let r = json!({"status":"ERROR","error":"x","finished_reason":"print_timeout"});
+        assert_eq!(
+            classify_failure(Some(1), "", Some(&r)),
+            FailureKind::TimedOut
+        );
+    }
+
+    #[test]
+    fn interrupted_wins_and_plain_crashes_stay_crashes() {
+        let r = json!({"status":"ERROR","error":"interrupted"});
+        assert_eq!(
+            classify_failure(Some(1), "error: interrupted", Some(&r)),
+            FailureKind::Interrupted
+        );
+        assert_eq!(
+            classify_failure(Some(1), "segfault", None),
+            FailureKind::Crashed
+        );
     }
 
     fn launch() -> TurnLaunch {

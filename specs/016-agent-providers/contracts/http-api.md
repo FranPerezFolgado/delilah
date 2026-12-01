@@ -11,6 +11,7 @@ All additive. Old clients ignore the new fields; omitting them means today's beh
 
 ## New
 - `GET /api/v1/agents[?refresh=1]` → `[{agent, available, version?, reason?}]`.
-- `POST /api/v1/tasks/{key}/agent` body `{agent, model?}` → 202 `{session}` (the new primary session).
+- `POST /api/v1/tasks/{key}/agent` body `{agent, model?}` → 202 `{"session": "<id>"}`, the id (a string) of the new primary session.
   409 `busy` (working, ask waiting, background work, handoff mid-stage), 409 `agent_unavailable`,
-  409 `antigravity_not_allowed`, 400 when the agent is already the task's.
+  409 `antigravity_not_allowed`, 400 when the agent is already the task's, is not `claude`/`antigravity` (reason `unknown_agent`) or `model` starts with `-` or has spaces.
+  Types the save-notes command, waits for the turn to end, stops the session and starts the new one with a "continue from your notes" prompt; if the new session cannot start the task keeps its agent, model and old session, and the error is returned.

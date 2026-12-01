@@ -4,7 +4,8 @@
 //!
 //! The scenario is the first `[scenario:NAME]` in the prompt (`-p`), else the text in
 //! `<fake-dir>/agy-scenario`, else `ok`. Scenarios: `ok`, `tools`, `login`, `quota`,
-//! `crash` (exits without a `result`) and `hang` (never ends).
+//! `crash` (exits without a `result`), `timeout` (agy's own print timeout) and `hang`
+//! (never ends). `login` and `quota` replay the observed (or constructed) fixtures.
 //!
 //! Phase-testing scenarios (for saving-mode/autopilot e2e tests):
 //!   `write_spec` — writes `specs/<key>-x/{spec.md,tasks.md}` (one unchecked task) into
@@ -23,6 +24,9 @@ const OK: &str = include_str!("../../fixtures/agy/ok.jsonl");
 const RESUME: &str = include_str!("../../fixtures/agy/resume.jsonl");
 const WRITE_FILE: &str = include_str!("../../fixtures/agy/write_file.jsonl");
 const RUN_COMMAND: &str = include_str!("../../fixtures/agy/run_command.jsonl");
+const LOGIN: &str = include_str!("../../fixtures/agy/login.jsonl");
+const LOGIN_STDERR: &str = include_str!("../../fixtures/agy/login.stderr");
+const QUOTA: &str = include_str!("../../fixtures/agy/quota.jsonl");
 
 fn die(msg: &str) -> ! {
     eprintln!("fake-agy: {msg}");
@@ -77,11 +81,22 @@ fn main() {
             emit(&text);
         }
         "login" => {
-            eprintln!("Not logged in. Run `agy auth login` to sign in.");
+            emit(LOGIN);
+            eprint!("{LOGIN_STDERR}");
             exit(1);
         }
         "quota" => {
-            eprintln!("Quota exceeded: you have exhausted your usage. Resets in 2 hours.");
+            emit(QUOTA);
+            eprintln!("error: You have exhausted your quota on this model.");
+            exit(1);
+        }
+        "timeout" => {
+            emit(OK.lines().next().unwrap_or_default());
+            emit("\n");
+            emit(
+                r#"{"event":"result","result":{"conversation_id":"11111111-2222-4333-8444-555555555555","status":"ERROR","response":"","error":"print timeout after 15s with the turn still in progress; the response is partial","finished_reason":"print_timeout"}}"#,
+            );
+            emit("\n");
             exit(1);
         }
         "crash" => {
