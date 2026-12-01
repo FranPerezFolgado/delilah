@@ -187,6 +187,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/tasks/{key}/autopilot", post(crate::autopilot::act))
         .route("/api/v1/tasks/{key}/autofix", post(crate::autofix::act))
         .route(
+            "/api/v1/tasks/{key}/agent",
+            post(crate::sessions::change_agent),
+        )
+        .route(
             "/api/v1/tasks/{key}/review-hint/dismiss",
             post(crate::phases::dismiss),
         )
@@ -249,6 +253,7 @@ pub fn router(state: AppState) -> Router {
             post(projects::suggest_submodules),
         )
         .route("/api/v1/model-suggestion", post(crate::models::suggest))
+        .route("/api/v1/agents", get(crate::providers::list_agents))
         .route("/api/v1/runs", post(run::start_run))
         .route("/hooks/claude", post(hooks::claude_hook))
         .route("/hooks/claude/statusline", post(hooks::claude_statusline))
@@ -379,6 +384,14 @@ pub struct NewTask {
     /// The parent task of a new subtask: it takes that task's project.
     #[serde(default)]
     pub parent_task: Option<String>,
+    /// The agent that will run this task; absent or `null` falls back to the default-agent
+    /// preference, then Claude. 409 `agent_unavailable` / `antigravity_not_allowed` on
+    /// create/start if the agent cannot run.
+    #[serde(default)]
+    pub agent: Option<delilah_core::AgentKind>,
+    /// The model for the agent (Antigravity); ignored for Claude.
+    #[serde(default)]
+    pub agent_model: Option<String>,
 }
 
 /// Whether a new task has CI autofix on: the explicit value wins, else the project
@@ -562,6 +575,8 @@ async fn create_task(
     State(app): State<AppState>,
     Json(body): Json<CreateTask>,
 ) -> Result<(StatusCode, Json<Task>), ApiError> {
+    // Validate the agent before creating anything.
+    crate::providers::check_agent(&app, body.new.agent).await?;
     let mut task = build_task_with(&app, body.new, body.prompt).await?;
     task.chat_mode = body.chat_mode;
     app.store.create_task(&task).await?;
@@ -715,6 +730,8 @@ pub(crate) async fn resolve_new_task(
         in_checkout: new.in_checkout,
         model: new.model,
         view: view.unwrap_or_default(),
+        agent: new.agent,
+        agent_model: new.agent_model,
     };
     Ok((spec, defaults))
 }
@@ -744,6 +761,10 @@ pub(crate) struct Defaults {
     pub in_checkout: Option<bool>,
     pub model: Option<delilah_core::AgentModel>,
     pub view: delilah_core::TaskView,
+    /// The agent to run the task (`None` = Claude).
+    pub agent: Option<delilah_core::AgentKind>,
+    /// The model passed to Antigravity (`None` = let it decide or use the preference).
+    pub agent_model: Option<String>,
 }
 
 impl Default for Defaults {
@@ -760,6 +781,8 @@ impl Default for Defaults {
             in_checkout: None,
             model: None,
             view: Default::default(),
+            agent: None,
+            agent_model: None,
         }
     }
 }
@@ -785,6 +808,8 @@ pub(crate) fn new_task(spec: NewTaskSpec, d: &Defaults) -> Task {
     task.view = d.view;
     task.start_message = d.start_message.clone();
     task.saving_mode = d.saving_mode;
+    task.agent = d.agent;
+    task.agent_model = d.agent_model.clone().filter(|m| !m.trim().is_empty());
     if d.autopilot {
         task.saving_mode = true;
         task.autopilot = Some(crate::autopilot::fresh());
@@ -817,8 +842,13 @@ async fn update_task(
         view,
         ci_autofix,
         model,
+        agent,
+        agent_model,
+        phase_agents,
     } = body;
     check_autopilot(autopilot, saving_mode)?;
+    // Validate the agent before any write; `None` = keep it as-is, so no check needed.
+    crate::providers::check_agent(&app, agent).await?;
     let view = view.as_deref().map(parse_view).transpose()?;
     if let Some(title) = &mut change.title {
         *title = title.trim().to_string();
@@ -858,8 +888,11 @@ async fn update_task(
         && change.workflow.is_none()
         && change.start_message.is_none()
         && change.in_checkout.is_none();
+    let agents_requested = agent.is_some() || agent_model.is_some() || phase_agents.is_some();
     let mut task =
-        if (view.is_some() || ci_autofix.is_some() || model.is_some()) && change.is_empty() {
+        if (view.is_some() || ci_autofix.is_some() || model.is_some() || agents_requested)
+            && change.is_empty()
+        {
             app.store
                 .get_task(&key)
                 .await?
@@ -878,6 +911,27 @@ async fn update_task(
     }
     if let Some(model) = model.filter(|m| *m != task.model) {
         task = app.store.set_model(&key, model).await?;
+    }
+    // agent/agent_model/phase_agents: backlog-only. The spec says PATCH while in the
+    // backlog, so the store's `NotInBacklog` guard is enough; we just need the check here.
+    if agents_requested {
+        // Resolve the new agent (keep the current one when not given).
+        let new_agent = agent.or(task.agent);
+        // When the agent changes to Claude, clear agent_model unless one is explicitly given.
+        let new_model = match (agent, &agent_model) {
+            (_, Some(m)) => Some(m.as_str().to_owned()),
+            // A new agent = Antigravity keeps the existing model unless one is given.
+            (Some(delilah_core::AgentKind::Antigravity), None) => task.agent_model.clone(),
+            // Switching to Claude (or no change with no model override): clear it.
+            (Some(delilah_core::AgentKind::Claude), None) => None,
+            (None, None) => agent_model.clone().or_else(|| task.agent_model.clone()),
+        };
+        let new_model = new_model.filter(|m| !m.trim().is_empty());
+        let new_phase = phase_agents.as_ref().or(task.phase_agents.as_ref());
+        task = app
+            .store
+            .set_agents(&key, new_agent, new_phase, new_model.as_deref())
+            .await?;
     }
     if let Some(view) = view.filter(|v| *v != task.view) {
         task = app.store.set_view(&key, view).await?;
@@ -997,6 +1051,16 @@ struct UpdateTask {
     /// task's next new session: a running one keeps its model.
     #[serde(default, deserialize_with = "crate::models::present")]
     model: Option<Option<delilah_core::AgentModel>>,
+    /// Absent leaves it; backlog-only. 409 `agent_unavailable` / `antigravity_not_allowed`
+    /// when the agent cannot run.
+    #[serde(default)]
+    agent: Option<delilah_core::AgentKind>,
+    /// Absent leaves it; backlog-only. Cleared when `agent` changes to Claude.
+    #[serde(default)]
+    agent_model: Option<String>,
+    /// Per-phase agent overrides; backlog-only, only in saving mode (FR-016).
+    #[serde(default)]
+    phase_agents: Option<delilah_core::PhaseAgents>,
 }
 
 async fn get_task(
@@ -2577,6 +2641,196 @@ mod tests {
         assert!(task["handoff"].is_null());
         let stored = state.store.get_task(&key).await.unwrap().unwrap();
         assert!(stored.handoff.is_none());
+    }
+
+    // ---------------------------------------------------------------------------
+    // T043: agent/agent_model in NewTask, POST /tasks, PATCH /tasks/{key}
+    // ---------------------------------------------------------------------------
+
+    /// An AppState with the Antigravity opt-in turned on and a valid binary (we use
+    /// /bin/sh so it really exists, but it's never spawned in these tests).
+    async fn app_agy_allowed() -> (Router, AppState) {
+        let config = crate::config::Config {
+            home: std::env::temp_dir().join(format!("delilah-agy-{}", uuid::Uuid::new_v4())),
+            addr: crate::config::DEFAULT_ADDR.parse().unwrap(),
+            allow_file_protocol: false,
+            notify: false,
+            ui_origin: None,
+            claude_bin: "claude".into(),
+            agent_program: None,
+            agy_bin: "/bin/sh".into(),
+            ..crate::config::Config::test_defaults()
+        };
+        let state = AppState::new(Store::in_memory().await.unwrap(), config);
+        state
+            .store
+            .set_setting(
+                crate::providers::ANTIGRAVITY_PREF,
+                &json!({ "allow_unattended": true }),
+            )
+            .await
+            .unwrap();
+        state
+            .store
+            .create_project(&delilah_core::Project {
+                name: "web".into(),
+                path: "/w/web".into(),
+                kind: delilah_core::ProjectKind::Repo,
+                workflow: "prompt".into(),
+                settings: crate::autopilot::feature_settings(),
+                preview_command: None,
+            })
+            .await
+            .unwrap();
+        (router(state.clone()), state)
+    }
+
+    #[tokio::test]
+    async fn post_tasks_stores_agent_and_model() {
+        let (app, state) = app_agy_allowed().await;
+        let (status, task) = call(
+            &app,
+            "POST",
+            "/api/v1/tasks",
+            Some(json!({
+                "free": true, "title": "agy task", "project": "web",
+                "agent": "antigravity", "agent_model": "some-model"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{task}");
+        assert_eq!(task["agent"], "antigravity");
+        assert_eq!(task["agent_model"], "some-model");
+        // Stored correctly.
+        let stored = state
+            .store
+            .get_task(&TaskKey::new("LIBRE-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.agent, Some(delilah_core::AgentKind::Antigravity));
+        assert_eq!(stored.agent_model.as_deref(), Some("some-model"));
+    }
+
+    #[tokio::test]
+    async fn post_tasks_gives_409_antigravity_not_allowed_when_opt_in_is_off() {
+        let (app, _) = app_with_project().await;
+        // No allow_unattended = off; default agy_bin = "agy" which likely doesn't exist.
+        let (status, body) = call(
+            &app,
+            "POST",
+            "/api/v1/tasks",
+            Some(json!({
+                "free": true, "title": "agy task", "project": "web",
+                "agent": "antigravity"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"], "antigravity_not_allowed");
+    }
+
+    #[tokio::test]
+    async fn post_tasks_gives_409_agent_unavailable_when_bin_missing() {
+        // allow_unattended = true but the bin does not exist.
+        let config = crate::config::Config {
+            home: std::env::temp_dir().join(format!("delilah-agy-{}", uuid::Uuid::new_v4())),
+            addr: crate::config::DEFAULT_ADDR.parse().unwrap(),
+            allow_file_protocol: false,
+            notify: false,
+            ui_origin: None,
+            claude_bin: "claude".into(),
+            agent_program: None,
+            agy_bin: "/opt/no-such-agy-xyz".into(),
+            ..crate::config::Config::test_defaults()
+        };
+        let state = AppState::new(Store::in_memory().await.unwrap(), config);
+        state
+            .store
+            .set_setting(
+                crate::providers::ANTIGRAVITY_PREF,
+                &json!({ "allow_unattended": true }),
+            )
+            .await
+            .unwrap();
+        state
+            .store
+            .create_project(&delilah_core::Project {
+                name: "web".into(),
+                path: "/w/web".into(),
+                kind: delilah_core::ProjectKind::Repo,
+                workflow: "prompt".into(),
+                settings: crate::autopilot::feature_settings(),
+                preview_command: None,
+            })
+            .await
+            .unwrap();
+        let app = router(state);
+        let (status, body) = call(
+            &app,
+            "POST",
+            "/api/v1/tasks",
+            Some(json!({
+                "free": true, "title": "agy task", "project": "web",
+                "agent": "antigravity"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"], "agent_unavailable");
+    }
+
+    #[tokio::test]
+    async fn patch_task_sets_agent_and_model_in_backlog() {
+        let (app, state) = app_agy_allowed().await;
+        // Create a backlog task.
+        call(
+            &app,
+            "POST",
+            "/api/v1/tasks",
+            Some(json!({"free": true, "title": "my task", "project": "web"})),
+        )
+        .await;
+        // Patch with an agent and model.
+        let (status, task) = call(
+            &app,
+            "PATCH",
+            "/api/v1/tasks/LIBRE-1",
+            Some(json!({"agent": "antigravity", "agent_model": "flash"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{task}");
+        assert_eq!(task["agent"], "antigravity");
+        assert_eq!(task["agent_model"], "flash");
+        let stored = state
+            .store
+            .get_task(&TaskKey::new("LIBRE-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.agent, Some(delilah_core::AgentKind::Antigravity));
+        assert_eq!(stored.agent_model.as_deref(), Some("flash"));
+    }
+
+    #[tokio::test]
+    async fn patch_task_gives_409_when_agent_unavailable() {
+        let (app, _) = app_with_project().await;
+        call(
+            &app,
+            "POST",
+            "/api/v1/tasks",
+            Some(json!({"free": true, "title": "my task", "project": "web"})),
+        )
+        .await;
+        let (status, body) = call(
+            &app,
+            "PATCH",
+            "/api/v1/tasks/LIBRE-1",
+            Some(json!({"agent": "antigravity"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"], "antigravity_not_allowed");
     }
 }
 

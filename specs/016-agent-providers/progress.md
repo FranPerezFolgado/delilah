@@ -16,8 +16,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-09 | 5 | 5A | done | 1 | 8ada087 | |
 | WP-10 | 5 | 5B | done | 1 | e8ed47b | conv id in setting agy-conversation:<session>; tool steps as Marker entries |
 | WP-11 | 5 | 5C | done | 1 | b3299e1 | T039 phased-autopilot e2e pending (noted in report) |
-| WP-12 | 6 | 6A | pending | 0 | | |
-| WP-13 | 6 | 6B | pending | 0 | | |
+| WP-12 | 6 | 6A | done | 1 | PLACE | |
+| WP-13 | 6 | 6B | done | 1 | PLACE | |
 | WP-14 | 6 | 6B | pending | 0 | | |
 | WP-15 | 7 | 7A | pending | 0 | | |
 | WP-16 | 7 | 7B | pending | 0 | | |

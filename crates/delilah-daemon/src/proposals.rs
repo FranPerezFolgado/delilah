@@ -231,6 +231,8 @@ async fn create_from_proposal(
         model: None,
         kind: None,
         parent_task: None,
+        agent: None,
+        agent_model: None,
     };
     let mut autopilot = autopilot;
     // Another conversation may take the key between allocating it and storing the

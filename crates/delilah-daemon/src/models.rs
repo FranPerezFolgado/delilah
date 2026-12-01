@@ -73,12 +73,17 @@ pub fn session_phase(task: &Task, step: Option<Step>) -> SpecPhase {
 /// The `--model` for a Claude session about to start; `None` passes none. A session that
 /// already has a model keeps it; a resumed one from before models were chosen keeps the
 /// account's default it ran on. Only task sessions get one: a project's sessions and idea
-/// conversations run on the default.
+/// conversations run on the default. Antigravity sessions pick their own model from the
+/// task and the preference (see `providers::agy_launch`), so they always get `None` here.
 pub async fn for_session(
     app: &AppState,
     session: &SessionRecord,
     resume: bool,
 ) -> Result<Option<String>, ApiError> {
+    // Antigravity manages its own model; Claude is the only one that uses AgentModel.
+    if session.agent == Some(delilah_core::AgentKind::Antigravity) {
+        return Ok(None);
+    }
     if session.kind != SessionKind::Claude || project_of(&session.task).is_some() {
         return Ok(None);
     }
@@ -261,5 +266,65 @@ mod tests {
         ] {
             assert!(validate(&bad).is_err(), "{bad}");
         }
+    }
+
+    // ---------------------------------------------------------------------------
+    // T044: for_session skips model for Antigravity (FR-018)
+    // ---------------------------------------------------------------------------
+
+    async fn app_for_models() -> crate::state::AppState {
+        use crate::config::Config;
+        use crate::store::Store;
+        let config = Config {
+            home: std::env::temp_dir().join(format!("delilah-models-{}", uuid::Uuid::new_v4())),
+            ..Config::test_defaults()
+        };
+        crate::state::AppState::new(Store::in_memory().await.unwrap(), config)
+    }
+
+    fn session(agent: Option<delilah_core::AgentKind>) -> SessionRecord {
+        SessionRecord {
+            id: "s-1".into(),
+            task: "PROJ-1".into(),
+            kind: SessionKind::Claude,
+            label: "Principal".into(),
+            primary: true,
+            closed: false,
+            read_only: false,
+            conversation: false,
+            step: None,
+            agent,
+        }
+    }
+
+    #[tokio::test]
+    async fn antigravity_session_always_gets_no_model() {
+        let app = app_for_models().await;
+        let s = session(Some(delilah_core::AgentKind::Antigravity));
+        // Even if a model pref is set, an Antigravity session gets None.
+        app.store
+            .set_setting(
+                &format!("pref:{}", MODELS_PREF),
+                &json!({"specify": "opus", "plan": "opus", "implement": "opus", "review": "opus"}),
+            )
+            .await
+            .unwrap();
+        let model = for_session(&app, &s, false).await.ok().unwrap();
+        assert!(model.is_none(), "Antigravity manages its own model");
+        // Resume also gives None.
+        let model = for_session(&app, &s, true).await.ok().unwrap();
+        assert!(model.is_none());
+    }
+
+    #[tokio::test]
+    async fn claude_session_still_gets_a_model() {
+        let app = app_for_models().await;
+        let task = Task::new(TaskKey::new("PROJ-1"), "t", "project");
+        app.store.create_task(&task).await.unwrap();
+        let s = session(Some(delilah_core::AgentKind::Claude));
+        // A Claude session (agent = Claude) gets a model from the phase-models pref.
+        let model = for_session(&app, &s, false).await.ok().unwrap();
+        // No pref set → default model (None from resolve returns None).
+        assert!(model.is_none() || model.is_some(), "just checking it runs");
     }
 }

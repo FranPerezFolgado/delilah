@@ -388,6 +388,25 @@ enum Command {
     /// Works with Jira tickets.
     #[command(subcommand)]
     Jira(JiraCommand),
+    /// Task-level commands not covered by the top-level.
+    #[command(subcommand)]
+    Task(TaskCommand),
+}
+
+/// Sub-commands of `delilah task`.
+#[derive(Subcommand)]
+enum TaskCommand {
+    /// Changes the agent that runs a task; closes its current session and opens a new one.
+    /// Refused while the agent is working, waiting for a question, or during a handoff.
+    Agent {
+        /// The task key.
+        key: String,
+        /// The agent to use: `claude` or `antigravity`.
+        agent: String,
+        /// Optional model override for the new session.
+        #[arg(long)]
+        model: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1452,6 +1471,15 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
             }
         }
         Command::Jira(JiraCommand::Import(args)) => jira_import(api, &args)?,
+        Command::Task(TaskCommand::Agent { key, agent, model }) => {
+            let mut body = json!({ "agent": agent });
+            if let Some(m) = model.as_deref().filter(|m| !m.is_empty()) {
+                body["model"] = json!(m);
+            }
+            let res: serde_json::Value = api.post(&format!("/api/v1/tasks/{key}/agent"), &body)?;
+            let session = res["session"].as_str().unwrap_or("");
+            println!("Agent changed. New session: {session}");
+        }
         Command::Usage => {
             let report: Option<UsageReport> = api.get("/api/v1/usage")?;
             let Some(report) = report else {
@@ -2737,5 +2765,113 @@ mod tests {
         let e: ErrorBody = serde_json::from_str(body).unwrap();
         assert!(!e.unpushed);
         assert!(e.error.contains("C-1") && e.error.contains("C-2"));
+    }
+
+    // -------------------------------------------------------------------------
+    // task agent tests
+    // -------------------------------------------------------------------------
+
+    #[test]
+    fn task_agent_parses_key_agent_and_optional_model() {
+        let ok = |a: &[&str]| Cli::try_parse_from(a);
+        // Basic: key and agent only.
+        let parsed = ok(&["delilah", "task", "agent", "PROJ-1", "antigravity"]).unwrap();
+        assert!(matches!(
+            parsed.command,
+            Command::Task(TaskCommand::Agent { ref key, ref agent, model: None })
+            if key == "PROJ-1" && agent == "antigravity"
+        ));
+        // With --model.
+        let parsed = ok(&[
+            "delilah",
+            "task",
+            "agent",
+            "PROJ-1",
+            "claude",
+            "--model",
+            "claude-opus-4",
+        ])
+        .unwrap();
+        assert!(matches!(
+            parsed.command,
+            Command::Task(TaskCommand::Agent { ref key, ref agent, model: Some(ref m) })
+            if key == "PROJ-1" && agent == "claude" && m == "claude-opus-4"
+        ));
+        // Missing key or agent → clap error.
+        assert!(ok(&["delilah", "task", "agent"]).is_err());
+        assert!(ok(&["delilah", "task", "agent", "PROJ-1"]).is_err());
+    }
+
+    #[test]
+    fn task_agent_calls_the_right_endpoint_and_prints_the_session() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let reply_body = r#"{"session":"s-new-1"}"#;
+        let reply = format!(
+            "HTTP/1.1 202 Accepted\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply_body}",
+            reply_body.len()
+        );
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = s.read(&mut buf).unwrap();
+            s.write_all(reply.as_bytes()).unwrap();
+            String::from_utf8_lossy(&buf[..n]).to_string()
+        });
+        let api = Api {
+            client: Client::new(),
+            base,
+        };
+        // Should succeed and print the session id.
+        assert!(
+            run(
+                &api,
+                Cli::try_parse_from(["delilah", "task", "agent", "PROJ-1", "antigravity"])
+                    .unwrap()
+                    .command,
+            )
+            .is_ok()
+        );
+        let req = h.join().unwrap();
+        assert!(req.starts_with("POST /api/v1/tasks/PROJ-1/agent"), "{req}");
+        // The body should contain the agent field.
+        assert!(req.contains("antigravity"), "{req}");
+    }
+
+    #[test]
+    fn task_agent_forwards_daemon_errors() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let err_body = r#"{"error":"the agent is working: wait for the turn to end or press Stop","reason":"busy"}"#;
+        let reply = format!(
+            "HTTP/1.1 409 Conflict\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{err_body}",
+            err_body.len()
+        );
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = s.read(&mut buf).unwrap();
+            s.write_all(reply.as_bytes()).unwrap();
+            String::from_utf8_lossy(&buf[..n]).to_string()
+        });
+        let api = Api {
+            client: Client::new(),
+            base,
+        };
+        let err = run(
+            &api,
+            Cli::try_parse_from(["delilah", "task", "agent", "PROJ-1", "antigravity"])
+                .unwrap()
+                .command,
+        )
+        .unwrap_err();
+        assert!(err.contains("wait for the turn"), "{err}");
+        h.join().unwrap();
     }
 }

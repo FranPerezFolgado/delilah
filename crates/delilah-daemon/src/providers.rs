@@ -1,14 +1,140 @@
 //! Which agent runs a session, and how Antigravity is launched for it (spec 016).
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use delilah_agents::antigravity::TurnLaunch;
 use delilah_core::{AgentKind, Step, Task, TaskKey};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::api::ApiError;
 use crate::state::AppState;
 use crate::store_sessions::SessionRecord;
+
+/// A detected agent: its kind, whether its CLI is available, and what `--version` said
+/// (or why it was not found).
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct AgentStatus {
+    pub agent: AgentKind,
+    pub available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// Runs `<bin> --version` with a 2 s timeout and parses the first non-empty line.
+/// Returns `(available, version?, reason?)`.
+async fn probe_version(bin: &std::path::Path) -> (bool, Option<String>, Option<String>) {
+    let mut cmd = tokio::process::Command::new(bin);
+    cmd.arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .env_clear()
+        .envs(delilah_agents::env::agent_env())
+        .kill_on_drop(true);
+    match tokio::time::timeout(Duration::from_secs(2), cmd.output()).await {
+        Ok(Ok(out)) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let version = text
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .map(str::to_string);
+            (true, version, None)
+        }
+        Ok(Ok(out)) => {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let msg = stderr
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or("non-zero exit")
+                .to_string();
+            (false, None, Some(msg))
+        }
+        Ok(Err(e)) => (false, None, Some(format!("cannot run: {e}"))),
+        Err(_) => (false, None, Some("timed out".to_string())),
+    }
+}
+
+/// Detects which agents are available. Claude is considered always present (the daemon
+/// requires it); Antigravity is probed with `<agy_bin> --version`. Results are cached
+/// in `app.agents`; call this at startup and when `?refresh=1` is requested.
+pub(crate) async fn detect(app: &AppState) -> Arc<Vec<AgentStatus>> {
+    // Claude: always available (the daemon only runs with it).
+    let claude = AgentStatus {
+        agent: AgentKind::Claude,
+        available: true,
+        version: None,
+        reason: None,
+    };
+
+    let agy = if agy_available(&app.config.agy_bin) {
+        let (available, version, reason) = probe_version(&app.config.agy_bin).await;
+        AgentStatus {
+            agent: AgentKind::Antigravity,
+            available,
+            version,
+            reason,
+        }
+    } else {
+        AgentStatus {
+            agent: AgentKind::Antigravity,
+            available: false,
+            version: None,
+            reason: Some(format!(
+                "not found ({}): install it or set DELILAH_AGY_BIN",
+                app.config.agy_bin.display()
+            )),
+        }
+    };
+
+    let statuses = Arc::new(vec![claude, agy]);
+    app.store_agents(Arc::clone(&statuses));
+    statuses
+}
+
+/// Checks that `agent` can be used right now: 409 `antigravity_not_allowed` when the
+/// opt-in is off (FR-024); 409 `agent_unavailable` when the CLI is not found. Claude
+/// is always allowed. `None` means Claude (the default).
+pub(crate) async fn check_agent(app: &AppState, agent: Option<AgentKind>) -> Result<(), ApiError> {
+    let Some(AgentKind::Antigravity) = agent else {
+        return Ok(());
+    };
+    if !AgyPrefs::load(app).await.allow_unattended {
+        return Err(ApiError::conflict_reason(
+            "Antigravity runs without asking for permission: allow it in Settings before using it",
+            "antigravity_not_allowed",
+        ));
+    }
+    if !agy_available(&app.config.agy_bin) {
+        return Err(ApiError::conflict_reason(
+            format!(
+                "the Antigravity CLI was not found ({}): install it or set DELILAH_AGY_BIN",
+                app.config.agy_bin.display()
+            ),
+            "agent_unavailable",
+        ));
+    }
+    Ok(())
+}
+
+/// `GET /api/v1/agents[?refresh=1]`: the availability of each agent. With `refresh=1`
+/// re-runs the probe; otherwise the last cached result is returned (or a fresh probe if
+/// this is the first call).
+pub(crate) async fn list_agents(
+    axum::extract::State(app): axum::extract::State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> axum::Json<Arc<Vec<AgentStatus>>> {
+    let refresh = q.get("refresh").is_some_and(|v| v == "1");
+    let cached = app.cached_agents();
+    if refresh || cached.is_none() {
+        return axum::Json(detect(&app).await);
+    }
+    axum::Json(cached.unwrap())
+}
 
 /// The preference that names the agent a task without its own uses.
 pub(crate) const DEFAULT_AGENT_PREF: &str = "pref:default-agent";
@@ -17,7 +143,7 @@ pub(crate) const ANTIGRAVITY_PREF: &str = "pref:antigravity";
 
 /// The Antigravity preferences; a missing one is the default.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct AgyPrefs {
     /// Antigravity runs unattended (research D6): sessions are refused while it is off.
     pub allow_unattended: bool,
@@ -338,5 +464,84 @@ mod tests {
         assert!(!agy_available(std::path::Path::new(
             "no-such-agy-binary-xyz"
         )));
+    }
+
+    async fn app_with_agy(agy_bin: &str) -> AppState {
+        let config = Config {
+            home: std::env::temp_dir().join(format!("delilah-prov-{}", uuid::Uuid::new_v4())),
+            agy_bin: agy_bin.into(),
+            ..Config::test_defaults()
+        };
+        AppState::new(Store::in_memory().await.unwrap(), config)
+    }
+
+    #[tokio::test]
+    async fn detect_reports_claude_always_available_and_agy_when_found() {
+        // Claude is always present; a missing agy_bin is reported unavailable.
+        let app = app_with_agy("/opt/no-such-agy-xyz").await;
+        let statuses = detect(&app).await;
+        assert_eq!(statuses.len(), 2);
+        assert_eq!(statuses[0].agent, CLAUDE);
+        assert!(statuses[0].available, "Claude should be available");
+        assert_eq!(statuses[1].agent, AGY);
+        assert!(!statuses[1].available, "Missing agy bin is unavailable");
+        assert!(statuses[1].reason.is_some());
+        // The result is cached.
+        let cached = app.cached_agents().expect("cached after detect");
+        assert_eq!(cached.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn detect_probes_a_real_binary() {
+        // `/bin/sh --version` exits successfully on macOS.
+        let app = app_with_agy("/bin/sh").await;
+        let statuses = detect(&app).await;
+        assert_eq!(statuses[1].agent, AGY);
+        // sh --version exits 0, so it's "available" from the probe's perspective.
+        assert!(statuses[1].available);
+    }
+
+    async fn api_call(app: &AppState, uri: &str) -> (axum::http::StatusCode, serde_json::Value) {
+        use axum::body::Body;
+        use axum::http::Request;
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let res = crate::api::router(app.clone())
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(uri)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+        )
+    }
+
+    #[tokio::test]
+    async fn get_agents_returns_all_agents_and_refresh_re_probes() {
+        let app = app_with_agy("/opt/no-such-agy-xyz").await;
+        // No cache yet: the first call runs the probe.
+        let (code, body) = api_call(&app, "/api/v1/agents").await;
+        assert_eq!(code, axum::http::StatusCode::OK);
+        let arr = body.as_array().expect("array");
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[0]["agent"], "claude");
+        assert!(arr[0]["available"].as_bool().unwrap());
+        assert_eq!(arr[1]["agent"], "antigravity");
+        // Cached path.
+        let (code2, body2) = api_call(&app, "/api/v1/agents").await;
+        assert_eq!(code2, axum::http::StatusCode::OK);
+        assert_eq!(body2.as_array().unwrap().len(), 2);
+        // Refresh forces a new probe.
+        let (code3, body3) = api_call(&app, "/api/v1/agents?refresh=1").await;
+        assert_eq!(code3, axum::http::StatusCode::OK);
+        assert_eq!(body3.as_array().unwrap().len(), 2);
     }
 }

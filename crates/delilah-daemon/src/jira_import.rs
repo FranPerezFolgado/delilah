@@ -549,6 +549,8 @@ fn new_input(key: &str, title: &str, project: Option<&str>) -> NewTask {
         model: None,
         kind: None,
         parent_task: None,
+        agent: None,
+        agent_model: None,
     }
 }
 

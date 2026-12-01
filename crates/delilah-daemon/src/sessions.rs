@@ -459,6 +459,164 @@ pub async fn recover_interrupted_agy(
     Ok(())
 }
 
+/// `POST /api/v1/tasks/{key}/agent` body `{agent, model?}` → 202 `{session}`.
+///
+/// Closes the previous primary session and opens a new one for the requested agent.
+/// Returns 400 when the agent is already the task's, 409 `busy` when the task
+/// cannot be interrupted, 409 `agent_unavailable` / `antigravity_not_allowed` when
+/// the agent cannot be started.
+pub async fn change_agent(
+    axum::extract::State(app): axum::extract::State<crate::state::AppState>,
+    axum::extract::Path(key): axum::extract::Path<String>,
+    axum::Json(req): axum::Json<ChangeAgentRequest>,
+) -> Result<(axum::http::StatusCode, axum::Json<serde_json::Value>), crate::api::ApiError> {
+    use delilah_core::{AgentKind, HandoffStage, TaskKey};
+
+    let task_key = TaskKey::new(&key);
+    let task = app
+        .store
+        .get_task(&task_key)
+        .await?
+        .ok_or_else(|| crate::store::StoreError::NotFound(task_key.clone()))?;
+
+    // The effective agent for the task (default-agent pref falls back to Claude).
+    let current_agent = crate::providers::agent_for(&app, &task, None).await;
+
+    if current_agent == req.agent {
+        return Err(crate::api::ApiError::bad_request(format!(
+            "the task already uses {}: nothing to change",
+            req.agent.name()
+        )));
+    }
+
+    // Validate Antigravity availability before touching anything.
+    if req.agent == AgentKind::Antigravity {
+        let prefs = crate::providers::AgyPrefs::load(&app).await;
+        if !prefs.allow_unattended {
+            return Err(crate::api::ApiError::conflict_reason(
+                "Antigravity runs without asking for permission: allow it in Settings before using it",
+                "antigravity_not_allowed",
+            ));
+        }
+        if !crate::providers::agy_available(&app.config.agy_bin) {
+            return Err(crate::api::ApiError::conflict_reason(
+                format!(
+                    "the Antigravity CLI was not found ({}): install it or set DELILAH_AGY_BIN",
+                    app.config.agy_bin.display()
+                ),
+                "agent_unavailable",
+            ));
+        }
+    }
+
+    // Busy: a handoff mid-stage (Saving or Starting) is uninterruptible.
+    if matches!(
+        &task.handoff,
+        Some(h)
+            if matches!(h.stage, HandoffStage::Saving | HandoffStage::Starting)
+    ) {
+        return Err(crate::api::ApiError::conflict_reason(
+            "a handoff is in progress: wait for it to finish",
+            "busy",
+        ));
+    }
+
+    // Busy: the primary live session is working, waiting for a question, or has a
+    // pending permission ask, or has background work running.
+    if let Some(primary_session) = app.store.primary_session(&key).await?
+        && !primary_session.closed
+        && let Some(live) = app.sessions.get(&primary_session.id)
+    {
+        if live.progress().has_background() {
+            return Err(crate::api::ApiError::conflict_reason(
+                "background work is running: wait for it to finish or press Stop",
+                "busy",
+            ));
+        }
+        let state = live.state();
+        let ask_waiting = app.asks.has_session(&primary_session.id)
+            || app.permissions.has_session(&primary_session.id);
+        if state == LiveState::Working || ask_waiting {
+            return Err(crate::api::ApiError::conflict_reason(
+                "the agent is working: wait for the turn to end or press Stop",
+                "busy",
+            ));
+        }
+    }
+
+    // Update the task's stored agent.
+    app.store
+        .set_agents(
+            &task_key,
+            Some(req.agent),
+            task.phase_agents.as_ref(),
+            req.model.as_deref(),
+        )
+        .await?;
+
+    // Close the previous primary session (kill its process, close the record).
+    if let Some(old) = app.store.primary_session(&key).await?
+        && !old.closed
+    {
+        if let Some(live) = app.sessions.get(&old.id) {
+            crate::permissions::release_session(&app, &old.id).await;
+            let _ = live.runtime.kill();
+            live.runtime.wait().await;
+            app.sessions.remove_if_same(&old.id, &live.runtime);
+        }
+        app.store.close_session(&old.id).await?;
+    }
+
+    // Create a new primary session for the requested agent.
+    let new_id = uuid::Uuid::new_v4().to_string();
+    let new_record = crate::store_sessions::SessionRecord {
+        id: new_id.clone(),
+        task: key.clone(),
+        kind: crate::store_sessions::SessionKind::Claude,
+        label: "Principal".into(),
+        primary: true,
+        closed: false,
+        read_only: false,
+        conversation: false,
+        step: None,
+        agent: Some(req.agent),
+    };
+    // Make old primaries non-primary before inserting the new one.
+    sqlx::query("UPDATE sessions SET is_primary = 0 WHERE task_key = ? AND is_primary = 1")
+        .bind(&key)
+        .execute(&app.store.pool)
+        .await
+        .map_err(crate::store::StoreError::from)?;
+    app.store.create_session(&new_record).await?;
+
+    // Launch the new session (no prompt, no resume: fresh start for the new agent).
+    let ws = crate::owners::workspace(&app, &key).await.map_err(|_| {
+        crate::api::ApiError::conflict(format!("{key} has no workspace (archived?)"))
+    })?;
+    if let Err(e) = crate::run::launch_session(&app, &new_record, &ws.path, None, false).await {
+        // Roll back: forget the failed session.
+        if let Err(err) = app.store.forget_session(&new_id).await {
+            tracing::warn!(session = %new_id, "cannot forget the failed new-agent session: {err}");
+        }
+        app.emit(crate::events::Topic::Sessions);
+        return Err(e);
+    }
+
+    app.emit(crate::events::Topic::Sessions);
+    app.emit(crate::events::Topic::Tasks);
+    Ok((
+        axum::http::StatusCode::ACCEPTED,
+        axum::Json(serde_json::json!({ "session": new_id })),
+    ))
+}
+
+/// Body of `POST /api/v1/tasks/{key}/agent`.
+#[derive(Debug, serde::Deserialize)]
+pub struct ChangeAgentRequest {
+    pub agent: delilah_core::AgentKind,
+    pub model: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use delilah_agents::stream::{StreamSession, TaskEvent, TaskKind};
@@ -640,5 +798,240 @@ mod tests {
                 .as_deref(),
             Some("conv-1")
         );
+    }
+
+    // ---------------------------------------------------------------------------
+    // change_agent tests
+    // ---------------------------------------------------------------------------
+
+    /// A running task `PROJ-1` with a workspace, a primary Claude session `s-main`
+    /// live on a fake stream process. The session's agent is `None` (= Claude by default).
+    /// `agy_bin`: path for the Antigravity binary to use in tests.
+    async fn task_for_agent_change(
+        script: &str,
+        agy_bin: std::path::PathBuf,
+    ) -> crate::state::AppState {
+        use std::os::unix::fs::PermissionsExt;
+
+        use delilah_core::{Event, Task, TaskKey, TaskStatus};
+        let home = std::env::temp_dir().join(format!("delilah-agt-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(home.join("ws")).unwrap();
+        let bin = home.join("fake-agent.sh");
+        std::fs::write(&bin, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let config = crate::config::Config {
+            home: home.clone(),
+            addr: "127.0.0.1:0".parse().unwrap(),
+            allow_file_protocol: false,
+            notify: false,
+            ui_origin: None,
+            claude_bin: "claude".into(),
+            agent_program: Some(bin.clone()),
+            claude_projects: home.join("projects"),
+            agy_bin,
+            ..crate::config::Config::test_defaults()
+        };
+        let app =
+            crate::state::AppState::new(crate::store::Store::in_memory().await.unwrap(), config);
+        let key = TaskKey::new("PROJ-1");
+        let mut task = Task::new(key.clone(), "Agent switch", "project");
+        task.chat_mode = true;
+        app.store.create_task(&task).await.unwrap();
+        app.store
+            .apply_event(&key, Event::Start, chrono::Utc::now())
+            .await
+            .unwrap();
+        app.store
+            .apply_event(&key, Event::WorkspaceReady, chrono::Utc::now())
+            .await
+            .unwrap();
+        let ws = delilah_git::Workspace {
+            path: home.join("ws"),
+            branch: "feature/PROJ-1".into(),
+            kind: delilah_core::ProjectKind::Repo,
+            submodules: vec![],
+        };
+        app.store.save_workspace(&key, &home, &ws).await.unwrap();
+        let record = crate::store_sessions::SessionRecord {
+            id: "s-main".into(),
+            task: "PROJ-1".into(),
+            kind: SessionKind::Claude,
+            label: "Principal".into(),
+            primary: true,
+            closed: false,
+            read_only: false,
+            conversation: false,
+            step: None,
+            agent: None,
+        };
+        app.store.create_session(&record).await.unwrap();
+        let (stream, rx) =
+            delilah_agents::stream::StreamSession::spawn(tokio::process::Command::new(&bin))
+                .unwrap();
+        drop(rx);
+        let live = app.sessions.insert(
+            "s-main",
+            "PROJ-1",
+            SessionKind::Claude,
+            true,
+            Arc::new(stream),
+        );
+        live.set_state(LiveState::Waiting);
+        // Check that the task is running so tests are realistic.
+        assert_eq!(
+            app.store.get_task(&key).await.unwrap().unwrap().status,
+            TaskStatus::Running
+        );
+        app
+    }
+
+    async fn post_agent(
+        app: &crate::state::AppState,
+        key: &str,
+        body: serde_json::Value,
+    ) -> (axum::http::StatusCode, serde_json::Value) {
+        use axum::body::Body;
+        use axum::http::Request;
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let req = Request::builder()
+            .method("POST")
+            .uri(format!("/api/v1/tasks/{key}/agent"))
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let res = crate::api::router(app.clone()).oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+        )
+    }
+
+    fn kill_all(app: &crate::state::AppState) {
+        for l in app.sessions.of_task("PROJ-1") {
+            let _ = l.runtime.kill();
+        }
+    }
+
+    #[tokio::test]
+    async fn change_agent_400_when_already_the_tasks_agent() {
+        let app = task_for_agent_change("exec sleep 5", std::path::PathBuf::from("/no-agy")).await;
+        // The task has no explicit agent; Claude is the default. Requesting Claude → 400.
+        let (status, body) =
+            post_agent(&app, "PROJ-1", serde_json::json!({ "agent": "claude" })).await;
+        assert_eq!(status, axum::http::StatusCode::BAD_REQUEST, "{body}");
+        assert!(
+            body["error"].as_str().unwrap_or("").contains("already"),
+            "{body}"
+        );
+        kill_all(&app);
+    }
+
+    #[tokio::test]
+    async fn change_agent_409_busy_when_working() {
+        // /bin/sh is a valid file, so agy_available returns true.
+        let app = task_for_agent_change("exec sleep 5", std::path::PathBuf::from("/bin/sh")).await;
+        // Enable Antigravity so we don't hit the other 409 first.
+        app.store
+            .set_setting(
+                crate::providers::ANTIGRAVITY_PREF,
+                &serde_json::json!({ "allow_unattended": true }),
+            )
+            .await
+            .unwrap();
+        app.sessions
+            .get("s-main")
+            .unwrap()
+            .set_state(LiveState::Working);
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"].as_str(), Some("busy"), "{body}");
+        kill_all(&app);
+    }
+
+    #[tokio::test]
+    async fn change_agent_409_antigravity_not_allowed() {
+        let app = task_for_agent_change("exec sleep 5", std::path::PathBuf::from("/no-agy")).await;
+        // allow_unattended defaults to false.
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body}");
+        assert_eq!(
+            body["reason"].as_str(),
+            Some("antigravity_not_allowed"),
+            "{body}"
+        );
+        kill_all(&app);
+    }
+
+    #[tokio::test]
+    async fn change_agent_409_agent_unavailable() {
+        let app = task_for_agent_change(
+            "exec sleep 5",
+            std::path::PathBuf::from("/no-such-agy-binary-xyz"),
+        )
+        .await;
+        app.store
+            .set_setting(
+                crate::providers::ANTIGRAVITY_PREF,
+                &serde_json::json!({ "allow_unattended": true }),
+            )
+            .await
+            .unwrap();
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"].as_str(), Some("agent_unavailable"), "{body}");
+        kill_all(&app);
+    }
+
+    #[tokio::test]
+    async fn change_agent_409_busy_when_handoff_mid_stage() {
+        use delilah_core::{Handoff, HandoffStage, Step, TaskKey};
+        // /bin/sh is a valid file, so agy_available returns true.
+        let app = task_for_agent_change("exec sleep 5", std::path::PathBuf::from("/bin/sh")).await;
+        app.store
+            .set_setting(
+                crate::providers::ANTIGRAVITY_PREF,
+                &serde_json::json!({ "allow_unattended": true }),
+            )
+            .await
+            .unwrap();
+        // Simulate a handoff in Saving stage.
+        app.store
+            .set_handoff(
+                &TaskKey::new("PROJ-1"),
+                Some(&Handoff {
+                    to: Step::Implement,
+                    stage: HandoffStage::Saving,
+                    error: None,
+                }),
+            )
+            .await
+            .unwrap();
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"].as_str(), Some("busy"), "{body}");
+        kill_all(&app);
     }
 }
