@@ -192,8 +192,9 @@ cd app && npm run dist
 
 **The interface (UI v2).** Dark and light follow the Mac, and the terminal and the editor
 change theme with it. The window has the sidebar, the main area and, at the bottom, a
-statusbar: "Connected" (or "No connection to delilahd · retrying…"), "N working · N waiting for you · N paused · N failed", the Claude usage and "Logs" (opens the log view; Help ›
-View logs and ⌘⇧L do too). With the daemon away the app keeps the last data under a banner
+statusbar: "Connected" (or "No connection to delilahd · retrying…"), "N working · N waiting for you · N paused · N failed", "N with autopilot paused" (opens the Inbox), the Claude usage
+(red at 100 % with "back at HH:MM"), the update pill when there is one, and "Logs" (opens the log view; Help ›
+View logs and ⌘⇧L do too). No notice bars sit over the views. With the daemon away the app keeps the last data under a banner
 with its age ("Data from 2 min ago"), "Retry now" and the command to start it; it
 reconnects by itself. The sidebar folds to a rail with ⌘\ (and by itself below 1300 px of
 window); it lists each project's most urgent tasks with "Show N more", a task filter, and
@@ -403,18 +404,18 @@ several. A task leaves the group when it stops waiting or you open its screen; c
 empties it. Identical repeated toasts merge into one with "×N" (up to "×99+"). With more than one
 toast they collapse into stacked cards (the newest in full plus a "+N" button); hover, focus or
 click expands the stack and the button becomes "Hide notices". "Close all" shows whenever there
-is more than one toast, collapsed or expanded. Timers pause while it is expanded. Info toasts
-last 6 s; errors and the waiting toast stay until closed.
+is more than one toast, collapsed or expanded. Timers pause while it is expanded. Toasts sit
+bottom-right, above the statusbar. Info toasts last 6 s, errors without an action 12 s and the
+waiting toast 8 s; a refresh does not bring it back, only a task that starts waiting does.
 
 **Closing notifications.** Every notification in the app has an X: the toasts, the bars above
-the views (usage, paused autopilot, update, disconnected), the base-stale, setup, status, Jira
-and PR notices on the task screen. Usually the X only hides it. Where there is a matching
-action it does that: on a toast it closes the toast, on the update notice it dismisses the
-"up to date", error, available or confirm state, and on a base-stale bar it does what
-"Discard" did. A closed bar comes back when what it reports changes (a different status, a
+the views (now only the disconnected banner), the base-stale, setup, status, Jira and PR
+notices on the task screen, and the "up to date" chip of the update pill. Usually the X only
+hides it. Where there is a matching action it does that: on a toast it closes the toast, on the
+"up to date" chip it dismisses it, and on a base-stale bar it does what "Discard" did. The update
+panel keeps its own buttons ("Later", "Cancel", "Close"). A closed bar comes back when what it reports changes (a different status, a
 new count of Jira sub-tasks, another PR problem). Closing is kept in memory only: it can reset
-when you reopen the screen, and on restart. While the daemon is offline the global bars are
-not reachable; the disconnected banner has an X, but the screen stays greyed and the status
+when you reopen the screen, and on restart. While the daemon is offline the disconnected banner has an X, but the screen stays greyed and the status
 bar still shows the lost connection. Inbox cards keep their own buttons and native
 notifications are not affected.
 
@@ -910,8 +911,8 @@ in the Keychain. To remove it, see [Uninstall](#uninstall).
 
 ## Updates
 
-Delilah updates itself from the versions published on GitHub. A notice says a new
-version is available and how many open sessions (terminals included) a restart would
+Delilah updates itself from the versions published on GitHub. A pill in the statusbar
+("Delilah X.Y.Z available") opens a panel that says a new version is available and how many open sessions (terminals included) a restart would
 interrupt. It never installs without your confirmation: "Update now" installs right
 away, "Later" hides that version until the next manual check or the next launch, and
 "When they finish" waits until no session is left open. It checks 10 s after launch

@@ -678,6 +678,7 @@ carry closures (each "Deshacer" undoes a different thing), so toasts with an act
 exact text keeps the rule predictable. *Ruled out:* a lower MAX (loses toasts); a notification
 centre (overlaps the Inbox); moving waiting notices to the `gn-bar` (duplicates the
 Inbox/StatusBar and takes permanent space; the ask was to group toasts, not remove them).
+*Amended by 108 (2026-12-01):* the waiting toast now expires after 8 s and the top bars are gone.
 
 **85. CI as parallel jobs; Rust tests on macOS, sharded (2026-10-26).** `ci.yml` runs fmt,
 clippy, the tests, the web UI and both e2e layers as separate jobs at the same time. Tests use
@@ -980,3 +981,18 @@ change within one React batch is not observed; the `keeps` bar in `TaskView` is 
 inventory and keeps its own button. *Ruled out:* storing dismissals in the daemon or
 localStorage (no need, and a stale hide would hide a real problem). See the
 [spec](../specs/016-notification-close-button/spec.md).
+*Amended by 108 (2026-12-01):* the global bars (usage, paused autopilot, update) are gone, so
+they no longer need an X.
+
+**108. No notice bars over the views; the status bar holds what lasts (2026-12-01).** The
+`gn-bar` bars (quota, paused autopilot) and the update banner are gone. What lasts lives in the
+status bar: the usage turns red at 100 % with "vuelve a las HH:MM", paused autopilots are a
+count that opens the Inbox, and the update flow is a pill whose panel opens upwards (it opens by
+itself only when it needs an answer: a failure, or sessions a restart would stop). Toasts sit
+bottom-right above the status bar; errors without an action expire after 12 s and the waiting
+toast after 8 s, and a refresh with the same text keeps its timer, so it returns only when a new
+task starts waiting (the Inbox and the status-bar count keep the full picture). *Why:* the bars
+pushed the views down and stayed until dismissed, and persistent toasts piled up in the corner.
+*Ruled out:* a notification centre (overlaps the Inbox); keeping the bars with the X of 107
+(they still took permanent space until clicked). The X stays on toasts and on the bars that
+remain (task screen, disconnected banner); the update panel keeps its own buttons.
