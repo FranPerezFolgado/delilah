@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { AGENT_MODELS, api, ApiError, DEFAULT_ANTIGRAVITY_PREFS, isCheckoutDirty, type AgentKind, type AgentModel, type AgentsStatus, type AntigravityPrefs, type BranchProposal, type ModelSuggestion, type Project, type Session, type Submodule, type SubmoduleSuggestion, type Task, type TaskView } from "../api";
+import { AGENT_MODELS, api, ApiError, DEFAULT_ANTIGRAVITY_PREFS, isCheckoutDirty, type AgentKind, type PhaseAgents, type AgentModel, type AgentsStatus, type AntigravityPrefs, type BranchProposal, type ModelSuggestion, type Project, type Session, type Submodule, type SubmoduleSuggestion, type Task, type TaskView } from "../api";
 import { branchName } from "../branchName";
 import { modelLabel } from "../agentModels";
 import { isPhased } from "../workflowPresets";
 import { t } from "../i18n";
 import { AutofixControl, autofixDefault } from "./AutofixControl";
 import { AutopilotControls } from "./AutopilotControls";
+import { PhaseAgentSelectors } from "./TaskHeader";
 import { WherePicker, whereOf, type Where } from "./WherePicker";
 import { Button, Dialog, Segmented } from "./ui";
 import { StartPicker, startChoiceOf, startFields, type StartChoice } from "./WorkflowEditor";
@@ -76,6 +77,8 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
   // The agent that runs it: a backlog task's, else the `default-agent` preference until the user picks one.
   const [agent, setAgent] = useState<AgentKind>(existing?.agent ?? "claude");
   const agentTouched = useRef(!!existing);
+  // Per-phase agents (saving mode only); a phase left out uses the task's agent.
+  const [phaseAgents, setPhaseAgents] = useState<PhaseAgents>(existing?.phase_agents ?? {});
   // The model of a non-Claude agent (free text; empty follows the Antigravity preference).
   const [agentModel, setAgentModel] = useState(existing?.agent_model ?? "");
   const [agents, setAgents] = useState<AgentsStatus | null>(null);
@@ -123,6 +126,8 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
   const agentFields = agentTouched.current || agent !== "claude"
     ? { agent, ...(agent === "antigravity" && agentModel.trim() ? { agent_model: agentModel.trim() } : {}) }
     : {};
+  // Only a saving-mode task has them; none picked sends nothing.
+  const phaseFields = autopilotAllowed && (savingMode || autopilotOn) && Object.keys(phaseAgents).length > 0 ? { phase_agents: phaseAgents } : {};
   // Why an agent cannot be picked (the CLI is missing, or Antigravity has no opt-in), else null.
   const agentReason = (a: AgentKind): string | null => {
     const st = agents?.find((x) => x.agent === a);
@@ -331,6 +336,7 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
         saving_mode: autopilotAllowed && (savingMode || autopilotOn),
         model,
         ...agentFields,
+        ...phaseFields,
         ...autopilotField,
         ci_autofix: autofixOn,
         view,
@@ -371,6 +377,7 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
               saving_mode: autopilotAllowed && (savingMode || autopilotOn),
               model,
               ...agentFields,
+        ...phaseFields,
               ...autopilotField,
               ci_autofix: autofixOn,
               view,
@@ -575,6 +582,9 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
                 )}
                 <AutofixControl on={autofixOn} onChange={setAutofix} />
                 {autopilotAllowed && <span className="muted ntd-help">{t("Ahorro: una sesión de Claude nueva por fase, para gastar menos contexto")}</span>}
+                {autopilotAllowed && (savingMode || autopilotOn) && agents && (
+                  <PhaseAgentSelectors value={phaseAgents} taskAgent={agent} reasonFor={(a) => { const r = agentReason(a); return r && t("no disponible: {reason}", { reason: r }); }} onChange={setPhaseAgents} />
+                )}
               </div>
             )}
             {origin !== "claude" && !container && project?.kind === "parent" && (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, hhmm, DEFAULT_ANTIGRAVITY_PREFS, taskKind, type AgentKind, type AgentsStatus, type AntigravityPrefs, type PrSnapshot, type SpecPhase, type Task } from "../api";
+import { api, hhmm, DEFAULT_ANTIGRAVITY_PREFS, taskKind, AGENT_KINDS, type AgentKind, type AgentsStatus, type AntigravityPrefs, type PhaseAgents, type PrSnapshot, type SpecPhase, type Task } from "../api";
 import { t } from "../i18n";
 import { COLUMNS, phaseLabel, type HeaderPhase } from "../phases";
 import { keyOf } from "../shortcuts";
@@ -39,6 +39,43 @@ export interface TaskHeaderProps {
 }
 
 const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", antigravity: "Antigravity" };
+
+const PHASE_AGENT_PHASES = ["plan", "implement", "review"] as const;
+
+/** One agent select per phase of a saving-mode task; "Como la tarea" leaves the phase on the task's agent.
+ *  `reasonFor` says why an agent cannot be picked (it stays selectable when already chosen). */
+export function PhaseAgentSelectors({ value, taskAgent, reasonFor, onChange, disabled }: {
+  value: PhaseAgents | undefined;
+  taskAgent: AgentKind;
+  reasonFor: (a: AgentKind) => string | null;
+  onChange: (next: PhaseAgents) => void;
+  disabled?: boolean;
+}) {
+  const label = (ph: (typeof PHASE_AGENT_PHASES)[number]) =>
+    ph === "plan" ? t("Agente de plan") : ph === "implement" ? t("Agente de implementación") : t("Agente de revisión");
+  return (
+    <span className="th-phase-agents">
+      {PHASE_AGENT_PHASES.map((ph) => (
+        <select key={ph} className="input th-phase-agent" aria-label={label(ph)} title={label(ph)} disabled={disabled}
+          value={value?.[ph] ?? ""}
+          onChange={(e) => {
+            const { [ph]: _drop, ...rest } = value ?? {};
+            onChange(e.target.value ? { ...rest, [ph]: e.target.value as AgentKind } : rest);
+          }}>
+          <option value="">{t("Como la tarea ({agent})", { agent: AGENT_NAMES[taskAgent] })}</option>
+          {AGENT_KINDS.map((a) => {
+            const reason = reasonFor(a);
+            return (
+              <option key={a} value={a} disabled={!!reason && value?.[ph] !== a}>
+                {AGENT_NAMES[a]}{reason ? ` (${reason})` : ""}
+              </option>
+            );
+          })}
+        </select>
+      ))}
+    </span>
+  );
+}
 
 /** The task screen's header: key, editable title, status, phase, controls. Compact when the
  *  main area (not the window) is narrow. */
@@ -81,8 +118,15 @@ export function TaskHeader(p: TaskHeaderProps) {
     : task.status.type === "waiting-for-user" ? t("Espera una respuesta tuya")
     : task.handoff && (task.handoff.stage === "saving" || task.handoff.stage === "starting") ? t("Está pasando a la sesión siguiente")
     : null;
+  const setPhaseAgents = (next: PhaseAgents) => api.updateTask(owner, { phase_agents: next }).then(p.onChanged).catch(fail);
   const reasonFor = (target: AgentKind): string | null => {
     if (busyReason) return busyReason;
+    const st = agents?.find((a) => a.agent === target);
+    if (st && !st.available) return t("No disponible: {reason}", { reason: st.reason ?? t("no se encontró") });
+    if (target === "antigravity" && !agy.allow_unattended) return t("Actívalo en Ajustes (Agentes)");
+    return null;
+  };
+  const availability = (target: AgentKind): string | null => {
     const st = agents?.find((a) => a.agent === target);
     if (st && !st.available) return t("No disponible: {reason}", { reason: st.reason ?? t("no se encontró") });
     if (target === "antigravity" && !agy.allow_unattended) return t("Actívalo en Ajustes (Agentes)");
@@ -178,6 +222,9 @@ export function TaskHeader(p: TaskHeaderProps) {
             })}
           />
         )
+      )}
+      {task.saving_mode && kind !== "parent_task" && !done && (
+        <PhaseAgentSelectors value={task.phase_agents} taskAgent={agent} reasonFor={availability} onChange={setPhaseAgents} />
       )}
       {kind === "normal" && !done && (
         <Menu

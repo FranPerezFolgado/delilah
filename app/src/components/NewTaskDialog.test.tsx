@@ -923,3 +923,47 @@ describe("NewTaskDialog agent picker", () => {
     expect(create.mock.calls[0][0]).toMatchObject({ agent: "claude" });
   });
 });
+
+describe("NewTaskDialog phase agents", () => {
+  const both = [{ agent: "claude" as const, available: true }, { agent: "antigravity" as const, available: true }];
+  const open = () =>
+    render(<NewTaskDialog projects={projects} draft={{ key: "PROJ-1", title: "Algo", components: [] }} onClose={() => {}} onStarted={() => {}} onSaved={() => {}} onConversation={() => {}} />);
+
+  beforeEach(() => {
+    vi.spyOn(api, "getAgents").mockResolvedValue(both);
+    vi.spyOn(api, "preference").mockImplementation((async (k: string) => (k === "antigravity" ? { allow_unattended: true } : null)) as never);
+  });
+
+  it("shows the selectors only with saving mode on, and sends the chosen ones", async () => {
+    const run = vi.spyOn(api, "run").mockResolvedValueOnce(started);
+    const { container, queryByLabelText, getByLabelText } = open();
+    await waitFor(() => expect(getByLabelText("Agente")).toBeTruthy());
+    expect(queryByLabelText("Agente de plan")).toBeNull();
+    fireEvent.click(btn(container, "Ahorro"));
+    fireEvent.change(getByLabelText("Agente de revisión"), { target: { value: "antigravity" } });
+    fireEvent.submit(container.querySelector("form")!);
+    await waitFor(() => expect(run).toHaveBeenCalled());
+    expect(run.mock.calls[0][0].phase_agents).toEqual({ review: "antigravity" });
+  });
+
+  it("sends no phase_agents when none was picked, nor with saving mode off again", async () => {
+    const create = vi.spyOn(api, "createTask").mockResolvedValue(started);
+    const { container, getByLabelText, getByText } = open();
+    await waitFor(() => expect(getByLabelText("Agente")).toBeTruthy());
+    fireEvent.click(btn(container, "Ahorro"));
+    fireEvent.change(getByLabelText("Agente de plan"), { target: { value: "antigravity" } });
+    fireEvent.click(btn(container, "Ahorro"));
+    fireEvent.click(getByText("Guardar en backlog"));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0][0]).not.toHaveProperty("phase_agents");
+  });
+
+  it("is in English", async () => {
+    setLanguage("en");
+    const { container, getByLabelText } = open();
+    await waitFor(() => expect(getByLabelText("Agent")).toBeTruthy());
+    fireEvent.click(btn(container, "Saving"));
+    expect(getByLabelText("Plan agent")).toBeTruthy();
+    setLanguage("es");
+  });
+});

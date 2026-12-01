@@ -282,6 +282,8 @@ export interface NewBacklogTask {
   agent?: AgentKind;
   /** The model of a non-Claude agent (free text). */
   agent_model?: string;
+  /** Saving-mode tasks only. */
+  phase_agents?: PhaseAgents;
   /** Implies saving mode. */
   autopilot?: boolean;
   /** Absent: the project's default. */
@@ -307,6 +309,8 @@ export interface BacklogChange {
   /** Backlog only; 409 `agent_unavailable` / `antigravity_not_allowed`. */
   agent?: AgentKind;
   agent_model?: string;
+  /** Saving-mode tasks only; the whole set replaces the stored one (a phase left out uses the task's agent). */
+  phase_agents?: PhaseAgents;
   /** Implies saving mode. */
   autopilot?: boolean;
   /** Absent: the project's default. */
@@ -337,6 +341,8 @@ export interface RunRequest {
   agent?: AgentKind;
   /** The model of a non-Claude agent (free text). */
   agent_model?: string;
+  /** Saving-mode tasks only. */
+  phase_agents?: PhaseAgents;
   /** Implies saving mode. */
   autopilot?: boolean;
   /** Absent: the project's default. */

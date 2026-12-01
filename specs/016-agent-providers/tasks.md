@@ -136,7 +136,7 @@ Implementation:
 
 - [ ] T056 [US6] Tests in `daemon/handoff.rs`: each step session uses `agent_for(task, step)`. Turning saving mode off clears `phase_agents` (`daemon/store.rs` update)
 - [ ] T057 [US6] Implement per-phase agent resolution in the handoff start path (`daemon/handoff.rs` step launch through `run.rs spawn_session`), and the clearing when saving mode goes off
-- [ ] T058 [US6] Phase agent selectors in `app/src/components/TaskHeader.tsx` (saving-mode tasks only) and in NewTaskDialog's saving-mode section, with ES/EN entries and tests
+- [X] T058 [US6] Phase agent selectors in `app/src/components/TaskHeader.tsx` (saving-mode tasks only) and in NewTaskDialog's saving-mode section, with ES/EN entries and tests
 - [ ] T059 [US6] An e2e test in `e2e/tests/antigravity.rs` where plan runs on the Claude fake and implement and review on `fake-agy`
 
 ---

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DEFAULT_PROJECT_SETTINGS, api, type Task } from "../api";
 import { setLanguage } from "../i18n";
@@ -294,4 +294,49 @@ it("shows no quota line for a Claude task paused by its limit", () => {
 it("shows the quota line in Spanish", () => {
   setup({}, { agent: "antigravity", status: PAUSED });
   expect(screen.getByText(/Antigravity agotó su cuota/)).toBeTruthy();
+});
+
+describe("phase agents", () => {
+  const sel = (name: string) => screen.getByLabelText(name) as HTMLSelectElement;
+  const mockAgents = () => {
+    vi.spyOn(api, "getAgents").mockResolvedValue(agentList);
+    vi.spyOn(api, "preference").mockResolvedValue({ allow_unattended: true });
+  };
+
+  it("shows the phase agent selectors only on a saving-mode task", () => {
+    mockAgents();
+    setup({}, { saving_mode: false });
+    expect(screen.queryByLabelText("Agente de plan")).toBeNull();
+    cleanup();
+    setup({}, { saving_mode: true, phase_agents: { review: "antigravity" } });
+    expect(sel("Agente de plan").value).toBe("");
+    expect(sel("Agente de revisión").value).toBe("antigravity");
+  });
+
+  it("a done task has no phase agent selectors", () => {
+    mockAgents();
+    setup({}, { saving_mode: true, status: { type: "done" } });
+    expect(screen.queryByLabelText("Agente de plan")).toBeNull();
+  });
+
+  it("choosing an agent PATCHes the whole phase_agents set; clearing one drops it", async () => {
+    mockAgents();
+    const update = vi.spyOn(api, "updateTask").mockResolvedValue(task());
+    const { props } = setup({}, { saving_mode: true, phase_agents: { review: "antigravity" } });
+    await waitFor(() => expect(api.getAgents).toHaveBeenCalled());
+    fireEvent.change(sel("Agente de plan"), { target: { value: "claude" } });
+    await waitFor(() => expect(update).toHaveBeenCalledWith("DEL-12", { phase_agents: { plan: "claude", review: "antigravity" } }));
+    await waitFor(() => expect(props.onChanged).toHaveBeenCalled());
+    fireEvent.change(sel("Agente de revisión"), { target: { value: "" } });
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith("DEL-12", { phase_agents: {} }));
+  });
+
+  it("greys out Antigravity without the opt-in and speaks English", async () => {
+    vi.spyOn(api, "getAgents").mockResolvedValue(agentList);
+    vi.spyOn(api, "preference").mockResolvedValue(null);
+    setLanguage("en");
+    setup({}, { saving_mode: true });
+    await waitFor(() => expect((sel("Implement agent").querySelector("option[value=antigravity]") as HTMLOptionElement).disabled).toBe(true));
+    expect(sel("Plan agent")).toBeTruthy();
+  });
 });
