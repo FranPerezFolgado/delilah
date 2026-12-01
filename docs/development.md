@@ -38,7 +38,9 @@ Clippy warnings are errors: the same checks run in three places.
 
 - **Implementers** (`/orchestrate`): `.claude/verify.sh` runs them for the files an agent changed
   (only the touched crates; `vitest related` for the UI) and sends the agent back while they fail.
-- **CI** (`.github/workflows/`): `ci.yml` on every PR and push to `main`, as parallel jobs:
+- **CI** (`.github/workflows/`): the checks run on PRs only; closing or merging a PR cancels
+  what it still has running, and a push to `main` only compiles, to fill the Rust cache the
+  PRs read ([#111](decisions.md)). `ci.yml` runs as parallel jobs:
   fmt (workspace and Tauri crate) and the web UI on Linux; clippy (with the install script's
   shellcheck and `scripts/test-install.sh`), the tests (`cargo nextest`, split in three shards)
   and `scripts/e2e.sh api` on macOS; `scripts/e2e.sh ui` on Linux.

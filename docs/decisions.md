@@ -1045,3 +1045,14 @@ editor). *Known limits:* the position uses the main window's screen scale and wi
 second screen with another scale it may be off; the icon's click that takes the popover's
 focus is told apart from a new click by a 400 ms window; `tauri dev` runs unbundled, so macOS
 may not show its notifications (the pop-up does not depend on them).
+
+**111. CI checks on PRs only; `main` just fills the cache (2026-12-01).** Amends 85. The jobs of
+`ci.yml` run on PRs; the `closed` event runs none and only cancels, through a concurrency group
+per PR number, what the PR still has running. A push to `main` compiles without running tests
+(one job per OS; the desktop shell too when it changes), under the same cache keys the PR jobs
+use. Dependabot runs monthly, with at most two open PRs per ecosystem. *Why:* every merge ran
+the whole suite again while the merged PR's own run kept going, and six macOS jobs per PR queue
+behind each other. *Ruled out:* no run at all on `main` (a PR only reads caches saved on its own
+branch or on `main`, so each would compile from cold). *Known limits:* two PRs that pass apart
+but break a test together are only caught by the next PR's run; requiring branches to be up to
+date before merging would close that gap (a repository setting, not enabled).
