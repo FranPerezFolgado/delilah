@@ -65,6 +65,7 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 - Changes (diffs), a CodeMirror editor that reloads on disk changes, and a Markdown preview.
 - The Inbox, with replies, AskUserQuestion answers (with a configurable panel position) and review suggestions.
 - Live updates over WebSocket, the Dock badge, and notifications.
+- A menu bar icon (idle, working, waiting on you) with the Dock badge's count beside it; a right click lists what waits on you, what is working and what is paused (decision 109); a left click opens a popover that answers permissions and questions with options in place, with the working and paused tasks and the usage bars; it also pops up by itself, without taking focus, when one arrives while you are elsewhere (decision 110).
 
 **Fresh task bases:**
 - A new task's branch starts from `origin`'s default branch as just fetched (by sha, no upstream), in both modes, per submodule for a parent. A failed fetch warns ("Branch may be behind": Inbox item plus banner on the task screen) and the task goes on. See decision 66.

@@ -514,6 +514,30 @@ report no clicks on desktop, and in development builds they are even sent as
 Terminal. While the app is open the daemon stays quiet; when it is closed, the
 daemon notifies as before.
 
+**Menu bar icon.** While the app is open, Delilah also sits in the menu bar: an
+empty ring when nothing is going on, a ring with a dot while an agent works, and a
+filled disc with the Dock's count beside it when something waits on you.
+
+A click on it opens a panel under the icon. At the top, three counters: what waits on
+you, what is working and what is paused. Up to three permissions and questions with
+options show as the same cards as the Inbox, so you can allow, deny or pick an answer
+right there. Below come the rest of what waits on you, the tasks working (with their
+phase bars), the ones paused by the usage limit (with the time they come back) and the
+Claude usage bars. Clicking a line, or the open icon at the top, brings Delilah forward
+on it. The panel hides when you click elsewhere or press Esc.
+
+When a permission or a question with options arrives while you are in another app, the
+panel comes down by itself (besides the notification). It does not take the keyboard
+from what you are typing in; one click on it answers. Left alone it goes back after 45
+seconds, and as soon as its last card is answered elsewhere. To stop it popping up,
+untick "Pop up when a permission or question arrives" at the bottom of the panel.
+
+A right click shows the menu instead. It
+lists "Waiting on you", "Working" (with the phase) and "Paused by the usage limit"
+(with the time it comes back), up to 8 lines each; clicking a line brings Delilah
+forward on that item or task. "Open Delilah" and "Quit Delilah" close the menu. The
+icon goes away with the app (⌘Q).
+
 **Projects.** The sidebar groups everything by project, as in Orca: the project,
 its sessions, then its tasks by urgency. A project's screen works like a task's,
 but on your own checkout: "Ask Claude" (or "+" on the project) starts

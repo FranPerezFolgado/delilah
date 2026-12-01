@@ -9,6 +9,7 @@ const ALLOWED: Record<string, number> = {
   "playground/FloorMini.tsx": 1, // art-px × scale size of the miniature's scene
   "playground/FloorScene.tsx": 2, // art-px × scale positions and sizes (bar, halo) of the desk art
   "playground/Timeline.tsx": 1, // per-kind colour var
+  "tray/TrayWindow.tsx": 1, // how full each usage bar is
 };
 
 const files = import.meta.glob<string>("./**/*.{ts,tsx}", {
