@@ -252,7 +252,7 @@ export function App() {
     const primary = sessions.find((s) => s.task === item.task && s.primary);
     openTask(item.task, item.session?.id ?? (item.kind === "waiting" ? primary?.id : undefined));
   };
-  useDesktopAlerts(inbox, tasks, prs, openItem);
+  useDesktopAlerts(inbox, tasks, prs, openItem, openTask);
   const updates = useUpdates();
 
   const run = (action: ActionId) => {

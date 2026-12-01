@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { PlaygroundWindow } from "./playground/PlaygroundWindow";
+import { TrayWindow } from "./tray/TrayWindow";
 import "./styles.css";
 
 // A native app has no "Inspect Element": no context menu, except where it is useful
@@ -16,6 +17,6 @@ window.addEventListener("contextmenu", (e) => {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {location.hash === "#playground" ? <PlaygroundWindow /> : <App />}
+    {location.hash === "#playground" ? <PlaygroundWindow /> : location.hash === "#tray" ? <TrayWindow /> : <App />}
   </StrictMode>,
 );
