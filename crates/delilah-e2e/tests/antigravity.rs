@@ -533,3 +533,107 @@ fn agy_timed_out_turn_waits_with_a_timed_out_item_and_resumes() {
     wait_agy_records(&env, 2);
     wait_status(&env, "AGY-T1", "waiting-for-user");
 }
+
+// ── T059: per-phase agents (FR-016) ──────────────────────────────────────────
+
+/// On a saving-mode task whose plan phase is set to Claude and whose implement and
+/// review phases are set to Antigravity, each step's session runs on its phase's agent:
+/// the plan on the Claude fake, the implement and review on `fake-agy`.
+#[cfg(feature = "e2e")]
+#[test]
+fn per_phase_agents_run_plan_on_claude_and_implement_and_review_on_agy() {
+    const KEY: &str = "AGY-P-1";
+    const LONG: Duration = Duration::from_secs(60);
+
+    let env = Env::start(EnvOptions::default());
+    env.register_fixtures();
+    // Antigravity may run, but the default agent stays Claude.
+    env.api()
+        .set_preference("antigravity", json!({ "allow_unattended": true }));
+    use_phased_workflow(&env);
+    // The implement prompt carries the key so fake-agy can find the spec folder.
+    let api = env.api();
+    let projects = api.projects();
+    let mut settings = items(&projects)
+        .iter()
+        .find(|p| p["name"] == "signal")
+        .expect("signal project")["settings"]
+        .clone();
+    settings["workflow"]["implement"] = json!("/orchestrate {spec_dir} [key:{task}]");
+    let (st, body) = api.raw(
+        reqwest::Method::PUT,
+        "/api/v1/projects/signal/settings",
+        Some(settings),
+    );
+    assert_eq!(st, 200, "set workflow: {body}");
+
+    // Plan on the Claude fake: writes the spec and one unchecked task.
+    let dir = format!("specs/{}-x", KEY.to_lowercase());
+    env.scenario(
+        &format!("{KEY}.feature"),
+        &json!({"steps": [
+            {"write": {"path": format!("{dir}/spec.md"), "content": "# Spec\n"}},
+            {"write": {"path": format!("{dir}/tasks.md"), "content": "- [ ] T001 First task\n"}},
+            {"stop": "planned"},
+        ]}),
+    );
+    // Implement and review on fake-agy: the first run checks the task off.
+    set_scenario(&env, "check_tasks");
+
+    let created = api.new_task(json!({
+        "key": KEY,
+        "title": "Per-phase agents",
+        "project": "signal",
+        "saving_mode": true,
+        "autopilot": true,
+    }));
+    assert_eq!(created["key"], KEY, "{created}");
+    let (st, body) = api.raw(
+        reqwest::Method::PATCH,
+        &format!("/api/v1/tasks/{KEY}"),
+        Some(json!({"phase_agents": {
+            "plan": "claude", "implement": "antigravity", "review": "antigravity"
+        }})),
+    );
+    assert_eq!(st, 200, "set phase agents: {body}");
+    api.start_run(json!({"key": KEY, "title": "Per-phase agents", "project": "signal"}));
+
+    let sessions = env.wait_for("the implement and review sessions", LONG, || {
+        let all = env.api().sessions();
+        let mine: Vec<Value> = items(&all)
+            .iter()
+            .filter(|s| s["task"] == KEY)
+            .cloned()
+            .collect();
+        let has = |step: &str| mine.iter().any(|s| s["step"] == step);
+        if has("implement") && has("review") {
+            Ok(mine)
+        } else {
+            Err(mine)
+        }
+    });
+    let agent_of = |step: &str| {
+        sessions
+            .iter()
+            .find(|s| s["step"] == step)
+            .map(|s| s["agent"].clone())
+    };
+    assert_eq!(agent_of("plan"), Some(json!("claude")), "{sessions:?}");
+    assert_eq!(
+        agent_of("implement"),
+        Some(json!("antigravity")),
+        "{sessions:?}"
+    );
+    assert_eq!(
+        agent_of("review"),
+        Some(json!("antigravity")),
+        "{sessions:?}"
+    );
+
+    // fake-agy ran the implement and the review turns, and no plan.
+    let records = wait_agy_records(&env, 2);
+    assert_eq!(records.len(), 2, "{records:?}");
+    let prompt = |i: usize| records[i]["prompt"].as_str().unwrap_or("").to_string();
+    assert!(prompt(0).contains("orchestrate"), "{}", prompt(0));
+    assert!(prompt(1).contains("review"), "{}", prompt(1));
+}

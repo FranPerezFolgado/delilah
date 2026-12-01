@@ -1040,6 +1040,60 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn each_step_session_runs_on_the_agent_of_its_phase() {
+        use delilah_core::{AgentKind, PhaseAgents};
+        let (app, key) = setup().await;
+        app.store
+            .set_agents(
+                &key,
+                None,
+                Some(&PhaseAgents {
+                    plan: Some(AgentKind::Claude),
+                    implement: Some(AgentKind::Antigravity),
+                    review: None,
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+        let launched = Launched::default();
+        try_start(&app, &key, Step::Implement, &ok_launcher(&launched))
+            .await
+            .unwrap();
+        let session = launched.lock().unwrap()[0].0.clone();
+        assert_eq!(session.step, Some(Step::Implement));
+        let agent = crate::run::session_agent(&app, &session)
+            .await
+            .ok()
+            .unwrap();
+        assert_eq!(agent, AgentKind::Antigravity);
+        // The review has no agent of its own: the task's (none: Claude).
+        let review = SessionRecord {
+            step: Some(Step::Review),
+            ..session
+        };
+        let agent = crate::run::session_agent(&app, &review).await.ok().unwrap();
+        assert_eq!(agent, AgentKind::Claude);
+    }
+
+    #[tokio::test]
+    async fn turning_saving_mode_off_clears_the_phase_agents() {
+        use delilah_core::{AgentKind, PhaseAgents};
+        let (app, key) = setup().await;
+        let phases = PhaseAgents {
+            review: Some(AgentKind::Antigravity),
+            ..Default::default()
+        };
+        app.store
+            .set_agents(&key, Some(AgentKind::Claude), Some(&phases), None)
+            .await
+            .unwrap();
+        let task = apply_saving_mode(&app, &key, false).await.ok().unwrap();
+        assert!(task.phase_agents.is_none());
+        assert_eq!(task.agent, Some(AgentKind::Claude));
+    }
+
+    #[tokio::test]
     async fn a_custom_workflow_hands_over_with_its_own_implement_command() {
         let (app, key) = setup().await;
         set_workflow(

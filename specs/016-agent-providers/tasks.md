@@ -134,10 +134,10 @@ Implementation:
 **Goal**: on a saving-mode task, plan, implement and review can each use a different agent (FR-016).
 **Independent test**: plan on Claude and implement on Antigravity; the handoff starts the implement session with `fake-agy`.
 
-- [ ] T056 [US6] Tests in `daemon/handoff.rs`: each step session uses `agent_for(task, step)`. Turning saving mode off clears `phase_agents` (`daemon/store.rs` update)
-- [ ] T057 [US6] Implement per-phase agent resolution in the handoff start path (`daemon/handoff.rs` step launch through `run.rs spawn_session`), and the clearing when saving mode goes off
+- [X] T056 [US6] Tests in `daemon/handoff.rs`: each step session uses `agent_for(task, step)`. Turning saving mode off clears `phase_agents` (`daemon/store.rs` update)
+- [X] T057 [US6] Implement per-phase agent resolution in the handoff start path (`daemon/handoff.rs` step launch through `run.rs spawn_session`), and the clearing when saving mode goes off
 - [X] T058 [US6] Phase agent selectors in `app/src/components/TaskHeader.tsx` (saving-mode tasks only) and in NewTaskDialog's saving-mode section, with ES/EN entries and tests
-- [ ] T059 [US6] An e2e test in `e2e/tests/antigravity.rs` where plan runs on the Claude fake and implement and review on `fake-agy`
+- [X] T059 [US6] An e2e test in `e2e/tests/antigravity.rs` where plan runs on the Claude fake and implement and review on `fake-agy`
 
 ---
 
@@ -146,8 +146,8 @@ Implementation:
 **Goal**: the text Delilah writes names no Claude-only tool outside Claude (FR-020, SC-006).
 **Independent test**: a test greps every text Delilah writes for an Antigravity session and finds no `AskUserQuestion`, `TodoWrite` or "Claude"; T005 and T006 stay green for Claude.
 
-- [ ] T060 [US7] Add a test in `daemon/lang.rs` tests that renders every prompt Delilah writes (autopilot notes, autofix, limit resume, PR forwarding, handoff and agent-change notes) for Antigravity and checks that it has no Claude-only words
-- [ ] T061 [US7] Make the shared wording neutral in `daemon/lang.rs`, `daemon/autopilot/notes.rs`, `daemon/autofix/mod.rs` and `daemon/pr_loop/`. Where Claude's text must stay as it is (T005 and T006), choose the text by the session's agent in one place (`lang.rs`)
+- [X] T060 [US7] Add a test in `daemon/lang.rs` tests that renders every prompt Delilah writes (autopilot notes, autofix, limit resume, PR forwarding, handoff and agent-change notes) for Antigravity and checks that it has no Claude-only words
+- [X] T061 [US7] Make the shared wording neutral in `daemon/lang.rs`, `daemon/autopilot/notes.rs`, `daemon/autofix/mod.rs` and `daemon/pr_loop/`. Where Claude's text must stay as it is (T005 and T006), choose the text by the session's agent in one place (`lang.rs`)
 
 ---
 

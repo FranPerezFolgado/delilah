@@ -212,10 +212,11 @@ impl Store {
     }
 
     /// Turns saving mode on or off for a task, whatever state it is in. Turning it
-    /// off also turns autopilot off, which needs it.
+    /// off also turns autopilot off, which needs it, and drops the per-phase agents
+    /// (they exist only with saving mode).
     pub async fn set_saving_mode(&self, key: &TaskKey, on: bool) -> Result<(), StoreError> {
         let updated = sqlx::query(
-            "UPDATE tasks SET saving_mode = ?1, autopilot = CASE WHEN ?1 THEN autopilot END, updated_at = ?2 WHERE key = ?3",
+            "UPDATE tasks SET saving_mode = ?1, autopilot = CASE WHEN ?1 THEN autopilot END, phase_agents = CASE WHEN ?1 THEN phase_agents END, updated_at = ?2 WHERE key = ?3",
         )
             .bind(on)
             .bind(Utc::now().to_rfc3339())
@@ -1877,6 +1878,27 @@ mod tests {
         assert!(!store.get_task(&key).await.unwrap().unwrap().saving_mode);
         store.set_saving_mode(&key, true).await.unwrap();
         assert!(store.get_task(&key).await.unwrap().unwrap().saving_mode);
+
+        // Per-phase agents live only with saving mode: turning it off clears them, the
+        // task's own agent stays (FR-016).
+        let phases = PhaseAgents {
+            implement: Some(AgentKind::Antigravity),
+            ..Default::default()
+        };
+        store
+            .set_agents(&key, Some(AgentKind::Claude), Some(&phases), None)
+            .await
+            .unwrap();
+        store.set_saving_mode(&key, true).await.unwrap();
+        assert_eq!(
+            store.get_task(&key).await.unwrap().unwrap().phase_agents,
+            Some(phases)
+        );
+        store.set_saving_mode(&key, false).await.unwrap();
+        let off = store.get_task(&key).await.unwrap().unwrap();
+        assert!(off.phase_agents.is_none());
+        assert_eq!(off.agent, Some(AgentKind::Claude));
+        store.set_saving_mode(&key, true).await.unwrap();
 
         let handoff = Handoff {
             to: Step::Implement,
