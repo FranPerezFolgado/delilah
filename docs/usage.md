@@ -198,8 +198,9 @@ cd app && npm run dist
 
 **The interface (UI v2).** Dark and light follow the Mac, and the terminal and the editor
 change theme with it. The window has the sidebar, the main area and, at the bottom, a
-statusbar: "Connected" (or "No connection to delilahd · retrying…"), "N working · N waiting for you · N paused · N failed", the Claude usage and "Logs" (opens the log view; Help ›
-View logs and ⌘⇧L do too). With the daemon away the app keeps the last data under a banner
+statusbar: "Connected" (or "No connection to delilahd · retrying…"), "N working · N waiting for you · N paused · N failed", "N with autopilot paused" (opens the Inbox), the Claude usage
+(red at 100 % with "back at HH:MM"), the update pill when there is one, and "Logs" (opens the log view; Help ›
+View logs and ⌘⇧L do too). No notice bars sit over the views. With the daemon away the app keeps the last data under a banner
 with its age ("Data from 2 min ago"), "Retry now" and the command to start it; it
 reconnects by itself. The sidebar folds to a rail with ⌘\ (and by itself below 1300 px of
 window); it lists each project's most urgent tasks with "Show N more", a task filter, and
@@ -409,8 +410,20 @@ several. A task leaves the group when it stops waiting or you open its screen; c
 empties it. Identical repeated toasts merge into one with "×N" (up to "×99+"). With more than one
 toast they collapse into stacked cards (the newest in full plus a "+N" button); hover, focus or
 click expands the stack and the button becomes "Hide notices". "Close all" shows whenever there
-is more than one toast, collapsed or expanded. Timers pause while it is expanded. Info toasts
-last 6 s; errors and the waiting toast stay until closed.
+is more than one toast, collapsed or expanded. Timers pause while it is expanded. Toasts sit
+bottom-right, above the statusbar. Info toasts last 6 s, errors without an action 12 s and the
+waiting toast 8 s; a refresh does not bring it back, only a task that starts waiting does.
+
+**Closing notifications.** Every notification in the app has an X: the toasts, the bars above
+the views (now only the disconnected banner), the base-stale, setup, status, Jira and PR
+notices on the task screen, and the "up to date" chip of the update pill. Usually the X only
+hides it. Where there is a matching action it does that: on a toast it closes the toast, on the
+"up to date" chip it dismisses it, and on a base-stale bar it does what "Discard" did. The update
+panel keeps its own buttons ("Later", "Cancel", "Close"). A closed bar comes back when what it reports changes (a different status, a
+new count of Jira sub-tasks, another PR problem). Closing is kept in memory only: it can reset
+when you reopen the screen, and on restart. While the daemon is offline the disconnected banner has an X, but the screen stays greyed and the status
+bar still shows the lost connection. Inbox cards keep their own buttons and native
+notifications are not affected.
 
 **Pull requests.** Delilah uses your own `gh` (signed in as you; it stores no
 token) and checks every 30 s. Every PR a task opens is tracked, one card each: those of
@@ -506,6 +519,30 @@ the notification itself does not bring Delilah forward: Tauri's notifications
 report no clicks on desktop, and in development builds they are even sent as
 Terminal. While the app is open the daemon stays quiet; when it is closed, the
 daemon notifies as before.
+
+**Menu bar icon.** While the app is open, Delilah also sits in the menu bar: an
+empty ring when nothing is going on, a ring with a dot while an agent works, and a
+filled disc with the Dock's count beside it when something waits on you.
+
+A click on it opens a panel under the icon. At the top, three counters: what waits on
+you, what is working and what is paused. Up to three permissions and questions with
+options show as the same cards as the Inbox, so you can allow, deny or pick an answer
+right there. Below come the rest of what waits on you, the tasks working (with their
+phase bars), the ones paused by the usage limit (with the time they come back) and the
+Claude usage bars. Clicking a line, or the open icon at the top, brings Delilah forward
+on it. The panel hides when you click elsewhere or press Esc.
+
+When a permission or a question with options arrives while you are in another app, the
+panel comes down by itself (besides the notification). It does not take the keyboard
+from what you are typing in; one click on it answers. Left alone it goes back after 45
+seconds, and as soon as its last card is answered elsewhere. To stop it popping up,
+untick "Pop up when a permission or question arrives" at the bottom of the panel.
+
+A right click shows the menu instead. It
+lists "Waiting on you", "Working" (with the phase) and "Paused by the usage limit"
+(with the time it comes back), up to 8 lines each; clicking a line brings Delilah
+forward on that item or task. "Open Delilah" and "Quit Delilah" close the menu. The
+icon goes away with the app (⌘Q).
 
 **Projects.** The sidebar groups everything by project, as in Orca: the project,
 its sessions, then its tasks by urgency. A project's screen works like a task's,
@@ -916,8 +953,8 @@ in the Keychain. To remove it, see [Uninstall](#uninstall).
 
 ## Updates
 
-Delilah updates itself from the versions published on GitHub. A notice says a new
-version is available and how many open sessions (terminals included) a restart would
+Delilah updates itself from the versions published on GitHub. A pill in the statusbar
+("Delilah X.Y.Z available") opens a panel that says a new version is available and how many open sessions (terminals included) a restart would
 interrupt. It never installs without your confirmation: "Update now" installs right
 away, "Later" hides that version until the next manual check or the next launch, and
 "When they finish" waits until no session is left open. It checks 10 s after launch

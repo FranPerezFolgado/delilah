@@ -2,6 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { setLanguage } from "../../i18n";
 import { ToastHost, useToast, clearToasts, pushToast, dismissToast, dismissToastByKey } from "./Toast";
 
 const MORE = /Mostrar 2 avisos más|Show 2 more notices/;
@@ -27,7 +28,10 @@ function expand() {
   if (host) fireEvent.mouseEnter(host);
 }
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => {
+  setLanguage("es");
+  vi.useFakeTimers();
+});
 afterEach(() => {
   act(() => clearToasts());
   cleanup();
@@ -52,16 +56,46 @@ describe("Toast", () => {
     expect(qt("rápido")).toBeNull();
   });
 
-  it("errors and 'te espera' persist", () => {
+  it("an error without an action goes away after 12 s; one with an action and 'te espera' persist", () => {
     mount();
     act(() => {
       toast({ text: "fallo", kind: "error" });
+      toast({ text: "reintento", kind: "error", action: { label: "Reintentar", run: () => {} } });
       toast({ text: "espera", kind: "wait" });
     });
+    act(() => void vi.advanceTimersByTime(11900));
+    expect(document.querySelector(".toast-more")?.textContent).toBe("+2");
     act(() => void vi.advanceTimersByTime(60000));
+    expect(document.querySelector(".toast-more")?.textContent).toBe("+1");
     expand();
-    expect(qt("fallo")).not.toBeNull();
+    expect(qt("fallo")).toBeNull();
+    expect(qt("reintento")).not.toBeNull();
     expect(qt("espera")).not.toBeNull();
+  });
+
+  it("a keyed toast with a ttl expires, keeps its timer when re-pushed with the same text, and calls onExpire", () => {
+    mount();
+    const onExpire = vi.fn();
+    const onDismiss = vi.fn();
+    act(() => void toast({ key: "w", kind: "wait", text: "A te espera", ttl: 8000, onExpire, onDismiss }));
+    act(() => void vi.advanceTimersByTime(5000));
+    // A refresh pushes the same content again: the timer goes on.
+    act(() => void toast({ key: "w", kind: "wait", text: "A te espera", ttl: 8000, onExpire, onDismiss }));
+    act(() => void vi.advanceTimersByTime(3100));
+    expect(qt("A te espera")).toBeNull();
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("a keyed toast re-pushed with new text starts its ttl again", () => {
+    mount();
+    act(() => void toast({ key: "w", kind: "wait", text: "uno", ttl: 8000 }));
+    act(() => void vi.advanceTimersByTime(5000));
+    act(() => void toast({ key: "w", kind: "wait", text: "dos", ttl: 8000 }));
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(qt("dos")).not.toBeNull();
+    act(() => void vi.advanceTimersByTime(3100));
+    expect(qt("dos")).toBeNull();
   });
 
   it("keeps at most 3, dropping the oldest", () => {
@@ -85,7 +119,20 @@ describe("Toast", () => {
   it("can be dismissed by hand", () => {
     mount();
     act(() => void toast({ text: "x", kind: "error" }));
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar|Close/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(qt("x")).toBeNull();
+  });
+
+  it("a toast's close is the shared X and still calls onDismiss", () => {
+    mount();
+    const onDismiss = vi.fn();
+    act(() => void toast({ text: "x", kind: "error", onDismiss }));
+    const x = document.querySelector(".toast .ntc-x") as HTMLButtonElement;
+    expect(x).not.toBeNull();
+    expect(x.getAttribute("aria-label")).toBe("Cerrar");
+    expect(x.textContent).toBe("");
+    fireEvent.click(x);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(qt("x")).toBeNull();
   });
 
@@ -98,7 +145,7 @@ describe("Toast", () => {
     expect(qt("uno")).toBeNull();
     expect(gt("dos")).not.toBeNull();
     expect(gt("Ir")).not.toBeNull();
-    expect(gat("×").length).toBe(1);
+    expect(document.querySelectorAll(".toast .ntc-x").length).toBe(1);
   });
 
   it("dismissToastByKey removes without onDismiss", () => {
@@ -114,7 +161,7 @@ describe("Toast", () => {
     mount();
     const onDismiss = vi.fn();
     act(() => void toast({ text: "x", kind: "error", onDismiss }));
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar|Close/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
     const o2 = vi.fn();
     let id = 0;
@@ -127,7 +174,7 @@ describe("Toast", () => {
 
   it("info timers live in the store, without a host", () => {
     pushToast({ text: "solo", ttl: 1000 });
-    pushToast({ text: "err", kind: "error" });
+    pushToast({ text: "err", kind: "error", action: { label: "R", run: () => {} } });
     pushToast({ text: "kw", key: "w" });
     vi.advanceTimersByTime(60000);
     mount();
@@ -238,7 +285,7 @@ describe("Toast", () => {
     act(() => void toast({ key: "k", text: "uno", kind: "error", action: { label: "Ir", run: () => {} }, onDismiss }));
     act(() => void toast({ key: "k", text: "dos", kind: "error" }));
     expect(qt("Ir")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar|Close/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     expect(onDismiss).not.toHaveBeenCalled();
   });
 

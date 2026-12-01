@@ -678,6 +678,7 @@ carry closures (each "Deshacer" undoes a different thing), so toasts with an act
 exact text keeps the rule predictable. *Ruled out:* a lower MAX (loses toasts); a notification
 centre (overlaps the Inbox); moving waiting notices to the `gn-bar` (duplicates the
 Inbox/StatusBar and takes permanent space; the ask was to group toasts, not remove them).
+*Amended by 108 (2026-12-01):* the waiting toast now expires after 8 s and the top bars are gone.
 
 **85. CI as parallel jobs; Rust tests on macOS, sharded (2026-10-26).** `ci.yml` runs fmt,
 clippy, the tests, the web UI and both e2e layers as separate jobs at the same time. Tests use
@@ -967,7 +968,85 @@ is advised before upgrading (the daemon also copies the database to `backups/` a
 change). *Ruled out:* keeping one row per repo with a list of URLs. See the
 [spec](../specs/015-multiple-prs/spec.md).
 
-**107. Agent providers: Claude Code and Antigravity (`agy`) behind one seam (2026-11-26).**
+**107. Every notification has an X, closed on the client (2026-11-26).** All notifications in
+the web UI (toasts, global bars, task-screen bars, notices) show the same close button.
+*What changed:* a shared `Notice` and `CloseButton`, and a `useDismissals` hook that keeps a
+signature of what the notice reports, in memory; a closed notice returns when its signature
+changes. The X maps to the existing close-like action where there is one (toast close, update
+dismissal, base-stale `api.dismissNotice`); otherwise it only hides. The disconnected banner is
+included, its content still inert (the app stays greyed and the status bar keeps showing the
+loss). *Excluded:* Inbox ask and permission cards (they are work to answer) and native
+notifications. *Known limits:* global bars are not reachable while offline; an A to B to A
+change within one React batch is not observed; the `keeps` bar in `TaskView` is not in the
+inventory and keeps its own button. *Ruled out:* storing dismissals in the daemon or
+localStorage (no need, and a stale hide would hide a real problem). See the
+[spec](../specs/016-notification-close-button/spec.md).
+*Amended by 108 (2026-12-01):* the global bars (usage, paused autopilot, update) are gone, so
+they no longer need an X.
+
+**108. No notice bars over the views; the status bar holds what lasts (2026-12-01).** The
+`gn-bar` bars (quota, paused autopilot) and the update banner are gone. What lasts lives in the
+status bar: the usage turns red at 100 % with "vuelve a las HH:MM", paused autopilots are a
+count that opens the Inbox, and the update flow is a pill whose panel opens upwards (it opens by
+itself only when it needs an answer: a failure, or sessions a restart would stop). Toasts sit
+bottom-right above the status bar; errors without an action expire after 12 s and the waiting
+toast after 8 s, and a refresh with the same text keeps its timer, so it returns only when a new
+task starts waiting (the Inbox and the status-bar count keep the full picture). *Why:* the bars
+pushed the views down and stayed until dismissed, and persistent toasts piled up in the corner.
+*Ruled out:* a notification centre (overlaps the Inbox); keeping the bars with the X of 107
+(they still took permanent space until clicked). The X stays on toasts and on the bars that
+remain (task screen, disconnected banner); the update panel keeps its own buttons.
+
+**109. A menu bar icon drawn by the UI (2026-12-01).** While the app is open, a template
+icon in the macOS menu bar shows the state at a glance (idle, working, waiting on you) with the
+Dock badge's count beside it, and its menu lists what waits on you, what is working and what is
+paused by the usage limit (8 lines per section, then "and N more…"); a line brings the window
+forward on that item or task. The UI builds it from the same inbox and task list as the Dock
+badge (`trayModel.ts`) and draws it through Tauri's JS tray and menu API (`platform.ts`), so the
+shell only gains the `tray-icon` and `image-png` features and the `core:tray`/`core:menu`
+permissions; no Rust code, no new daemon endpoint. *Why:* glancing at agents meant switching to
+the window, and the badge says only "how many". The menu is read-only (no answering or
+approving from it) so nothing bypasses the Inbox (the menu still is; decision 110 adds a popover
+that answers). *Ruled out:* a separate menu bar app or
+widget (a second process talking to the daemon, another thing to ship and sign); drawing it in
+Rust (would duplicate the UI's view of the inbox). *Known limit:* the icon goes away with the
+app on ⌘Q; a mode that keeps Delilah alive only in the menu bar is a possible phase 2.
+
+**110. A popover under the menu bar icon that answers (2026-12-01).** A left click on the
+menu bar icon opens a popover under it (the right click keeps the menu of decision 109): the
+permissions of live sessions and the questions with options, as the Inbox's own cards (at most
+3), then lines for the rest of what waits on you, the working tasks with their phase bars, the
+paused ones with the time they come back, and the usage bars. A line, or "Open Delilah", hides
+it and brings the main window forward on that item or task. It is a third webview window
+(`tray`, `index.html#tray`, `tray/TrayWindow.tsx`) with its own daemon connection like the
+playground's: frameless, always on top, hidden when it loses focus or on Esc. The UI places it
+from the click's icon rectangle (`trayPanelPosition` in `platform.ts`), so the shell gains only
+the `allow-hide` and `allow-set-position` window permissions; still no Rust code. *Why:* the
+read-only menu was "not as visual as expected", and the common pattern among agent menu bar
+tools is a panel where the blocking ask can be answered without switching windows. Answering
+goes through the same `AskCard` and API calls as the Inbox, so nothing bypasses its rules. A
+plain question (no options) is not answered there: it needs the terminal or the Inbox reply.
+
+It also **pops up by itself**: when a permission or a question with options arrives while
+Delilah is not focused, `alerts.ts` shows it (besides the notification) without focus, so it
+does not take the keyboard from the app you are in, with `acceptFirstMouse` so the first click
+on it already answers. Left alone it goes back after 45 s (not while hovered or focused), and
+once its last card is answered elsewhere it goes after 1.2 s. A checkbox in its footer turns
+the pop-up off (`localStorage`, shared by both windows). Its place comes from the last click or
+hover on the icon (the tray API has no getter), or top right before either. The window uses
+the native popover material: transparent, `Effect.Popover`, radius 14, which needs
+`macOSPrivateApi` (`tauri.conf.json` plus the `macos-private-api` Cargo feature). *Why:* the
+first version only helped if you thought to click the icon ("poco útil"); a notification
+alone still needs the switch to Delilah. Delilah ships as a signed DMG with the updater, not
+through the App Store, so the private API's only cost (App Store review) does not apply.
+*Ruled out:* `tauri-plugin-positioner` (Rust code and a plugin for one calculation the click
+event already allows); taking focus on pop-up (it would steal typing from the terminal or
+editor). *Known limits:* the position uses the main window's screen scale and width, so on a
+second screen with another scale it may be off; the icon's click that takes the popover's
+focus is told apart from a new click by a 400 ms window; `tauri dev` runs unbundled, so macOS
+may not show its notifications (the pop-up does not depend on them).
+
+**111. Agent providers: Claude Code and Antigravity (`agy`) behind one seam (2026-11-26).**
 A task can run on Antigravity as well as Claude Code. The thirteen decisions (D1 to D13 in
 the [research](../specs/016-agent-providers/research.md)), with what each rules out:
 

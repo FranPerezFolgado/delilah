@@ -1,10 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window and the playground window. Data comes from the daemon's API, not Tauri commands. The shell adds what only a desktop app can: the title bar drawn by the UI (drags, zoom on double-click), the folder picker, notifications, the Dock badge, opening links in the browser, creating, focusing and showing windows (the playground window, and bringing the main one to the front), and checking for, installing and relaunching into updates.",
+  "description": "The main window, the playground window and the menu bar popover. Data comes from the daemon's API, not Tauri commands. The shell adds what only a desktop app can: the title bar drawn by the UI (drags, zoom on double-click), the folder picker, notifications, the Dock badge, the menu bar icon, its menu and its popover (shown, placed and hidden on losing focus), opening links in the browser, creating, focusing and showing windows (the playground window, and bringing the main one to the front), and checking for, installing and relaunching into updates.",
   "windows": [
     "main",
-    "playground"
+    "playground",
+    "tray"
   ],
   "permissions": [
     "core:default",
@@ -14,10 +15,14 @@
     "core:window:allow-set-focus",
     "core:window:allow-show",
     "core:window:allow-unminimize",
+    "core:window:allow-hide",
+    "core:window:allow-set-position",
     "dialog:allow-open",
     "updater:default",
     "process:allow-restart",
     "core:window:allow-set-badge-count",
+    "core:tray:default",
+    "core:menu:default",
     "notification:default",
     {
       "identifier": "opener:allow-open-url",

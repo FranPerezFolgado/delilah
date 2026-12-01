@@ -19,7 +19,7 @@ const tasks = [
 const noop = () => {};
 
 it("counts tasks per group as buttons and drops «Agentes trabajando»", () => {
-  render(<StatusBar status="up" tasks={tasks} usage={null} onFilter={noop} onLogs={noop} />);
+  render(<StatusBar status="up" tasks={tasks} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
   expect(screen.getByText("Conectado")).toBeTruthy();
   expect(screen.getByRole("button", { name: "2 trabajando" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "1 te espera" })).toBeTruthy();
@@ -30,7 +30,7 @@ it("counts tasks per group as buttons and drops «Agentes trabajando»", () => {
 it("clicking a count filters, the Logs button opens logs", () => {
   const onFilter = vi.fn();
   const onLogs = vi.fn();
-  render(<StatusBar status="up" tasks={tasks} usage={null} onFilter={onFilter} onLogs={onLogs} />);
+  render(<StatusBar status="up" tasks={tasks} usage={null} onFilter={onFilter} onLogs={onLogs} onOpenInbox={noop} />);
   fireEvent.click(screen.getByRole("button", { name: "1 con error" }));
   expect(onFilter).toHaveBeenCalledWith("err");
   fireEvent.click(screen.getByRole("button", { name: "Logs" }));
@@ -38,12 +38,39 @@ it("clicking a count filters, the Logs button opens logs", () => {
 });
 it("shows usage windows", () => {
   const usage = { at: "", task: "", rate_limits: { five_hour: { used_percentage: 82 }, seven_day: { used_percentage: 35 } } };
-  render(<StatusBar status="up" tasks={[]} usage={usage as never} onFilter={noop} onLogs={noop} />);
+  render(<StatusBar status="up" tasks={[]} usage={usage as never} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
   expect(document.body.textContent).toContain("Claude 5 h 82 %");
   expect(document.body.textContent).toContain("Claude Semana 35 %");
 });
 it("disconnected: says so and hides counts", () => {
-  render(<StatusBar status="down" tasks={tasks} usage={null} onFilter={noop} onLogs={noop} />);
+  render(<StatusBar status="down" tasks={tasks} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
   expect(screen.getByText("Sin conexión con delilahd · reintentando…")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /trabajando/ })).toBeNull();
+});
+
+it("counts autopilot pauses as a button that opens the inbox", () => {
+  const onOpenInbox = vi.fn();
+  const ap = { state: "paused" as const, reason: "tests fallan", since: "" };
+  const paused = [{ ...task("A-1", { type: "running" }), autopilot: ap }, { ...task("A-2", { type: "running" }), autopilot: ap }] as Task[];
+  render(<StatusBar status="up" tasks={paused} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={onOpenInbox} />);
+  fireEvent.click(screen.getByRole("button", { name: "2 con el autopiloto en pausa" }));
+  expect(onOpenInbox).toHaveBeenCalled();
+});
+
+it("a full window says when it resumes and is marked full", () => {
+  const at = Math.floor(new Date(2026, 0, 1, 14, 30).getTime() / 1000);
+  const usage = { at: "", task: "", rate_limits: { five_hour: { used_percentage: 100, resets_at: at } } };
+  render(<StatusBar status="up" tasks={[]} usage={usage as never} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
+  const win = screen.getByText(/Claude 5 h/);
+  expect(win.textContent).toMatch(/100 % · vuelve a las \d{1,2}[:.]30/);
+  expect(win.className).toContain("sb-full");
+});
+
+it("shows what it is given (the update pill) next to Logs", () => {
+  render(
+    <StatusBar status="up" tasks={[]} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop}>
+      <span>pill</span>
+    </StatusBar>,
+  );
+  expect(screen.getByText("pill")).toBeTruthy();
 });

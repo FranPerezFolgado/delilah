@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../../i18n";
+import { CloseButton } from "./Notice";
 import "./Toast.css";
 
 export interface ToastInput {
   text: string;
   action?: { label: string; run: () => void };
-  /** ms before an info toast goes away; default 6000. */
+  /**
+   * ms before the toast goes away: info 6000, an error without an action 12000. Toasts with an
+   * action, "te espera" and keyed toasts stay until dismissed, unless a ttl is given.
+   */
   ttl?: number;
-  /** Errors and "te espera" stay until dismissed. */
   kind?: "info" | "error" | "wait";
-  /** In-place identity: pushing the same key updates the toast; keyed toasts never expire or get evicted. */
+  /** In-place identity: pushing the same key updates the toast; keyed toasts are never evicted. */
   key?: string;
   /** Called when the user closes the toast (×), not on expiry or programmatic dismissal. */
   onDismiss?: () => void;
+  /** Called when the toast goes away by itself (its ttl ran out). */
+  onExpire?: () => void;
 }
 
 export interface ToastItem extends ToastInput {
@@ -27,6 +32,7 @@ export interface ToastItem extends ToastInput {
 
 const MAX = 3;
 const DEFAULT_TTL = 6000;
+const ERROR_TTL = 12000;
 let items: ToastItem[] = [];
 let nextId = 1;
 let paused = false;
@@ -36,7 +42,14 @@ const announce = (text: string) => void (announced = { text, seq: announced.seq 
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
-const expires = (i: ToastInput) => (i.kind ?? "info") === "info" && !i.key;
+/** How long a toast lives, or undefined when it stays until dismissed. */
+function lifetime(i: ToastInput): number | undefined {
+  if (i.ttl !== undefined) return i.ttl;
+  if (i.key) return undefined;
+  const kind = i.kind ?? "info";
+  if (kind === "info") return DEFAULT_TTL;
+  return kind === "error" && !i.action ? ERROR_TTL : undefined;
+}
 
 function schedule() {
   if (timer !== undefined) clearTimeout(timer);
@@ -48,9 +61,10 @@ function schedule() {
   timer = setTimeout(() => {
     timer = undefined;
     const now = Date.now();
-    const next = items.filter((i) => i.deadline === undefined || i.deadline > now);
-    if (next.length !== items.length) {
-      items = next;
+    const gone = items.filter((i) => i.deadline !== undefined && i.deadline <= now);
+    if (gone.length > 0) {
+      items = items.filter((i) => !gone.includes(i));
+      gone.forEach((i) => i.onExpire?.());
       emit();
     } else schedule();
   }, delay);
@@ -124,14 +138,19 @@ function evict(keepId: number) {
 }
 
 export function pushToast(input: ToastInput): number {
-  const ttl = input.ttl ?? DEFAULT_TTL;
-  const timing = (i: ToastInput) =>
-    !expires(i) ? {} : paused ? { remaining: ttl } : { deadline: Date.now() + ttl };
+  const timing = (i: ToastInput) => {
+    const ttl = lifetime(i);
+    return ttl === undefined ? {} : paused ? { remaining: ttl } : { deadline: Date.now() + ttl };
+  };
   if (input.key) {
     const hit = items.find((i) => i.key === input.key);
     if (hit) {
+      // The same content again (a refresh) keeps its timer; new content starts it over.
+      const kept = hit.text === input.text && lifetime(hit) === lifetime(input)
+        ? { deadline: hit.deadline, remaining: hit.remaining }
+        : timing(input);
       items = items.map((i) =>
-        i === hit ? { ...input, id: hit.id, count: hit.count, aliases: hit.aliases } : i,
+        i === hit ? { ...input, id: hit.id, count: hit.count, aliases: hit.aliases, ...kept } : i,
       );
       // Re-pushing the same content (e.g. on a refresh) must not re-announce it.
       if (hit.text !== input.text) announce(input.text);
@@ -190,9 +209,7 @@ function ToastView({ item }: { item: ToastItem }) {
           {item.action.label}
         </button>
       )}
-      <button type="button" className="btn btn-ghost" aria-label={t("Cerrar")} onClick={() => closeToast(item.id)}>
-        ×
-      </button>
+      <CloseButton onClick={() => closeToast(item.id)} />
     </div>
   );
 }
@@ -205,7 +222,7 @@ function closeAll() {
   emit();
 }
 
-/** The one toast stack (bottom-left of main); mount it once. */
+/** The one toast stack (bottom-right, above the status bar); mount it once. */
 export function ToastHost() {
   const list = useSyncExternalStore(subscribe, snapshot);
   const live = useSyncExternalStore(subscribe, announcedSnapshot);

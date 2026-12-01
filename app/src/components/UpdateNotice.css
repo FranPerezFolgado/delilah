@@ -1,0 +1,15 @@
+/* The update pill in the status bar and its panel, which opens upwards over the content. */
+.un { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.un-pill { height: 18px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--bd); background: transparent;
+  color: var(--tx2); font: inherit; white-space: nowrap; }
+button.un-pill { cursor: pointer; }
+button.un-pill:hover { background: var(--hov); color: var(--tx); }
+.un-wait { border-color: var(--wait); color: var(--wait-tx); }
+.un-err { border-color: var(--err); color: var(--err-tx); }
+.un-progress { width: 80px; height: 4px; }
+.un-panel { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 70; width: 340px; display: flex; flex-direction: column;
+  gap: 10px; padding: 12px; border-radius: 10px; border: 1px solid var(--bd2); background: var(--dialog);
+  box-shadow: var(--shadow); color: var(--tx); font-size: 13.5px; }
+.un-text { margin: 0; }
+.un-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.un-notes { max-height: 260px; overflow-y: auto; font-size: 12px; }

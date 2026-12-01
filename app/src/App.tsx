@@ -22,7 +22,7 @@ import { UpdateNotice } from "./components/UpdateNotice";
 import { useUpdates } from "./useUpdates";
 import { canUpdate } from "./platform";
 import { StatusBar, type StatusFilter } from "./components/StatusBar";
-import { pushToast, ToastHost } from "./components/ui";
+import { pushToast, ToastHost, useDismissal } from "./components/ui";
 import { useBreakpoints } from "./useWidth";
 import "./App.css";
 import { DisconnectedBanner } from "./components/DisconnectedBanner";
@@ -252,7 +252,7 @@ export function App() {
     const primary = sessions.find((s) => s.task === item.task && s.primary);
     openTask(item.task, item.session?.id ?? (item.kind === "waiting" ? primary?.id : undefined));
   };
-  useDesktopAlerts(inbox, tasks, prs, openItem);
+  useDesktopAlerts(inbox, tasks, prs, openItem, openTask);
   const updates = useUpdates();
 
   const run = (action: ActionId) => {
@@ -345,6 +345,7 @@ export function App() {
     crumbs.push({ text: VIEW_LABEL[view]() });
   }
   const offline = conn.status === "down";
+  const [bannerHidden, closeBanner] = useDismissal(offline ? "offline" : null);
 
   return (
     <div className="window">
@@ -399,14 +400,13 @@ export function App() {
           waiting={inbox.filter((i) => BLOCKING.includes(i.kind)).length}
         />
         <main className="shell-main">
-          {offline && (
+          {offline && !bannerHidden && (
             <div className="shell-banner">
-              <DisconnectedBanner lastOk={conn.lastOk} onRetry={conn.retry} />
+              <DisconnectedBanner lastOk={conn.lastOk} onRetry={conn.retry} onClose={closeBanner} />
             </div>
           )}
           <div className={`shell-content${offline ? " is-offline" : ""}`} aria-disabled={offline || undefined} {...(offline ? { inert: true } : {})}>
-          <GlobalNotices tasks={tasks} usage={usage} current={view === "tasks" ? selected : null} onOpenTask={openTask} onOpenInbox={() => setView("inbox")} />
-          <UpdateNotice state={updates.state} dispatch={updates.dispatch} installed={updates.meta.installed} />
+          <GlobalNotices tasks={tasks} current={view === "tasks" ? selected : null} onOpenTask={openTask} onOpenInbox={() => setView("inbox")} />
           {view === "inbox" && <InboxView items={inbox} projects={projects} loading={!loaded} onOpenTask={openTask} onOpenChanges={openChanges} onChanged={refresh} />}
           {view === "playground" && (
             <Suspense fallback={<div className="empty">{t("Cargando…")}</div>}>
@@ -532,7 +532,10 @@ export function App() {
           setView("board");
         }}
         onLogs={() => setShowLogs(true)}
-      />
+        onOpenInbox={() => setView("inbox")}
+      >
+        <UpdateNotice state={updates.state} dispatch={updates.dispatch} installed={updates.meta.installed} />
+      </StatusBar>
       {showLogs && <LogsView onClose={() => setShowLogs(false)} />}
       <ToastHost />
       {newTask && (
