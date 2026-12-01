@@ -1201,7 +1201,10 @@ mod tests {
     #[test]
     fn task_payload_always_carries_agent() {
         let mut task = Task::new(TaskKey::new("PROJ-1"), "t", "project");
-        let dto = |t: &Task| TaskDto { task: t.clone(), subtask_progress: None };
+        let dto = |t: &Task| TaskDto {
+            task: t.clone(),
+            subtask_progress: None,
+        };
         let v = serde_json::to_value(dto(&task)).unwrap();
         assert_eq!(v["agent"], "claude");
         assert!(v.get("phase_agents").is_none() && v.get("agent_model").is_none());

@@ -64,7 +64,10 @@ pub(crate) async fn answer_question(
     }
     // An agent that asks no questions (FR-021) has none to answer or to pause on: the
     // flow carries on and no card waits.
-    if !crate::providers::session_capabilities(app, session).await.questions {
+    if !crate::providers::session_capabilities(app, session)
+        .await
+        .questions
+    {
         return Some(Map::new());
     }
     let task = app.store.get_task(key).await.ok()??;
@@ -122,7 +125,8 @@ mod tests {
         app.store.create_task(&task).await.unwrap();
         app.store.create_session(&record).await.unwrap();
         // No recommended option, which would pause a Claude autopilot and show a card.
-        let questions = json!([{ "question": "Which?", "options": [{ "label": "a" }, { "label": "b" }] }]);
+        let questions =
+            json!([{ "question": "Which?", "options": [{ "label": "a" }, { "label": "b" }] }]);
         let answers = answer_question(&app, &TaskKey::new("PROJ-1"), "s-1", &questions).await;
         assert_eq!(answers, Some(Map::new()));
     }

@@ -992,9 +992,10 @@ mod tests {
             .await
             .unwrap();
         let r = |mode: &str| SetRuntime { mode: mode.into() };
-        let err = set_session_runtime_with(app.clone(), "main".into(), r("terminal"), SWITCH_SETTLE)
-            .await
-            .unwrap_err();
+        let err =
+            set_session_runtime_with(app.clone(), "main".into(), r("terminal"), SWITCH_SETTLE)
+                .await
+                .unwrap_err();
         assert_eq!(err.status, StatusCode::CONFLICT);
         assert_eq!(err.reason.as_deref(), Some("chat_only_agent"));
         // Still on its chat: nothing changed.

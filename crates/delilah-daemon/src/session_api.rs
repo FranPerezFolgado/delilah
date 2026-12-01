@@ -420,7 +420,10 @@ mod tests {
             .unwrap()
         };
         assert_eq!(json(None)["agent"], "claude");
-        assert_eq!(json(Some(delilah_core::AgentKind::Antigravity))["agent"], "antigravity");
+        assert_eq!(
+            json(Some(delilah_core::AgentKind::Antigravity))["agent"],
+            "antigravity"
+        );
     }
 
     use std::sync::Arc;

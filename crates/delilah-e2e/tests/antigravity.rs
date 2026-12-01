@@ -1,9 +1,12 @@
 //! T039: Antigravity e2e tests using the fake-agy binary (DELILAH_AGY_BIN).
 //!
 //! (a) A chat task on Antigravity shows live text + tool steps and stops on Stop.
-//! (b) Phased saving-mode autopilot: not tested here — fake-agy replays fixed fixtures and
-//!     does not support the plan/implement/review handoff signals that autopilot needs;
-//!     the hook-level unit tests (agent_events, sessions) already cover the event path.
+//! (b) Phased saving-mode autopilot: plan turn → handoff → implement turn phase transition.
+//!     Coverage: plan turn ends, daemon reads spec files and auto-starts the implement
+//!     session (autopilot::shape turns Offer→Start), implement turn ends.
+//!     Not covered: review→draft-PR (requires fake-gh PR creation flow, which is too
+//!     brittle to orchestrate with fake-agy's fixed-output model; the hook-level unit
+//!     tests in autopilot::finish cover the PR-opening path).
 //! (c) A session resumed after a daemon restart picks up its conversation id.
 
 use std::time::Duration;
@@ -29,11 +32,7 @@ fn agy_records(env: &Env) -> Vec<Value> {
     };
     let mut entries: Vec<_> = rd
         .flatten()
-        .filter(|e| {
-            e.file_name()
-                .to_string_lossy()
-                .starts_with("agy-")
-        })
+        .filter(|e| e.file_name().to_string_lossy().starts_with("agy-"))
         .collect();
     entries.sort_by_key(|e| e.file_name());
     entries
@@ -73,7 +72,11 @@ fn wait_status(env: &Env, key: &str, want: &str) {
     env.wait_for(&format!("{key} → {want}"), T, || {
         let t = env.api().task(key);
         let s = t["status"]["type"].as_str().unwrap_or("");
-        if s == want { Ok(()) } else { Err(s.to_string()) }
+        if s == want {
+            Ok(())
+        } else {
+            Err(s.to_string())
+        }
     });
 }
 
@@ -111,7 +114,11 @@ fn agy_chat_task_shows_text_and_tool_steps_then_stops() {
             .cloned()
             .collect()
     };
-    assert!(!sessions.is_empty(), "no sessions for AGY-1: {:?}", env.api().sessions());
+    assert!(
+        !sessions.is_empty(),
+        "no sessions for AGY-1: {:?}",
+        env.api().sessions()
+    );
     let session_id = sessions[0]["id"].as_str().expect("session id").to_string();
     let conv = env.api().conversation(&session_id);
     let entries = items(&conv["entries"]);
@@ -155,7 +162,10 @@ fn stop_interrupts_a_running_agy_turn() {
         &format!("/api/v1/sessions/{session_id}/stop"),
         None,
     );
-    assert!(code == 204 || code == 200, "stop {session_id}: {code} {body}");
+    assert!(
+        code == 204 || code == 200,
+        "stop {session_id}: {code} {body}"
+    );
 
     // After stop the task returns to waiting-for-user (the turn failed as interrupted).
     wait_status(&env, "AGY-2", "waiting-for-user");
@@ -179,12 +189,16 @@ fn agy_session_resumed_after_restart_carries_conversation_id() {
 
     // The turn has started: the agy init event carries the conversation id. Wait for
     // the conversation id to be saved (the pump saves it on SessionStarted).
-    env.wait_for("conversation id saved for AGY-3", T, || {
+    env.wait_until("conversation id saved for AGY-3", T, || {
         let all = env.api().sessions();
         let session = items(&all).iter().find(|s| s["task"] == "AGY-3")?;
         // A live Antigravity session that has started will have saved the conversation.
         // We check indirectly: the `live` flag is set once the session is running.
-        if session["live"] == true { Some(()) } else { None }
+        if session["live"] == true {
+            Some(())
+        } else {
+            None
+        }
     });
 
     // Restart the daemon; the hang turn dies with it.
@@ -203,12 +217,119 @@ fn agy_session_resumed_after_restart_carries_conversation_id() {
     // The second call must include --conversation (the saved id from the first run).
     let second = &records[1];
     let args = second["args"].as_array().expect("args");
-    let has_conv = args.windows(2).any(|w| {
-        w[0].as_str() == Some("--conversation")
-    });
+    let has_conv = args
+        .windows(2)
+        .any(|w| w[0].as_str() == Some("--conversation"));
     assert!(
         has_conv,
         "resume did not pass --conversation: {:?}",
-        args.iter().map(|v| v.as_str().unwrap_or("?")).collect::<Vec<_>>()
+        args.iter()
+            .map(|v| v.as_str().unwrap_or("?"))
+            .collect::<Vec<_>>()
+    );
+}
+
+// ── T039 (b): phased saving-mode autopilot plan→implement transition ──────────
+
+/// A saving-mode autopilot task with Antigravity selected auto-advances from the plan
+/// phase to the implement phase when the plan turn ends with a tasks.md that has
+/// unchecked tasks (FR-019 / spec 004-saving-mode; autopilot::shape turns Offer→Start).
+///
+/// Coverage: plan turn → handoff (Offer→Start via autopilot) → implement turn starts.
+/// Not covered: implement→review→draft-PR (see module doc).
+#[cfg(feature = "e2e")]
+#[test]
+fn agy_saving_mode_autopilot_plan_to_implement_phase_transition() {
+    const KEY: &str = "AGY-B-1";
+    const LONG: Duration = Duration::from_secs(60);
+
+    let env = Env::start(EnvOptions::default());
+    env.register_fixtures();
+    enable_agy(&env);
+
+    let api = env.api();
+
+    // A phased project workflow is required for saving-mode autopilot.
+    // The plan command embeds [key:{task}] so fake-agy can derive the spec dir name.
+    let projects = api.projects();
+    let mut settings = items(&projects)
+        .iter()
+        .find(|p| p["name"] == "signal")
+        .expect("signal project")["settings"]
+        .clone();
+    settings["workflow"] = json!({
+        "kind": "phased",
+        "plan": "/feature {task} [key:{task}]",
+        "implement": "/orchestrate {spec_dir}",
+        "review": "/review {task}",
+    });
+    let (st, body) = api.raw(
+        reqwest::Method::PUT,
+        "/api/v1/projects/signal/settings",
+        Some(settings),
+    );
+    assert_eq!(st, 200, "set workflow: {body}");
+
+    // Skip the save-notes turn: agy has already exited when TurnEnded fires (the process
+    // is gone), so there is no live session to type /save-session into anyway, but
+    // disabling the preference removes any timing-dependent code path in enter().
+    api.set_preference("save-notes", json!(false));
+
+    // Tell fake-agy to use the write_spec scenario: it will create specs/agy-b-1-x/
+    // {spec.md, tasks.md} in the worktree cwd, then emit the standard ok events.
+    // The plan prompt (from the workflow's plan command) contains [key:AGY-B-1] so
+    // fake-agy can derive "agy-b-1" as the spec directory name.
+    std::fs::write(env.fake_dir().join("agy-scenario"), "write_spec\n")
+        .expect("write agy-scenario");
+
+    // Start the run without a user prompt so the phased workflow takes effect and the
+    // task is flagged saving_mode=true.  Passing a custom prompt would override the
+    // phased workflow and make saving_mode/autopilot no-ops.
+    api.start_run(json!({
+        "key": KEY,
+        "title": "Phased Agy Test",
+        "project": "signal",
+        "in_checkout": false,
+        "saving_mode": true,
+        "autopilot": true,
+    }));
+
+    // Wait for at least one agy record (plan turn started).
+    wait_agy_records(&env, 1);
+
+    // Switch the scenario to ok for the implement turn (the plan agy has already exited
+    // by the time we see its record; the daemon is now starting the implement session).
+    std::fs::write(env.fake_dir().join("agy-scenario"), "ok\n")
+        .expect("write agy-scenario for implement");
+
+    // Wait for the implement session to start and its turn to end (second agy record).
+    let records = env.wait_for("at least 2 agy records (plan + implement)", LONG, || {
+        let r = agy_records(&env);
+        if r.len() >= 2 { Ok(r) } else { Err(r.len()) }
+    });
+
+    // The second invocation is the implement session.  Its prompt should contain the
+    // implement command (/orchestrate) from the workflow.
+    let implement_record = &records[1];
+    let implement_prompt = implement_record["prompt"].as_str().unwrap_or("");
+    assert!(
+        implement_prompt.contains("/orchestrate") || implement_prompt.contains("orchestrate"),
+        "implement session prompt does not look like an implement command: {implement_prompt:?}",
+    );
+
+    // The task's sessions must include one with step "implement" (the second session
+    // started by the handoff), confirming the phase transition happened.
+    let sessions: Vec<Value> = {
+        let all = env.api().sessions();
+        items(&all)
+            .iter()
+            .filter(|s| s["task"] == KEY)
+            .cloned()
+            .collect()
+    };
+    let has_implement_step = sessions.iter().any(|s| s["step"] == "implement");
+    assert!(
+        has_implement_step,
+        "no session with step=implement found after phase transition: {sessions:?}",
     );
 }

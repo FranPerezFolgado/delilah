@@ -425,7 +425,9 @@ impl Sessions {
 /// At daemon start (FR-012a): an Antigravity session whose task is running but whose turn
 /// died with the previous daemon fails its turn as "interrupted". Its conversation id is
 /// saved, so reopening the task resumes it. Sessions with a live process are untouched.
-pub async fn recover_interrupted_agy(app: &crate::state::AppState) -> Result<(), crate::store::StoreError> {
+pub async fn recover_interrupted_agy(
+    app: &crate::state::AppState,
+) -> Result<(), crate::store::StoreError> {
     use delilah_core::TaskStatus;
     for task in app.store.list_tasks().await? {
         if task.status != TaskStatus::Running {
@@ -583,11 +585,18 @@ mod tests {
             home: std::env::temp_dir().join(format!("delilah-rec-{}", uuid::Uuid::new_v4())),
             ..crate::config::Config::test_defaults()
         };
-        let app = crate::state::AppState::new(crate::store::Store::in_memory().await.unwrap(), config);
+        let app =
+            crate::state::AppState::new(crate::store::Store::in_memory().await.unwrap(), config);
         let key = TaskKey::new("PROJ-1");
-        app.store.create_task(&Task::new(key.clone(), "t", "project")).await.unwrap();
+        app.store
+            .create_task(&Task::new(key.clone(), "t", "project"))
+            .await
+            .unwrap();
         for event in [Event::Start, Event::WorkspaceReady] {
-            app.store.apply_event(&key, event, Utc::now()).await.unwrap();
+            app.store
+                .apply_event(&key, event, Utc::now())
+                .await
+                .unwrap();
         }
         let record = |agent| crate::store_sessions::SessionRecord {
             id: "s-1".into(),
@@ -602,9 +611,15 @@ mod tests {
             agent,
         };
         // A Claude session is none of this function's business.
-        app.store.create_session(&record(Some(AgentKind::Claude))).await.unwrap();
+        app.store
+            .create_session(&record(Some(AgentKind::Claude)))
+            .await
+            .unwrap();
         recover_interrupted_agy(&app).await.unwrap();
-        assert_eq!(app.store.get_task(&key).await.unwrap().unwrap().status, TaskStatus::Running);
+        assert_eq!(
+            app.store.get_task(&key).await.unwrap().unwrap().status,
+            TaskStatus::Running
+        );
 
         sqlx::query("UPDATE sessions SET agent = 'antigravity' WHERE id = 's-1'")
             .execute(&app.store.pool)
@@ -613,10 +628,16 @@ mod tests {
         crate::agent_events::save_conversation(&app, "s-1", "conv-1").await;
         recover_interrupted_agy(&app).await.unwrap();
         let status = app.store.get_task(&key).await.unwrap().unwrap().status;
-        assert_ne!(status, TaskStatus::Running, "the dead turn must not stay working");
+        assert_ne!(
+            status,
+            TaskStatus::Running,
+            "the dead turn must not stay working"
+        );
         // The conversation to resume with is still there.
         assert_eq!(
-            crate::agent_events::saved_conversation(&app, "s-1").await.as_deref(),
+            crate::agent_events::saved_conversation(&app, "s-1")
+                .await
+                .as_deref(),
             Some("conv-1")
         );
     }

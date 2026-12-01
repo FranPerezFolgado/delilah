@@ -5,6 +5,12 @@
 //! The scenario is the first `[scenario:NAME]` in the prompt (`-p`), else the text in
 //! `<fake-dir>/agy-scenario`, else `ok`. Scenarios: `ok`, `tools`, `login`, `quota`,
 //! `crash` (exits without a `result`) and `hang` (never ends).
+//!
+//! Phase-testing scenarios (for saving-mode/autopilot e2e tests):
+//!   `write_spec` — writes `specs/<key>-x/{spec.md,tasks.md}` (one unchecked task) into
+//!                  the cwd, then emits `ok` events. Reads `[key:XXX]` from the prompt.
+//!   `check_tasks` — rewrites `specs/<key>-x/tasks.md` with all tasks checked, then
+//!                   emits `ok` events. Reads `[key:XXX]` from the prompt.
 
 use std::io::Write;
 use std::path::Path;
@@ -90,6 +96,22 @@ fn main() {
                 std::thread::sleep(Duration::from_secs(3600));
             }
         }
+        "write_spec" => {
+            // Write spec files for a saving-mode plan turn so the phase boundary fires.
+            let key = pick_key(prompt.as_deref());
+            let spec_dir = format!("specs/{}-x", key.to_lowercase());
+            let _ = std::fs::create_dir_all(&spec_dir);
+            let _ = std::fs::write(format!("{spec_dir}/spec.md"), format!("# Spec for {key}\n"));
+            let _ = std::fs::write(format!("{spec_dir}/tasks.md"), "- [ ] T001 First task\n");
+            emit(OK);
+        }
+        "check_tasks" => {
+            // Check all tasks in tasks.md so the implement→review boundary fires.
+            let key = pick_key(prompt.as_deref());
+            let spec_dir = format!("specs/{}-x", key.to_lowercase());
+            let _ = std::fs::write(format!("{spec_dir}/tasks.md"), "- [x] T001 First task\n");
+            emit(OK);
+        }
         other => die(&format!("unknown scenario {other:?}")),
     }
 }
@@ -98,6 +120,16 @@ fn is_event(line: &str, name: &str) -> bool {
     serde_json::from_str::<Value>(line)
         .map(|v| v["event"] == name)
         .unwrap_or(false)
+}
+
+/// Extracts `[key:XXX]` from the prompt, defaulting to `"task"`.
+fn pick_key(prompt: Option<&str>) -> String {
+    prompt
+        .and_then(|p| p.split("[key:").nth(1))
+        .and_then(|rest| rest.split(']').next())
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .unwrap_or_else(|| "task".into())
 }
 
 fn pick_scenario(fake_dir: &Path, prompt: Option<&str>) -> String {

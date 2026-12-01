@@ -54,7 +54,7 @@ pub(crate) async fn record_user(app: &AppState, session: &str, text: &str) {
         app,
         session,
         EntryKind::User,
-        json!({ "text": text, "state": "delivered", "agent": AGENT }),
+        json!({ "text": text, "state": "delivered", "from": "view", "agent": AGENT }),
     )
     .await;
 }
@@ -183,7 +183,10 @@ mod tests {
         let app = app_on(Store::open(&path).await.unwrap()).await;
         let body = conversation(&app, "s-1").await;
         let entries = body["entries"].as_array().unwrap();
-        let kinds: Vec<&str> = entries.iter().map(|e| e["kind"].as_str().unwrap()).collect();
+        let kinds: Vec<&str> = entries
+            .iter()
+            .map(|e| e["kind"].as_str().unwrap())
+            .collect();
         assert_eq!(kinds, ["user", "tool", "claude"], "{entries:?}");
         assert_eq!(entries[0]["text"], "haz X");
         assert_eq!(entries[1]["tool"], "run_command");
@@ -210,7 +213,11 @@ mod tests {
             .await
             .unwrap();
         app.store
-            .add_entry("s-1", EntryKind::User, &json!({"text": "hola", "state": "sent"}))
+            .add_entry(
+                "s-1",
+                EntryKind::User,
+                &json!({"text": "hola", "state": "sent"}),
+            )
             .await
             .unwrap();
         record_user(&app, "s-1", "hola").await;
@@ -218,6 +225,28 @@ mod tests {
         assert_eq!(app.store.entries("s-1").await.unwrap().len(), 1);
         record_user(&app, "s-1", "otro").await;
         assert_eq!(app.store.entries("s-1").await.unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn record_user_stores_from_view() {
+        let app = app_on(Store::in_memory().await.unwrap()).await;
+        app.store
+            .create_task(&delilah_core::Task::new(
+                delilah_core::TaskKey::new("PROJ-1"),
+                "t",
+                "project",
+            ))
+            .await
+            .unwrap();
+        app.store
+            .create_session(&record("s-1", Some(AgentKind::Antigravity)))
+            .await
+            .unwrap();
+        record_user(&app, "s-1", "un prompt").await;
+        let entries = app.store.entries("s-1").await.unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].body["from"], "view", "user entry missing `from`");
+        assert_eq!(entries[0].body["state"], "delivered");
     }
 
     #[test]

@@ -379,7 +379,11 @@ mod tests {
             .await
             .unwrap();
         for event in [Event::Start, Event::WorkspaceReady] {
-            state.store.apply_event(&key, event, Utc::now()).await.unwrap();
+            state
+                .store
+                .apply_event(&key, event, Utc::now())
+                .await
+                .unwrap();
         }
         state
             .store
@@ -412,7 +416,10 @@ mod tests {
 
     async fn inbox(state: &AppState) -> Vec<Value> {
         let req = Request::get("/api/v1/inbox").body(Body::empty()).unwrap();
-        let res = crate::api::router(state.clone()).oneshot(req).await.unwrap();
+        let res = crate::api::router(state.clone())
+            .oneshot(req)
+            .await
+            .unwrap();
         let body = axum::body::to_bytes(res.into_body(), usize::MAX)
             .await
             .unwrap();
@@ -432,14 +439,23 @@ mod tests {
 
     #[test]
     fn every_row_of_the_contract_table_maps_to_its_signal_and_hook() {
-        let (s, h) = hook_for(&AgentEvent::SessionStarted { conversation: "c1".into() }).unwrap();
+        let (s, h) = hook_for(&AgentEvent::SessionStarted {
+            conversation: "c1".into(),
+        })
+        .unwrap();
         assert_eq!((s, name_of(&h)), (Signal::SessionStarted, "SessionStart"));
         assert_eq!(h["session_id"], "c1");
 
         let (s, h) = hook_for(&AgentEvent::TurnStarted).unwrap();
-        assert_eq!((s, name_of(&h)), (Signal::PromptSubmitted, "UserPromptSubmit"));
+        assert_eq!(
+            (s, name_of(&h)),
+            (Signal::PromptSubmitted, "UserPromptSubmit")
+        );
 
-        let started = AgentEvent::ToolStarted { name: "view_file".into(), input: json!({"Path": "a"}) };
+        let started = AgentEvent::ToolStarted {
+            name: "view_file".into(),
+            input: json!({"Path": "a"}),
+        };
         let (s, h) = hook_for(&started).unwrap();
         assert_eq!((s, name_of(&h)), (Signal::Working, "PostToolUse"));
         assert_eq!(h["tool_name"], "view_file");
@@ -448,18 +464,28 @@ mod tests {
             let (s, h) = hook_for(&event).unwrap();
             assert_eq!((s, name_of(&h)), (Signal::Working, "PostToolUse"));
         }
-        assert_eq!(hook_for(&AgentEvent::CodeEdited).unwrap().1["tool_name"], "Edit");
+        assert_eq!(
+            hook_for(&AgentEvent::CodeEdited).unwrap().1["tool_name"],
+            "Edit"
+        );
 
         let (s, h) = hook_for(&AgentEvent::TurnEnded).unwrap();
         assert_eq!((s, name_of(&h)), (Signal::TurnEnded, "Stop"));
 
-        for reason in [FailureKind::Crashed, FailureKind::Other, FailureKind::TimedOut] {
+        for reason in [
+            FailureKind::Crashed,
+            FailureKind::Other,
+            FailureKind::TimedOut,
+        ] {
             let (s, h) = hook_for(&AgentEvent::TurnFailed { reason }).unwrap();
             assert_eq!((s, name_of(&h)), (Signal::TurnFailed, "StopFailure"));
             assert!(!h["error"].as_str().unwrap().is_empty());
         }
 
-        let (s, h) = hook_for(&AgentEvent::TurnFailed { reason: FailureKind::NeedsLogin }).unwrap();
+        let (s, h) = hook_for(&AgentEvent::TurnFailed {
+            reason: FailureKind::NeedsLogin,
+        })
+        .unwrap();
         assert_eq!((s, name_of(&h)), (Signal::NeedsUser, "Notification"));
         assert!(h["message"].as_str().unwrap().contains("login"));
     }
@@ -470,8 +496,12 @@ mod tests {
             AgentEvent::TextDelta("x".into()),
             AgentEvent::Usage { tokens: 3 },
             AgentEvent::LimitHit { resets_at: None },
-            AgentEvent::TurnFailed { reason: FailureKind::QuotaExhausted { resets_at: None } },
-            AgentEvent::TurnFailed { reason: FailureKind::Interrupted },
+            AgentEvent::TurnFailed {
+                reason: FailureKind::QuotaExhausted { resets_at: None },
+            },
+            AgentEvent::TurnFailed {
+                reason: FailureKind::Interrupted,
+            },
         ] {
             assert!(hook_for(&event).is_none(), "{event:?}");
         }
@@ -480,7 +510,13 @@ mod tests {
     #[tokio::test]
     async fn the_hooks_move_the_task_like_claudes_do() {
         let state = running_task().await;
-        feed(&state, AgentEvent::SessionStarted { conversation: "c1".into() }).await;
+        feed(
+            &state,
+            AgentEvent::SessionStarted {
+                conversation: "c1".into(),
+            },
+        )
+        .await;
         feed(&state, AgentEvent::TurnStarted).await;
         assert_eq!(status(&state).await, TaskStatus::Running);
         feed(&state, AgentEvent::ToolDone).await;
@@ -502,7 +538,13 @@ mod tests {
     async fn a_failed_turn_waits_with_an_error_in_the_inbox() {
         let state = running_task().await;
         feed(&state, AgentEvent::TurnStarted).await;
-        feed(&state, AgentEvent::TurnFailed { reason: FailureKind::Crashed }).await;
+        feed(
+            &state,
+            AgentEvent::TurnFailed {
+                reason: FailureKind::Crashed,
+            },
+        )
+        .await;
         assert_eq!(status(&state).await, TaskStatus::WaitingForUser);
         let items = inbox(&state).await;
         assert_eq!(items.len(), 1, "{items:?}");
@@ -513,7 +555,13 @@ mod tests {
     async fn needing_login_raises_the_hint_in_the_inbox() {
         let state = running_task().await;
         feed(&state, AgentEvent::TurnStarted).await;
-        feed(&state, AgentEvent::TurnFailed { reason: FailureKind::NeedsLogin }).await;
+        feed(
+            &state,
+            AgentEvent::TurnFailed {
+                reason: FailureKind::NeedsLogin,
+            },
+        )
+        .await;
         assert_eq!(status(&state).await, TaskStatus::WaitingForUser);
         let items = inbox(&state).await;
         assert_eq!(items.len(), 1, "{items:?}");
@@ -527,12 +575,17 @@ mod tests {
         let mut live_text = subscribe_text("s-1");
         let pump = spawn_pump(&state, "PROJ-1", "s-1", rx);
         for event in [
-            AgentEvent::SessionStarted { conversation: "conv-1".into() },
+            AgentEvent::SessionStarted {
+                conversation: "conv-1".into(),
+            },
             AgentEvent::TurnStarted,
             AgentEvent::TextDelta("Voy a ".into()),
             AgentEvent::TextDelta("mirar".into()),
             AgentEvent::TextDelta("\n".into()),
-            AgentEvent::ToolStarted { name: "run_command".into(), input: json!({"CommandLine": "ls"}) },
+            AgentEvent::ToolStarted {
+                name: "run_command".into(),
+                input: json!({"CommandLine": "ls"}),
+            },
             AgentEvent::ToolDone,
             AgentEvent::TextDelta("Listo".into()),
             AgentEvent::TurnEnded,
@@ -542,7 +595,10 @@ mod tests {
         drop(tx);
         pump.await.unwrap();
 
-        assert_eq!(saved_conversation(&state, "s-1").await.as_deref(), Some("conv-1"));
+        assert_eq!(
+            saved_conversation(&state, "s-1").await.as_deref(),
+            Some("conv-1")
+        );
         let entries = state.store.entries("s-1").await.unwrap();
         let shape: Vec<(String, String)> = entries
             .iter()

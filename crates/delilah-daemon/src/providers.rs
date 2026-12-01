@@ -53,11 +53,13 @@ impl AgyPrefs {
 /// The agent for `step` of `task`: the phase's, then the task's, then the default-agent
 /// preference, then Claude. `default` is the preference already read.
 pub(crate) fn resolve(task: &Task, step: Option<Step>, default: Option<AgentKind>) -> AgentKind {
-    let phase = step.zip(task.phase_agents).and_then(|(step, agents)| match step {
-        Step::Plan => agents.plan,
-        Step::Implement => agents.implement,
-        Step::Review => agents.review,
-    });
+    let phase = step
+        .zip(task.phase_agents)
+        .and_then(|(step, agents)| match step {
+            Step::Plan => agents.plan,
+            Step::Implement => agents.implement,
+            Step::Review => agents.review,
+        });
     phase.or(task.agent).or(default).unwrap_or_default()
 }
 
@@ -95,8 +97,8 @@ pub(crate) async fn agy_launch(
         .filter(|m| !m.trim().is_empty())
         .or_else(|| prefs.model.clone().filter(|m| !m.trim().is_empty()));
     launch.effort = prefs.effort.clone().filter(|e| !e.trim().is_empty());
-    launch.turn_limit =
-        (prefs.turn_limit_minutes > 0).then(|| Duration::from_secs(60 * u64::from(prefs.turn_limit_minutes)));
+    launch.turn_limit = (prefs.turn_limit_minutes > 0)
+        .then(|| Duration::from_secs(60 * u64::from(prefs.turn_limit_minutes)));
     launch.env = delilah_agents::env::agent_env();
     launch.conversation = crate::agent_events::saved_conversation(app, &session.id).await;
     Ok(launch)
@@ -205,12 +207,18 @@ mod tests {
     async fn agent_for_reads_the_preference_and_ignores_a_bad_one() {
         let app = app().await;
         assert_eq!(agent_for(&app, &task(), None).await, CLAUDE);
-        app.store.set_setting(DEFAULT_AGENT_PREF, &"antigravity").await.unwrap();
+        app.store
+            .set_setting(DEFAULT_AGENT_PREF, &"antigravity")
+            .await
+            .unwrap();
         assert_eq!(agent_for(&app, &task(), None).await, AGY);
         let mut t = task();
         t.agent = Some(CLAUDE);
         assert_eq!(agent_for(&app, &t, None).await, CLAUDE);
-        app.store.set_setting(DEFAULT_AGENT_PREF, &"codex").await.unwrap();
+        app.store
+            .set_setting(DEFAULT_AGENT_PREF, &"codex")
+            .await
+            .unwrap();
         assert_eq!(agent_for(&app, &task(), None).await, CLAUDE);
     }
 
@@ -286,7 +294,10 @@ mod tests {
         assert!(!AgyPrefs::load(&app).await.allow_unattended);
 
         app.store
-            .set_setting(ANTIGRAVITY_PREF, &serde_json::json!({ "model": "pref-model", "turn_limit_minutes": 0 }))
+            .set_setting(
+                ANTIGRAVITY_PREF,
+                &serde_json::json!({ "model": "pref-model", "turn_limit_minutes": 0 }),
+            )
             .await
             .unwrap();
         let l = agy_launch(&app, &session).await.ok().unwrap();
@@ -299,20 +310,33 @@ mod tests {
         let app = app().await;
         let session = with_session(&app, None).await;
         let refused = checked_agy_launch(&app, &session).await.err().unwrap();
-        assert!(refused.message().contains("Settings"), "{}", refused.message());
+        assert!(
+            refused.message().contains("Settings"),
+            "{}",
+            refused.message()
+        );
         app.store
-            .set_setting(ANTIGRAVITY_PREF, &serde_json::json!({ "allow_unattended": true }))
+            .set_setting(
+                ANTIGRAVITY_PREF,
+                &serde_json::json!({ "allow_unattended": true }),
+            )
             .await
             .unwrap();
         // /opt/agy does not exist.
         let refused = checked_agy_launch(&app, &session).await.err().unwrap();
-        assert!(refused.message().contains("not found"), "{}", refused.message());
+        assert!(
+            refused.message().contains("not found"),
+            "{}",
+            refused.message()
+        );
     }
 
     #[test]
     fn agy_available_checks_a_path_or_the_path_variable() {
         assert!(agy_available(std::path::Path::new("/bin/sh")));
         assert!(!agy_available(std::path::Path::new("/opt/no-such-agy")));
-        assert!(!agy_available(std::path::Path::new("no-such-agy-binary-xyz")));
+        assert!(!agy_available(std::path::Path::new(
+            "no-such-agy-binary-xyz"
+        )));
     }
 }

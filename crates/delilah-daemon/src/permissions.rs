@@ -1738,7 +1738,10 @@ mod tests {
 
     #[tokio::test]
     async fn an_agent_that_cannot_be_answered_gets_no_card() {
-        let f = Fixture::with_status(TaskStatus::Running).await.with_record().await;
+        let f = Fixture::with_status(TaskStatus::Running)
+            .await
+            .with_record()
+            .await;
         sqlx::query("UPDATE sessions SET agent = 'antigravity' WHERE id = 's-1'")
             .execute(&f.app.store.pool)
             .await

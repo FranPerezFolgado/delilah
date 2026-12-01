@@ -1362,10 +1362,12 @@ pub(crate) async fn session_agent(
     {
         return Ok(AgentKind::Claude);
     }
-    Ok(match app.store.get_task(&TaskKey::new(&session.task)).await? {
-        Some(task) => crate::providers::agent_for(app, &task, session.step).await,
-        None => AgentKind::Claude,
-    })
+    Ok(
+        match app.store.get_task(&TaskKey::new(&session.task)).await? {
+            Some(task) => crate::providers::agent_for(app, &task, session.step).await,
+            None => AgentKind::Claude,
+        },
+    )
 }
 
 /// Whether a session runs on a stream (chat mode) rather than a terminal: only a
