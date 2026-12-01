@@ -167,8 +167,17 @@ fn stop_interrupts_a_running_agy_turn() {
         "stop {session_id}: {code} {body}"
     );
 
-    // After stop the task returns to waiting-for-user (the turn failed as interrupted).
-    wait_status(&env, "AGY-2", "waiting-for-user");
+    // After stop the session goes back to waiting; the task stays running, as in Claude
+    // chat mode (a stopped turn only sets the session state, conversation::turn_interrupted).
+    env.wait_for("AGY-2 session waiting", T, || {
+        let all = env.api().sessions();
+        let st = items(&all)
+            .iter()
+            .find(|s| s["id"] == session_id.as_str())
+            .and_then(|s| s["state"].as_str().map(str::to_string))
+            .unwrap_or_default();
+        if st == "waiting" { Ok(()) } else { Err(st) }
+    });
 }
 
 // ── T039 (c): resume after daemon restart ────────────────────────────────────
@@ -201,6 +210,10 @@ fn agy_session_resumed_after_restart_carries_conversation_id() {
         }
     });
 
+    // The pump saves the id from the init line; give it a moment after agy was launched.
+    wait_agy_records(&env, 1);
+    std::thread::sleep(Duration::from_millis(500));
+
     // Restart the daemon; the hang turn dies with it.
     let mut env = env;
     env.restart_daemon();
@@ -208,11 +221,13 @@ fn agy_session_resumed_after_restart_carries_conversation_id() {
     // After restart: T036 recovery should fire and put the task back to waiting-for-user.
     wait_status(&env, "AGY-3", "waiting-for-user");
 
-    // Resume the task: the daemon should re-launch agy.
-    env.api().resume("AGY-3");
+    // The restart closed the session: reopen it and carry on; the daemon re-launches agy.
+    set_scenario(&env, "ok");
+    let session = session_of(&env, "AGY-3");
+    env.api().reopen_session(&session);
+    env.api().reply(&session, "go on");
 
     // A second agy invocation should appear (the first was the hang, the second is the resume).
-    wait_status(&env, "AGY-3", "waiting-for-user");
     let records = wait_agy_records(&env, 2);
     // The second call must include --conversation (the saved id from the first run).
     let second = &records[1];
