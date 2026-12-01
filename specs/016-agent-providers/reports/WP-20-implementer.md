@@ -1,0 +1,5 @@
+## WP-20 — done
+Tasks:    T062 ✓, T063 ✓
+Files:    docs/architecture.md (new "The agent seam" section: types, resolution, migration 0028, Turns runtime, agent_events, stored conversation, capabilities, prefs, detection/API, change_agent); docs/status.md (Built entry + known limits); docs/usage.md (new "Choosing the agent" section, CLI examples, contents); docs/vision.md (More agents: what is built); docs/development.md (fake-agy, DELILAH_AGY_BIN, trying it in a preview)
+Tests:    none (docs)
+Notes:    README not touched (lists no agents). decisions.md not touched (107 exists). Verified against code: change_agent in sessions.rs, CLI `agents`/`task agent`/`--agent`/`--agent-model`, fake-agy scenarios (ok/tools/login/quota/timeout/crash/hang + write_spec/check_tasks, requires --fake-dir), harness sets DELILAH_AGY_BIN=bin/agy-fake. Known gaps recorded in status.md (from reports: TaskView paused text, English-string matching, 2 failing agy e2e tests at WP-15, 422 vs 400, PATCH phase_agents backlog-only). The 2 e2e failure note may be stale; the orchestrator should drop it if T064 shows them green. Version not bumped.

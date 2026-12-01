@@ -9,6 +9,7 @@ sessions. For what Delilah is, see the [README](../README.md).
 - [Getting started](#getting-started)
 - [Command line](#command-line)
 - [Desktop app](#desktop-app)
+- [Choosing the agent](#choosing-the-agent)
 - [Parent tasks and subtasks](#parent-tasks-and-subtasks)
 - [Jira](#jira)
 - [Sessions](#sessions)
@@ -133,6 +134,11 @@ delilah run SIGNAL-13 --checkout   # same flags; neither: the backlog task's cho
 delilah run SIGNAL-15 --project signal --title "Feed tags" --chat   # also on `delilah new`
 delilah runtime SIGNAL-15 terminal   # move a task's agent to the terminal and back (chat | terminal)
 delilah runtime --session <ID> chat # only that session (no key needed); the task's setting stays the default
+
+# Pick the agent (default Claude; Antigravity needs its opt-in in Settings, see "Choosing the agent")
+delilah run SIGNAL-18 --project signal --title "Feed icons" --agent antigravity --agent-model NAME
+delilah agents [--refresh]        # which agents are installed and available
+delilah task agent SIGNAL-18 claude   # change a started task's agent (saves notes, new session)
 
 # Per-project settings (see "Project settings" below)
 delilah project show signal                          # effective settings (workflow included), defaults marked
@@ -732,6 +738,18 @@ any text without a translation.
 
 **Help.** Help › View logs (⌘⇧L) shows the daemon's last lines live, to see what is
 going on while testing.
+
+## Choosing the agent
+
+A task runs on **Claude Code** by default. **Antigravity** (Google's `agy` CLI) is an option for chat-mode tasks.
+
+- **Install and enable.** Install `agy` and log in once in a terminal. Then, in Settings › Agentes, the CLI shows as installed (it is re-probed each time you open Settings). Antigravity is **off until you turn on** "Allow Antigravity to run without asking": it runs commands and edits files without asking permission (every run is sandboxed and has deny rules for `rm -rf`, `git push` and `sudo`, but treat it as unattended). The same section sets the **default agent**, Antigravity's turn limit (minutes), model and effort.
+- **Per task.** The new-task dialog has an Agente select (greyed, with the reason, if the CLI is missing or the opt-in is off). On the command line: `delilah new … --agent antigravity [--agent-model NAME]`, the same on `delilah run`. Without it, the default agent applies.
+- **Per phase.** On a saving-mode task, three selectors (plan, implement, review) pick the agent of each phase, e.g. plan on Claude and implement on Antigravity; "Como la tarea" leaves a phase on the task's agent. Turning saving mode off clears them.
+- **Changing it later.** The agent badge in the task header offers "Cambiar a X…", or `delilah task agent KEY antigravity [--model NAME]`. Delilah saves the session notes (`/save-session`, if "Save notes" is on), stops the old session and starts a new one on the same step that continues from the notes. It waits up to 5 minutes for the current turn; it refuses while the agent is working, a question waits, background work runs or a handoff is half done, and if the new session cannot start the old one comes back. Done tasks keep a plain badge.
+- **`delilah agents [--refresh]`** lists both agents: installed, version, available, and why not.
+- **Limits of Antigravity.** Chat only: no terminal switch, no question cards or permission prompts, no idea, project or setup sessions. The conversation is stored by Delilah. It has no per-model picker (a free-text model).
+- **States.** *Login needed*: the task waits and the Inbox says to log in with `agy`; reply or resume after logging in. *Turn timed out*: waits with a "timed out" Inbox item; reply to continue. *Quota exhausted*: the task pauses like a Claude usage limit, with "Antigravity is out of quota; it resumes at HH:MM", and resumes at the reset (or after an hour if agy gives no time).
 
 ## Parent tasks and subtasks
 
