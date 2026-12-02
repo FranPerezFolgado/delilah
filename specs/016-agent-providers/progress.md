@@ -46,8 +46,8 @@ Recorded by WP-02 (T008), with the Claude-pinning tests of T004-T007 already in.
 | 3 | architecture | LOW | Capabilities (events.rs) split from capabilities() (provider.rs); "None = Claude" repeated at readers (add agent_kind() helpers); TurnSession::wait resolves only on kill (WP-08 must track real exit) | agents/ |
 | 3 | contract | LOW | TS `agent?` optional while daemon always sends it | app/src/api.ts |
 | 3 | migration | LOW | Unknown agent name / invalid phase_agents JSON silently read as Claude (add warn log); set_agents clears on None (document) | store.rs |
-| 5 | spec-compliance | HIGH (fixed in 1fa370c, WP-21F) | T039(b) phased saving-mode autopilot→draft-PR e2e not implemented | e2e/tests/antigravity.rs |
-| 5 | contract | HIGH (fixed in 1fa370c) | conversation_stored::record_user missing `from` field; TS ConversationEntry requires from:"view"|"terminal" | daemon/conversation_stored.rs:57, app/src/api.ts |
+| 5 | spec-compliance | HIGH (fixed in aa8af70, WP-21F) | T039(b) phased saving-mode autopilot→draft-PR e2e not implemented | e2e/tests/antigravity.rs |
+| 5 | contract | HIGH (fixed in aa8af70) | conversation_stored::record_user missing `from` field; TS ConversationEntry requires from:"view"|"terminal" | daemon/conversation_stored.rs:57, app/src/api.ts |
 | 5 | security | MEDIUM | signal_group accepts arbitrary string for kill signal (turn to enum/allowlist); extra_args is pub and could override --settings after the deny list | agents/turns.rs:75, agents/antigravity.rs:100 |
 | 5 | architecture | MEDIUM | raw sqlx in run.rs stores sessions.agent bypassing store abstraction; add Store::set_session_agent | daemon/run.rs:1718 |
 | 5 | architecture | LOW | channels() process-scoped static; recover_interrupted_agy calls apply_signal directly; Tool::claude_view() hardcoded translation | agent_events.rs, sessions.rs |
