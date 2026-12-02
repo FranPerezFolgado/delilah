@@ -54,7 +54,8 @@ done or pending is in [status.md](status.md).
 
 | Module | Role |
 |---|---|
-| `api.rs` | Router, origin/Host guard, CORS, task CRUD. |
+| `api.rs` | Router, origin/Host guard (classifies each request as local or a device, see `auth/`), CORS, task CRUD. |
+| `auth/` | Remote access (spec 018, decision 112). `caller.rs`: local vs remote (loopback `Host` and no proxy marker = local; the tailnet `Host` with mobile on = remote, token required); `devices.rs`: `DeviceStore` (SHA-256 of `dlh_` tokens, 30 days sliding, revoke); `pairing.rs`: one in-memory pairing (code + secret, 5 min) and the redeem rate limit; `class.rs`: the permission class of every route (a device gets 403 on destructive-config and unlisted routes; a test checks the table against the router); `api.rs`: `POST /devices/pairing`, `POST /devices/pair` (no token, 429 when limited), `GET /devices`, `DELETE /devices/{id}` (desktop only). |
 | `branch_name.rs` | `POST /api/v1/projects/{name}/branch-name` and `propose`: Claude (10 s for the endpoint, 5 s when `start_run` asks), then the title slug, then the key; `unique` adds the `-N` suffix. It never creates anything. |
 | `run.rs` | `POST /api/v1/runs`: creates or starts a task, names its branch (`start_run`: the request's `branch` normalised, or `propose`, then `unique`), builds the workspace, launches the primary session, accepts the folder-trust dialog. |
 | `skills.rs` | `GET /api/v1/projects/{name}/skills`: the skills and slash commands of the project (`<repo>/.claude`), the user (`~/.claude`; `CLAUDE_CONFIG_DIR` is ignored on purpose) and enabled plugins, read from disk without running anything, symlinks skipped (in the repo, also a linked `.claude`, `.claude/skills` or `.claude/commands`; the user's own may be links), an unreadable file skipped (never a 500), YAML block-scalar descriptions (`>`/`|`) joined into one line; without `HOME`, only the project's. |

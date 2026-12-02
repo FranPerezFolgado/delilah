@@ -6,6 +6,8 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 
 ## Built
 
+**Device auth for mobile access** (spec `018-mobile-ui`, decision [#112](decisions.md); in progress): paired devices with revocable tokens (migration, `auth/devices.rs`), pairing by code or QR secret with a rate limit, the local/remote caller rule with proxy markers, a permission class per route, and the devices API (`/api/v1/devices`, `/devices/pairing`, `/devices/pair`) plus the desktop Devices panel. Not yet: the mobile UI itself, push, `GET /devices/me`.
+
 **Project sessions in the terminal** (LIBRE-32, decision [#104](decisions.md)): project Claude sessions open in the terminal and have a view-only Chat | Terminal switch (idea conversations keep Chat).
 
 **Parent tasks and subtasks** (spec `012-parent-subtasks`, decision [#102](decisions.md)): the integration branch pattern. Task `kind` (`normal` | `parent_task` | `subtask`) and `parent_task` (migration 0025); a parent task has a worktree and a pushed branch but no agent; subtasks start from `origin/<parent branch>` and their PRs target it; progress is derived on read; the parent task PR is a draft with "Mark ready" and the project setting `parent_task_merge`; update branch against the parent task's branch; archive/delete refused while subtasks are live; `make-parent-task` and `attach --parent` (API, CLI, UI); nested sidebar, subtask list, CLI `new --parent-task/--parent`, `ls` nesting. Jira sub-tasks import as Delilah subtasks (spec `013-jira-subtasks-import`, decision [#103](decisions.md)). Not yet: stacked PRs, more than two levels.

@@ -92,6 +92,8 @@ pub struct AppState {
     pub activity_dirty: Arc<AtomicBool>,
     /// The paired devices (see `auth/devices.rs`).
     pub devices: Arc<crate::auth::devices::DeviceStore>,
+    /// The open pairing and the redeem rate limit (see `auth/pairing.rs`).
+    pub(crate) pairings: Arc<Mutex<crate::auth::pairing::Pairings>>,
     /// The mobile switch and tailnet name, as the classifier reads them on each request;
     /// off until something sets it (see `set_mobile_config`).
     mobile: Arc<tokio::sync::watch::Sender<crate::auth::caller::MobileConfig>>,
@@ -130,6 +132,7 @@ impl AppState {
         let devices = Arc::new(crate::auth::devices::DeviceStore::new(store.pool.clone()));
         Self {
             devices,
+            pairings: Arc::default(),
             mobile: Arc::new(tokio::sync::watch::channel(Default::default()).0),
             store,
             config: Arc::new(config),

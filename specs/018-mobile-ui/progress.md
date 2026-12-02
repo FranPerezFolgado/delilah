@@ -9,8 +9,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-02 | 2 | 2A | done | 1 | 7205648 | |
 | WP-03 | 2 | 2A | done | 1 | c3c86a7 | |
 | WP-04 | 2 | 2A | done | 1 | 2590243 | |
-| WP-05 | 2 | 2B | verified | 1 | | |
-| WP-06 | 2 | 2C | pending | 0 | | |
+| WP-05 | 2 | 2B | done | 1 | 2d248df | |
+| WP-06 | 2 | 2C | implementing | 0 | | |
 | WP-07 | 3 | 3A | pending | 0 | | |
 | WP-08 | 3 | 3B | pending | 0 | | |
 | WP-09 | 4 | 4A | pending | 0 | | |
