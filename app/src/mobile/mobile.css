@@ -31,3 +31,34 @@ input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px
 .m-pair button[type="submit"] { background: var(--primary); color: var(--primary-tx); border: 0; border-radius: 10px; font-weight: 600; }
 .m-pair button[type="submit"]:disabled { opacity: 0.5; }
 .m-error { color: var(--err-tx); background: var(--err-bg); padding: 8px 12px; border-radius: 7px; margin: 0; }
+
+/* Bandeja: cards, filter, questions, stop-all and the confirm sheet. */
+.btn { height: auto; min-height: 44px; padding: 0 16px; border-radius: 10px; font-size: 13.5px; white-space: normal; }
+.m-inbox { display: flex; flex-direction: column; gap: 12px; }
+.m-inbox h2, .m-inbox h3 { margin: 0; font-size: 15px; color: var(--tx-strong); }
+.m-inbox p { margin: 0; }
+.m-filter { display: flex; gap: 8px; overflow-x: auto; }
+.m-filter button { flex: none; padding: 0 14px; border: 1px solid var(--bd2); border-radius: 10px; background: var(--card); color: var(--tx2); font-size: 13.5px; }
+.m-filter button.on, .m-filter button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-tx); font-weight: 600; }
+.m-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--card); border: 1px solid var(--bd); border-radius: 14px; }
+.m-card h2, .m-card h3 { margin: 0; font-size: 15px; color: var(--tx-strong); }
+.m-card p { margin: 0; font-size: 13.5px; color: var(--tx); overflow-wrap: anywhere; }
+.m-card[data-kind="permission"] { border-left: 3px solid var(--wait); }
+.m-card[data-kind="question"] { border-left: 3px solid var(--run); }
+.m-card[data-kind="plan"] { border-left: 3px solid var(--pause); }
+.m-card[data-kind="done"] { border-left: 3px solid var(--ok); }
+.m-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.m-actions .btn { flex: 1 1 120px; justify-content: center; }
+.m-question { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.m-question legend { padding: 0; margin-bottom: 8px; font-size: 13.5px; font-weight: 600; color: var(--tx-strong); }
+.m-question .btn { justify-content: flex-start; text-align: left; }
+.m-question input[type="text"], .m-question textarea { width: 100%; box-sizing: border-box; color: var(--tx); font: inherit; font-size: 13.5px; }
+.m-stop-all { width: 100%; justify-content: center; color: var(--err); border-color: var(--err); margin-bottom: 8px; }
+.m-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; max-height: 85%; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--dialog); border-top: 1px solid var(--bd2); border-radius: 14px 14px 0 0; box-shadow: var(--shadow);
+}
+.m-sheet h2 { margin: 0; font-size: 15px; color: var(--tx-strong); }
+.m-sheet p { margin: 0; font-size: 13.5px; color: var(--tx); }
+.m-sheet .m-actions .btn { flex: 1 1 0; }

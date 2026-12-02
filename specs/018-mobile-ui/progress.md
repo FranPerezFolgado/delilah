@@ -14,7 +14,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-07 | 3 | 3A | done | 1 | 892ed86 | T023 unverified (tailscale stopped); mobile_dir in AppState | |
 | WP-08 | 3 | 3B | done | 1 | aa24704 | fix 08F d4cc718 | |
 | WP-09 | 4 | 4A | done | 1 | 50e8a0d | fix 09F 3794928 | |
-| WP-10 | 5 | 5A | implementing | 0 | | |
+| WP-10 | 5 | 5A | verified | 1 | 6910bcc | |
 | WP-11 | 6 | 6A | pending | 0 | | |
 | WP-12 | 7 | 7A | pending | 0 | | |
 | WP-13 | 8 | 8A | pending | 0 | | |
@@ -41,3 +41,5 @@ Mode: format=markdown commits=yes autonomy=auto
 | 4 | security | LOW | any 401 (incl. failed pairing) clears stored token; skip onUnauthorized for /devices/pair; WS subprotocol header must not be logged; link previews could consume the QR secret | api.ts:912, live.ts:50, auth.ts:44 |
 | 4 | architecture | MEDIUM/LOW | api.ts pulled whole into phone bundle with eager i18n glob; live.ts duplicates reconnect logic of src/live.ts; MobileApp navigates during render | api.ts, live.ts, MobileApp.tsx |
 | 4 | spec | LOW | FR-015 stale-disables-actions: only mechanism so far, recheck in US1-US4 screens | live.ts |
+| 5 | spec | LOW | no route-level test for stop-all; stop-all count can differ client vs server; PermissionCard gives no hint when buttons disabled (stale) | actions.rs, PermissionCard.tsx |
+| 5 | contract | LOW | stop-all always 200 even if some stops fail (no `failed` count); contracts/api.md:51 still says "ships in step 2" | actions.rs:50, contracts/api.md:51 |
