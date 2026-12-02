@@ -40,6 +40,9 @@
       "icons/icon.icns",
       "icons/icon.png"
     ],
+    "resources": {
+      "../dist-mobile/": "dist-mobile/"
+    },
     "externalBin": [
       "binaries/delilahd"
     ],

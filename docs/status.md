@@ -6,7 +6,7 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 
 ## Built
 
-**Device auth for mobile access** (spec `018-mobile-ui`, decision [#112](decisions.md); in progress): paired devices with revocable tokens (migration, `auth/devices.rs`), pairing by code or QR secret with a rate limit, the local/remote caller rule with proxy markers, a permission class per route, and the devices API (`/api/v1/devices`, `/devices/pairing`, `/devices/pair`) plus the desktop Devices panel. Not yet: the mobile UI itself, push, `GET /devices/me`.
+**Device auth for mobile access** (spec `018-mobile-ui`, decision [#112](decisions.md); in progress): paired devices with revocable tokens (migration, `auth/devices.rs`), pairing by code or QR secret with a rate limit, the local/remote caller rule with proxy markers, a permission class per route, and the devices API (`/api/v1/devices`, `/devices/pairing`, `/devices/pair`) plus the desktop Devices panel, the phone-access switch (`/api/v1/mobile`; Settings › "Mobile access": tailnet name, `tailscale serve` command, last remote request), `/m` serving and the bundled `dist-mobile` handed to the daemon as `DELILAH_MOBILE_DIR` (setup: [usage](usage.md#phone-access-tailscale)). Not yet: the mobile UI itself, push, `GET /devices/me`.
 
 **Project sessions in the terminal** (LIBRE-32, decision [#104](decisions.md)): project Claude sessions open in the terminal and have a view-only Chat | Terminal switch (idea conversations keep Chat).
 

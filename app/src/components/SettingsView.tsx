@@ -3,6 +3,7 @@ import { AGENT_MODELS, api, ASK_POSITIONS, DEFAULT_AGENT_MODELS, type AgentModel
 import { modelLabel } from "../agentModels";
 import { isDesktop, revealInFinder } from "../platform";
 import { Devices } from "../settings/Devices";
+import { Mobile } from "../settings/Mobile";
 import { Button, Row, Segmented, Toggle } from "./ui";
 import "./SettingsView.css";
 import { locale, t, type LangSetting } from "../i18n";
@@ -311,6 +312,10 @@ export function SettingsView({ bindings, onChange, language, onLanguage, askPosi
               <div className="settings-field">
                 <h3>{t("Dispositivos")}</h3>
                 <Devices />
+              </div>
+              <div className="settings-field">
+                <h3>{t("Acceso móvil")}</h3>
+                <Mobile />
               </div>
             </section>
             <section id="settings-preguntas" aria-labelledby="settings-preguntas-h">

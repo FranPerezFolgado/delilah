@@ -770,6 +770,18 @@ any text without a translation.
 **Help.** Help › View logs (⌘⇧L) shows the daemon's last lines live, to see what is
 going on while testing.
 
+## Phone access (Tailscale)
+
+The phone reaches the daemon over your own Tailscale network; nothing is opened to the internet.
+
+1. Install Tailscale on the Mac and on the phone and sign in to the same tailnet.
+2. In Settings › General › "Mobile access", type the Mac's tailnet name (`machine.tailnet.ts.net`) and turn the switch on. The daemon then serves the phone app at `/m/`.
+3. Run the command shown there in a terminal on the Mac (`tailscale serve --bg <port>`), or press "Copy" first. It publishes the daemon to the tailnet over HTTPS.
+4. In Settings › General › "Devices", press "Pair a phone", then scan the QR with the phone's camera or open `https://<tailnet name>/m/` and type the 6-digit code. The code lapses after five minutes.
+5. To remove a phone, press "Revoke" next to it: its next call is refused and it has to be paired again.
+
+The panel also shows when the last remote request arrived. With the switch off, `/m/` answers 404. If the phone app was not built (`npm --prefix app run build:mobile`), `/m/` answers 503; the release bundle ships it.
+
 ## Parent tasks and subtasks
 
 For a feature split into several pieces that land together, Delilah supports the

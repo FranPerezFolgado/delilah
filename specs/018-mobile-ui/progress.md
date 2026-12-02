@@ -11,8 +11,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-04 | 2 | 2A | done | 1 | 2590243 | |
 | WP-05 | 2 | 2B | done | 1 | 2d248df | |
 | WP-06 | 2 | 2C | done | 1 | f0ee9f6 | decision 112 may clash with 016's at merge | |
-| WP-07 | 3 | 3A | implementing | 0 | | |
-| WP-08 | 3 | 3B | pending | 0 | | |
+| WP-07 | 3 | 3A | verified | 1 | 892ed86 | T023 unverified (tailscale stopped); mobile_dir in AppState | |
+| WP-08 | 3 | 3B | implementing | 0 | | |
 | WP-09 | 4 | 4A | pending | 0 | | |
 | WP-10 | 5 | 5A | pending | 0 | | |
 | WP-11 | 6 | 6A | pending | 0 | | |

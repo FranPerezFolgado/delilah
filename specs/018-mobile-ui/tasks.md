@@ -82,9 +82,9 @@ served, API needs a token.
 - [X] T025 [P] [US0b] Tests for `/m` serving: mobile off → 404; on and dir missing → 503; on → `index.html` with `Cache-Control: no-cache`, hashed assets immutable, SPA fallback to `index.html`; no token needed for static files
 - [X] T026 [US0b] Implement `crates/delilah-daemon/src/mobile.rs` (settings key `mobile`, `watch` snapshot, `GET/PUT /api/v1/mobile` with `serve_command` and `last_remote_at`) and register it with its class
 - [X] T027 [US0b] Add `mobile_dir` (`DELILAH_MOBILE_DIR`) to `crates/delilah-daemon/src/config.rs` and serve `/m` with `ServeDir` + fallback in `api::router`
-- [ ] T028 [US0b] Bundle `app/dist-mobile` as a Tauri resource and pass its path as `DELILAH_MOBILE_DIR` to the sidecar in `app/src-tauri/tauri.conf.json` and the sidecar spawn code in `app/src-tauri/src/`; let `scripts/preview.sh` pass `DELILAH_MOBILE_DIR=app/dist-mobile` when it exists
-- [ ] T029 [US0b] Write test-first and build `app/src/settings/Mobile.tsx` (+ test): tailnet name, switch, `tailscale serve` command with copy button, last remote request; client calls in `app/src/api.ts`; strings in `app/src/i18n/en/mobile-settings.ts`
-- [ ] T030 [US0b] Document the setup in `docs/usage.md` (Tailscale, serve command, pairing, revoke) and update `docs/status.md`
+- [X] T028 [US0b] Bundle `app/dist-mobile` as a Tauri resource and pass its path as `DELILAH_MOBILE_DIR` to the sidecar in `app/src-tauri/tauri.conf.json` and the sidecar spawn code in `app/src-tauri/src/`; let `scripts/preview.sh` pass `DELILAH_MOBILE_DIR=app/dist-mobile` when it exists
+- [X] T029 [US0b] Write test-first and build `app/src/settings/Mobile.tsx` (+ test): tailnet name, switch, `tailscale serve` command with copy button, last remote request; client calls in `app/src/api.ts`; strings in `app/src/i18n/en/mobile-settings.ts`
+- [X] T030 [US0b] Document the setup in `docs/usage.md` (Tailscale, serve command, pairing, revoke) and update `docs/status.md`
 
 **Checkpoint**: quickstart §1–§3 pass in a preview. Security + architecture review on the diff. Ship 0a+0b as one PR.
 

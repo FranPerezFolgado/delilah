@@ -928,6 +928,14 @@ export interface Device {
   expires_at: string;
 }
 
+/** The phone-access switch (`/api/v1/mobile`). */
+export interface MobileSettings {
+  enabled: boolean;
+  tailnet_host: string;
+  serve_command: string;
+  last_remote_at: string | null;
+}
+
 /** A one-time pairing offer: the 6-digit `code`, the `qr_url` for the QR, and when both lapse. */
 export interface Pairing {
   code: string;
@@ -1037,6 +1045,10 @@ export const api = {
   /** Opens a pairing window for one phone (desktop only: a device gets 403). */
   startPairing: () => post<Pairing>("/api/v1/devices/pairing"),
   listDevices: () => request<Device[]>("/api/v1/devices"),
+  mobile: () => request<MobileSettings>("/api/v1/mobile"),
+  /** 400 when the tailnet name is not a `*.ts.net` host. */
+  setMobile: (s: { enabled: boolean; tailnet_host: string }) =>
+    request<MobileSettings>("/api/v1/mobile", { method: "PUT", body: JSON.stringify(s) }),
   /** Revokes the device: its next call is a 401. */
   revokeDevice: (id: string) => request<null>(`/api/v1/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
   sessions: () => request<Session[]>("/api/v1/sessions"),
