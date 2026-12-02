@@ -1092,3 +1092,9 @@ expand), per-ticket agents for Jira imports. *Open until someone runs a logged-i
 a deny rule blocking a tool, several turns of the long-lived process, a real quota sample.
 See the [spec](../specs/016-agent-providers/spec.md) and the
 [spike](archive/spikes/2026-11-26-antigravity-headless.md).
+
+- **Antigravity events are shaped as Claude hook JSON (`hook_for`).** The daemon's state
+  machine, inbox and conversation code read Claude-shaped hook payloads, so the Antigravity
+  adapter translates its events into them rather than adding a second path. Accepted for two
+  providers; a third provider is the moment to give the state machine a neutral event type
+  (see D2).
