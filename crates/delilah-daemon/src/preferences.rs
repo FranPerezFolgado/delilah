@@ -8,6 +8,35 @@ use serde_json::Value;
 use crate::api::ApiError;
 use crate::state::AppState;
 
+/// `"claude"` or `"antigravity"`; anything else is a 400.
+fn validate_default_agent(value: &serde_json::Value) -> Result<(), ApiError> {
+    if !matches!(value.as_str(), Some("claude" | "antigravity")) {
+        return Err(ApiError::bad_request(
+            "`default-agent` must be \"claude\" or \"antigravity\"",
+        ));
+    }
+    Ok(())
+}
+
+/// The Antigravity preferences object: `allow_unattended` bool, `turn_limit_minutes`
+/// u32 (0 = none), `model` string?, `effort` string?. `null` resets to defaults.
+fn validate_antigravity(value: &serde_json::Value) -> Result<(), ApiError> {
+    if value.is_null() {
+        return Ok(());
+    }
+    // Deserialize to validate types and reject unknown fields.
+    let prefs =
+        serde_json::from_value::<crate::providers::AgyPrefs>(value.clone()).map_err(|e| {
+            ApiError::bad_request(format!(
+                "`antigravity` must be an object with allow_unattended (bool), \
+             turn_limit_minutes (u32), model (string?) and effort (string?): {e}"
+            ))
+        })?;
+    crate::providers::validate_arg("model", prefs.model.as_deref().unwrap_or(""))?;
+    crate::providers::validate_arg("effort", prefs.effort.as_deref().unwrap_or(""))?;
+    Ok(())
+}
+
 fn setting_key(key: &str) -> Result<String, ApiError> {
     let valid = !key.is_empty()
         && key.len() <= 40
@@ -52,6 +81,12 @@ pub async fn put(
         return Err(ApiError::bad_request(
             "`model-suggestion` must be true or false",
         ));
+    }
+    if key == "default-agent" {
+        validate_default_agent(&value)?;
+    }
+    if key == "antigravity" {
+        validate_antigravity(&value)?;
     }
     app.store.set_setting(&setting_key(&key)?, &value).await?;
     match key.as_str() {
@@ -228,6 +263,68 @@ mod tests {
         for v in [json!(1), json!(null), json!({"a": [1]}), json!("x")] {
             let (code, _) = call(&app, "PUT", "/api/v1/preferences/whatever", Some(v)).await;
             assert_eq!(code, StatusCode::OK);
+        }
+    }
+
+    #[tokio::test]
+    async fn default_agent_accepts_claude_and_antigravity_only() {
+        let app = app().await;
+        let uri = "/api/v1/preferences/default-agent";
+        // Both valid values are accepted.
+        let (code, _) = call(&app, "PUT", uri, Some(json!("claude"))).await;
+        assert_eq!(code, StatusCode::OK);
+        let (code, _) = call(&app, "PUT", uri, Some(json!("antigravity"))).await;
+        assert_eq!(code, StatusCode::OK);
+        let (_, saved) = call(&app, "GET", uri, None).await;
+        assert_eq!(saved, json!("antigravity"));
+        // Bad values are rejected and don't change what was saved.
+        for bad in [
+            json!("codex"),
+            json!(1),
+            json!(null),
+            json!({}),
+            json!(true),
+        ] {
+            let (code, _) = call(&app, "PUT", uri, Some(bad.clone())).await;
+            assert_eq!(code, StatusCode::BAD_REQUEST, "{bad}");
+            let (_, still) = call(&app, "GET", uri, None).await;
+            assert_eq!(still, json!("antigravity"), "{bad}");
+        }
+    }
+
+    #[tokio::test]
+    async fn antigravity_pref_validates_its_fields() {
+        let app = app().await;
+        let uri = "/api/v1/preferences/antigravity";
+        // A valid full object is accepted.
+        let good = json!({
+            "allow_unattended": true,
+            "turn_limit_minutes": 60,
+            "model": "some-model",
+            "effort": "high"
+        });
+        let (code, _) = call(&app, "PUT", uri, Some(good.clone())).await;
+        assert_eq!(code, StatusCode::OK);
+        let (_, saved) = call(&app, "GET", uri, None).await;
+        assert_eq!(saved, good);
+        // Partial objects use defaults; `null` resets.
+        let (code, _) = call(&app, "PUT", uri, Some(json!({ "allow_unattended": true }))).await;
+        assert_eq!(code, StatusCode::OK);
+        let (code, _) = call(&app, "PUT", uri, Some(json!(null))).await;
+        assert_eq!(code, StatusCode::OK);
+        // Bad values: wrong types or unknown fields.
+        for bad in [
+            json!("on"),
+            json!(1),
+            json!({ "allow_unattended": "yes" }),
+            json!({ "turn_limit_minutes": -1 }),
+            json!({ "unknown_field": true }),
+            json!({ "model": "--yolo" }),
+            json!({ "effort": "-x" }),
+            json!({ "model": "a b" }),
+        ] {
+            let (code, _) = call(&app, "PUT", uri, Some(bad.clone())).await;
+            assert_eq!(code, StatusCode::BAD_REQUEST, "{bad}");
         }
     }
 

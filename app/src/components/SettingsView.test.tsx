@@ -10,10 +10,12 @@ vi.mock("../platform", () => platform);
 vi.mock("../api", () => ({
   ASK_POSITIONS: ["top", "right", "bottom"],
   AGENT_MODELS: ["opus", "sonnet", "opusplan", "haiku", "default"],
+  DEFAULT_ANTIGRAVITY_PREFS: { allow_unattended: false, turn_limit_minutes: 120, model: null, effort: null },
   DEFAULT_AGENT_MODELS: { specify: "opus", plan: "opus", implement: "sonnet", review: "sonnet" },
   api: {
     preference: vi.fn().mockResolvedValue(null),
     setPreference: vi.fn().mockResolvedValue(undefined),
+    getAgents: vi.fn().mockResolvedValue([]),
     health: vi.fn().mockResolvedValue({ version: "0.9.1", home: "/Users/x/.delilah" }),
   },
 }));
@@ -75,11 +77,11 @@ describe("SettingsView updates section", () => {
 });
 
 describe("SettingsView structure", () => {
-  it("has the section index with the seven sections", () => {
+  it("has the section index with the eight sections", () => {
     setup();
     const nav = screen.getByRole("navigation");
     expect([...nav.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
-      "General", "Preguntas", "Modo ahorro", "Modelo del agente", "Actualizaciones", "Atajos de teclado", "Diagnóstico",
+      "General", "Preguntas", "Modo ahorro", "Modelo del agente", "Agentes", "Actualizaciones", "Atajos de teclado", "Diagnóstico",
     ]);
   });
 
@@ -257,5 +259,70 @@ describe("SettingsView agent model", () => {
     fireEvent.click(toggle());
     await waitFor(() => expect(api.setPreference).toHaveBeenCalledWith("model-suggestion", true));
     await waitFor(() => expect(toggle().getAttribute("aria-pressed")).toBe("true"));
+  });
+});
+
+describe("SettingsView agents", () => {
+  const agents = [
+    { agent: "claude", available: true, version: "2.1.0" },
+    { agent: "antigravity", available: false, reason: "not found (agy)" },
+  ];
+  const pref = (map: Record<string, unknown>) =>
+    vi.mocked(api.preference).mockImplementation((async (k: string) => map[k] ?? null) as never);
+  const optIn = () => screen.getByText("Permitir que Antigravity trabaje sin preguntar").closest("button") as HTMLButtonElement;
+
+  it("probes the CLIs again on open and shows their status", async () => {
+    pref({});
+    vi.mocked(api.getAgents).mockResolvedValue(agents as never);
+    setup();
+    await waitFor(() => expect(screen.getByTestId("agent-status-claude").textContent).toContain("Instalado · 2.1.0"));
+    expect(api.getAgents).toHaveBeenCalledWith(true);
+    expect(screen.getByTestId("agent-status-antigravity").textContent).toContain("No disponible: not found (agy)");
+  });
+
+  it("has the Antigravity opt-in off by default, with a warning, and saves the whole object", async () => {
+    pref({});
+    setup();
+    await waitFor(() => expect(optIn().disabled).toBe(false));
+    expect(optIn().getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("note").textContent).toContain("sin pedir permiso");
+    fireEvent.click(optIn());
+    await waitFor(() =>
+      expect(api.setPreference).toHaveBeenCalledWith("antigravity", { allow_unattended: true, turn_limit_minutes: 120, model: null, effort: null }),
+    );
+    await waitFor(() => expect(optIn().getAttribute("aria-pressed")).toBe("true"));
+  });
+
+  it("saves the turn limit and the model on blur", async () => {
+    pref({ antigravity: { allow_unattended: true, turn_limit_minutes: 120 } });
+    setup();
+    const limit = screen.getByLabelText("Límite por turno (minutos, 0 = sin límite)") as HTMLInputElement;
+    await waitFor(() => expect(limit.disabled).toBe(false));
+    fireEvent.change(limit, { target: { value: "0" } });
+    fireEvent.blur(limit);
+    await waitFor(() => expect(api.setPreference).toHaveBeenCalledWith("antigravity", expect.objectContaining({ turn_limit_minutes: 0 })));
+    const model = screen.getByLabelText("Modelo de Antigravity") as HTMLInputElement;
+    await waitFor(() => expect(model.disabled).toBe(false));
+    fireEvent.change(model, { target: { value: "gemini-pro" } });
+    fireEvent.blur(model);
+    await waitFor(() => expect(api.setPreference).toHaveBeenCalledWith("antigravity", expect.objectContaining({ model: "gemini-pro" })));
+  });
+
+  it("sets the default agent only when Antigravity is allowed and installed", async () => {
+    pref({ antigravity: { allow_unattended: true } });
+    vi.mocked(api.getAgents).mockResolvedValue([{ agent: "claude", available: true }, { agent: "antigravity", available: true }] as never);
+    setup();
+    const radio = () => screen.getByRole("radio", { name: "Antigravity" }) as HTMLButtonElement;
+    await waitFor(() => expect(radio().disabled).toBe(false));
+    fireEvent.click(radio());
+    await waitFor(() => expect(api.setPreference).toHaveBeenCalledWith("default-agent", "antigravity"));
+  });
+
+  it("disables Antigravity as the default without the opt-in", async () => {
+    pref({});
+    vi.mocked(api.getAgents).mockResolvedValue(agents as never);
+    setup();
+    await waitFor(() => expect(optIn().disabled).toBe(false));
+    expect((screen.getByRole("radio", { name: "Antigravity" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

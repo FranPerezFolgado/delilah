@@ -192,3 +192,82 @@ fn deleting_a_backlog_task_removes_it_and_its_folder() {
     );
     assert!(!task_dir("E2E-51").exists());
 }
+
+#[test]
+fn the_agents_command_lists_both_agents() {
+    let env = Env::start(EnvOptions::default());
+    for args in [&["agents"][..], &["agents", "--refresh"][..]] {
+        let (status, out, err) = env.cli().run(args);
+        assert!(status.success(), "{args:?}: {out}\n{err}");
+        assert!(out.contains("AGENT") && out.contains("AVAILABLE"), "{out}");
+        assert!(
+            out.contains("claude") && out.contains("antigravity"),
+            "{out}"
+        );
+    }
+}
+
+#[test]
+fn new_with_agent_flags_saves_the_choice_or_explains_the_refusal() {
+    let env = Env::start(EnvOptions::default());
+    let (repo, _) = env.register_fixtures();
+    // Without the opt-in Antigravity is refused, and nothing is created.
+    let (status, out, err) = env.cli().run(&[
+        "new",
+        "E2E-40",
+        "--title",
+        "Agy",
+        "--project",
+        &repo,
+        "--agent",
+        "antigravity",
+    ]);
+    assert!(!status.success(), "{out}\n{err}");
+    assert!(err.contains("Settings"), "{err}");
+    // An unknown agent is refused by the CLI itself.
+    let (status, _, _) = env.cli().run(&[
+        "new",
+        "E2E-40",
+        "--title",
+        "Agy",
+        "--project",
+        &repo,
+        "--agent",
+        "gemini",
+    ]);
+    assert!(!status.success());
+
+    env.api()
+        .set_preference("antigravity", json!({ "allow_unattended": true }));
+    let (status, out, err) = env.cli().run(&[
+        "new",
+        "E2E-40",
+        "--title",
+        "Agy",
+        "--project",
+        &repo,
+        "--agent",
+        "antigravity",
+        "--agent-model",
+        "flash",
+    ]);
+    assert!(status.success(), "new: {out}\n{err}");
+    let task = env.api().task("E2E-40");
+    assert_eq!(task["agent"], "antigravity", "{task}");
+    assert_eq!(task["agent_model"], "flash", "{task}");
+
+    // `run` takes the same flags.
+    let (status, out, err) = env.cli().run(&[
+        "run",
+        "E2E-41",
+        "--title",
+        "Claude",
+        "--project",
+        &repo,
+        "--worktree",
+        "--agent",
+        "claude",
+    ]);
+    assert!(status.success(), "run: {out}\n{err}");
+    assert_eq!(env.api().task("E2E-41")["agent"], "claude");
+}

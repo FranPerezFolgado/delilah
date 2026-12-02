@@ -266,6 +266,15 @@ enum Command {
         autopilot: AutopilotFlags,
         #[command(flatten)]
         autofix: AutofixFlags,
+        #[command(flatten)]
+        agent: AgentFlags,
+    },
+    /// Lists the agents (Claude, Antigravity): whether each CLI is installed, its version
+    /// and why it is not available.
+    Agents {
+        /// Probe the CLIs again instead of using the daemon's last result.
+        #[arg(long)]
+        refresh: bool,
     },
     /// Shows a task and its history.
     Show { key: String },
@@ -319,6 +328,8 @@ enum Command {
         autopilot: AutopilotFlags,
         #[command(flatten)]
         autofix: AutofixFlags,
+        #[command(flatten)]
+        agent: AgentFlags,
     },
     /// Opens the live terminal of a task's agent (Ctrl-] detaches). With `--parent
     /// <KEY>` it instead attaches a never-started normal task to that parent task.
@@ -388,6 +399,70 @@ enum Command {
     /// Works with Jira tickets.
     #[command(subcommand)]
     Jira(JiraCommand),
+    /// Task-level commands not covered by the top-level.
+    #[command(subcommand)]
+    Task(TaskCommand),
+}
+
+/// Which agent runs a new task (`new`, `run`).
+#[derive(clap::Args, Debug, Default, Clone)]
+struct AgentFlags {
+    /// The agent that runs the task (default: the default agent in Settings, then Claude).
+    #[arg(long, value_parser = ["claude", "antigravity"])]
+    agent: Option<String>,
+    /// The model for the agent (Antigravity).
+    #[arg(long, value_name = "NAME")]
+    agent_model: Option<String>,
+}
+
+/// Adds `agent` and `agent_model` to a request body only when the user gave them.
+fn with_agent(mut body: serde_json::Value, flags: &AgentFlags) -> serde_json::Value {
+    if let Some(agent) = &flags.agent {
+        body["agent"] = json!(agent);
+    }
+    if let Some(model) = flags.agent_model.as_deref().filter(|m| !m.is_empty()) {
+        body["agent_model"] = json!(model);
+    }
+    body
+}
+
+/// One line per agent: name, availability, version and the reason it is not available.
+fn agents_table(agents: &[serde_json::Value]) -> String {
+    let mut out = format!(
+        "{:<12} {:<10} {:<16} {}\n",
+        "AGENT", "AVAILABLE", "VERSION", "REASON"
+    );
+    for a in agents {
+        out.push_str(&format!(
+            "{:<12} {:<10} {:<16} {}\n",
+            a["agent"].as_str().unwrap_or("?"),
+            if a["available"].as_bool().unwrap_or(false) {
+                "yes"
+            } else {
+                "no"
+            },
+            a["version"].as_str().unwrap_or("-"),
+            a["reason"].as_str().unwrap_or("")
+        ));
+    }
+    out
+}
+
+/// Sub-commands of `delilah task`.
+#[derive(Subcommand)]
+enum TaskCommand {
+    /// Changes the agent that runs a task; closes its current session and opens a new one.
+    /// Refused while the agent is working, waiting for a question, or during a handoff.
+    Agent {
+        /// The task key.
+        key: String,
+        /// The agent to use: `claude` or `antigravity`.
+        #[arg(value_parser = ["claude", "antigravity"])]
+        agent: String,
+        /// Optional model override for the new session.
+        #[arg(long)]
+        model: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1244,6 +1319,7 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
             saving,
             autopilot,
             autofix,
+            agent,
         } => {
             // A subtask takes the parent task's project and has a free key.
             let free = free || parent.is_some() || parent_task && key.is_none();
@@ -1265,12 +1341,15 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
             with_hierarchy(&mut body, parent_task, parent.as_deref());
             let task: Task = api.post(
                 "/api/v1/tasks",
-                &with_ci_autofix(
-                    with_autopilot(
-                        with_saving_mode(with_chat(body, chat), saving.choice()),
-                        autopilot.choice(),
+                &with_agent(
+                    with_ci_autofix(
+                        with_autopilot(
+                            with_saving_mode(with_chat(body, chat), saving.choice()),
+                            autopilot.choice(),
+                        ),
+                        autofix.choice(),
                     ),
-                    autofix.choice(),
+                    &agent,
                 ),
             )?;
             println!(
@@ -1331,6 +1410,7 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
             saving,
             autopilot,
             autofix,
+            agent,
         } => {
             let mut body = json!({
                 "key": key, "title": title.unwrap_or_default(), "project": project.unwrap_or_default(),
@@ -1338,12 +1418,15 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
                 "submodules": submodules, "branch": branch, "prompt": prompt,
             });
             with_choice(&mut body, choice(checkout, worktree));
-            let body = with_ci_autofix(
-                with_autopilot(
-                    with_saving_mode(with_chat(body, chat), saving.choice()),
-                    autopilot.choice(),
+            let body = with_agent(
+                with_ci_autofix(
+                    with_autopilot(
+                        with_saving_mode(with_chat(body, chat), saving.choice()),
+                        autopilot.choice(),
+                    ),
+                    autofix.choice(),
                 ),
-                autofix.choice(),
+                &agent,
             );
             let task: Task = api.post("/api/v1/runs", &body)?;
             println!(
@@ -1452,6 +1535,24 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
             }
         }
         Command::Jira(JiraCommand::Import(args)) => jira_import(api, &args)?,
+        Command::Agents { refresh } => {
+            let path = if refresh {
+                "/api/v1/agents?refresh=1"
+            } else {
+                "/api/v1/agents"
+            };
+            let agents: Vec<serde_json::Value> = api.get(path)?;
+            print!("{}", agents_table(&agents));
+        }
+        Command::Task(TaskCommand::Agent { key, agent, model }) => {
+            let mut body = json!({ "agent": agent });
+            if let Some(m) = model.as_deref().filter(|m| !m.is_empty()) {
+                body["model"] = json!(m);
+            }
+            let res: serde_json::Value = api.post(&format!("/api/v1/tasks/{key}/agent"), &body)?;
+            let session = res["session"].as_str().unwrap_or("");
+            println!("Agent changed. New session: {session}");
+        }
         Command::Usage => {
             let report: Option<UsageReport> = api.get("/api/v1/usage")?;
             let Some(report) = report else {
@@ -2737,5 +2838,166 @@ mod tests {
         let e: ErrorBody = serde_json::from_str(body).unwrap();
         assert!(!e.unpushed);
         assert!(e.error.contains("C-1") && e.error.contains("C-2"));
+    }
+
+    // -------------------------------------------------------------------------
+    // task agent tests
+    // -------------------------------------------------------------------------
+
+    #[test]
+    fn new_and_run_carry_the_agent_flags_only_when_given() {
+        let body = |args: &[&str]| match Cli::try_parse_from(args).unwrap().command {
+            Command::New { agent, .. } | Command::Run { agent, .. } => {
+                with_agent(json!({"key": "K"}), &agent)
+            }
+            _ => panic!("not new/run"),
+        };
+        let b = body(&["delilah", "new", "K", "--title", "t", "--project", "p"]);
+        assert!(b.get("agent").is_none() && b.get("agent_model").is_none());
+        let b = body(&[
+            "delilah",
+            "new",
+            "K",
+            "--title",
+            "t",
+            "--project",
+            "p",
+            "--agent",
+            "antigravity",
+            "--agent-model",
+            "flash",
+        ]);
+        assert_eq!(
+            (b["agent"].as_str(), b["agent_model"].as_str()),
+            (Some("antigravity"), Some("flash"))
+        );
+        let b = body(&["delilah", "run", "K", "--agent", "claude"]);
+        assert_eq!(b["agent"], "claude");
+        assert!(Cli::try_parse_from(["delilah", "run", "K", "--agent", "gemini"]).is_err());
+        assert!(Cli::try_parse_from(["delilah", "task", "agent", "K", "gemini"]).is_err());
+    }
+
+    #[test]
+    fn agents_parses_refresh_and_prints_a_table() {
+        let parsed = Cli::try_parse_from(["delilah", "agents", "--refresh"]).unwrap();
+        assert!(matches!(parsed.command, Command::Agents { refresh: true }));
+        let table = agents_table(&[
+            json!({"agent": "claude", "available": true, "version": "2.1"}),
+            json!({"agent": "antigravity", "available": false, "reason": "not found"}),
+        ]);
+        let lines: Vec<&str> = table.lines().collect();
+        assert!(lines[0].starts_with("AGENT"));
+        assert!(
+            lines[1].contains("claude") && lines[1].contains("yes") && lines[1].contains("2.1")
+        );
+        assert!(
+            lines[2].contains("antigravity")
+                && lines[2].contains("no")
+                && lines[2].contains("not found")
+        );
+    }
+
+    #[test]
+    fn task_agent_parses_key_agent_and_optional_model() {
+        let ok = |a: &[&str]| Cli::try_parse_from(a);
+        // Basic: key and agent only.
+        let parsed = ok(&["delilah", "task", "agent", "PROJ-1", "antigravity"]).unwrap();
+        assert!(matches!(
+            parsed.command,
+            Command::Task(TaskCommand::Agent { ref key, ref agent, model: None })
+            if key == "PROJ-1" && agent == "antigravity"
+        ));
+        // With --model.
+        let parsed = ok(&[
+            "delilah",
+            "task",
+            "agent",
+            "PROJ-1",
+            "claude",
+            "--model",
+            "claude-opus-4",
+        ])
+        .unwrap();
+        assert!(matches!(
+            parsed.command,
+            Command::Task(TaskCommand::Agent { ref key, ref agent, model: Some(ref m) })
+            if key == "PROJ-1" && agent == "claude" && m == "claude-opus-4"
+        ));
+        // Missing key or agent → clap error.
+        assert!(ok(&["delilah", "task", "agent"]).is_err());
+        assert!(ok(&["delilah", "task", "agent", "PROJ-1"]).is_err());
+    }
+
+    #[test]
+    fn task_agent_calls_the_right_endpoint_and_prints_the_session() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let reply_body = r#"{"session":"s-new-1"}"#;
+        let reply = format!(
+            "HTTP/1.1 202 Accepted\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply_body}",
+            reply_body.len()
+        );
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = s.read(&mut buf).unwrap();
+            s.write_all(reply.as_bytes()).unwrap();
+            String::from_utf8_lossy(&buf[..n]).to_string()
+        });
+        let api = Api {
+            client: Client::new(),
+            base,
+        };
+        // Should succeed and print the session id.
+        assert!(
+            run(
+                &api,
+                Cli::try_parse_from(["delilah", "task", "agent", "PROJ-1", "antigravity"])
+                    .unwrap()
+                    .command,
+            )
+            .is_ok()
+        );
+        let req = h.join().unwrap();
+        assert!(req.starts_with("POST /api/v1/tasks/PROJ-1/agent"), "{req}");
+        // The body should contain the agent field.
+        assert!(req.contains("antigravity"), "{req}");
+    }
+
+    #[test]
+    fn task_agent_forwards_daemon_errors() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let err_body = r#"{"error":"the agent is working: wait for the turn to end or press Stop","reason":"busy"}"#;
+        let reply = format!(
+            "HTTP/1.1 409 Conflict\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{err_body}",
+            err_body.len()
+        );
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = s.read(&mut buf).unwrap();
+            s.write_all(reply.as_bytes()).unwrap();
+            String::from_utf8_lossy(&buf[..n]).to_string()
+        });
+        let api = Api {
+            client: Client::new(),
+            base,
+        };
+        let err = run(
+            &api,
+            Cli::try_parse_from(["delilah", "task", "agent", "PROJ-1", "antigravity"])
+                .unwrap()
+                .command,
+        )
+        .unwrap_err();
+        assert!(err.contains("wait for the turn"), "{err}");
+        h.join().unwrap();
     }
 }

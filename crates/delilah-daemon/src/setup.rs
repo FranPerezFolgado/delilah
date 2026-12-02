@@ -308,6 +308,7 @@ async fn spawn_setup(
         read_only: true,
         conversation: false,
         step: None,
+        agent: None,
     };
     app.store.create_session(&session).await?;
     let log = dir.join(format!("{}-{}.log", session.kind.name(), session.id));

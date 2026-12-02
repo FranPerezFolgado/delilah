@@ -1056,3 +1056,57 @@ behind each other. *Ruled out:* no run at all on `main` (a PR only reads caches 
 branch or on `main`, so each would compile from cold). *Known limits:* two PRs that pass apart
 but break a test together are only caught by the next PR's run; requiring branches to be up to
 date before merging would close that gap (a repository setting, not enabled).
+
+**112. Agent providers: Claude Code and Antigravity (`agy`) behind one seam (2026-11-26).**
+A task can run on Antigravity as well as Claude Code. The thirteen decisions (D1 to D13 in
+the [research](../specs/016-agent-providers/research.md)), with what each rules out:
+
+- **D1 Seam, not a rewrite.** `AgentKind` plus capabilities; Claude's builders, hooks and
+  stream parser stay as they are, Antigravity lives in `antigravity.rs`. *Ruled out:* a full
+  `AgentAdapter` trait now (big regression surface, two providers only), and scattered
+  `if agent == Antigravity`.
+- **D2 One state sink.** `Signal` moves to a neutral module; Antigravity emits `AgentEvent`s
+  that a daemon adapter turns into `apply_signal` calls, so there is one turn-end path.
+  *Ruled out:* converting Claude's `StreamEvent` too (later, with a third provider).
+- **D3 One process per turn**, resumed with `--conversation`. The spike (`agy` 1.5.18)
+  found the long-lived `--input-format stream-json` process gives nothing for us: a
+  print-timeout ends as `SUCCESS` with an empty response and agy does not exit after the
+  `result`. Always pass `--print-timeout`, kill the process group after the `result`.
+  *Ruled out:* the long-lived process and ACP (heavier; ACP stays the route to real approvals).
+- **D4 Delilah stores the conversation** (`conversation_entries`, raw output in
+  `sessions/<id>.agy.jsonl`). *Ruled out:* reading agy's private store under `~/.gemini`.
+- **D5 Chat only.** Antigravity never runs idea, project or setup sessions; the terminal
+  switch is refused.
+- **D6 Explicit opt-in.** Headless agy runs edits and commands without asking and `--sandbox`
+  does not confine writes, so Antigravity is disabled until the user turns on "Allow
+  Antigravity to run without asking"; every run gets `--sandbox` and deny rules through
+  `--settings '{"permissions":{"deny":[…]}}'` (best effort: unverified without a login;
+  `permissionOverrides` is a hook output, not a setting; hooks need a file in the worktree,
+  so none). `--dangerously-skip-permissions` is never passed. *Ruled out:* treating agy's
+  default as "manual", and ACP approvals for now.
+- **D7 Typed Claude model, free-string Antigravity model** (migration 0028, NULL = Claude).
+  *Ruled out:* one generic `model` string (breaks `AgentModel`).
+- **D8 Preferences, not tables** (`pref:default-agent`, `pref:antigravity`); **D8b**
+  precedence `phase_agents[step] ?? task.agent ?? default ?? Claude`, stored in `sessions.agent`.
+- **D9 Changing agent reuses the handoff** (save-notes, stop, new primary session).
+- **D10 CLI detection** with `<bin> --version` at start and on Settings open, cached.
+- **D11 Provider-neutral prompts**, Claude's strings unchanged (parity tests).
+- **D12 Failure classes** `NeedsLogin | QuotaExhausted | TimedOut | Crashed | Other`.
+  Logged out is no `init` and a `result` `ERROR` with exit 1 after ~60 s; quota is only
+  constructed from agy's changelog (no capture), so its reset time is not guaranteed.
+- **D13 A fake `agy`** replays fixtures behind `DELILAH_AGY_BIN`, with a tripwire against the
+  real one.
+
+*Cut or deferred:* the `Provider` trait, ACP, `--json-schema` (no step needs it; the result
+field was not observed), project workflow commands on Antigravity (not confirmed to
+expand), per-ticket agents for Jira imports. *Open until someone runs a logged-in `agy`:*
+a deny rule blocking a tool, several turns of the long-lived process, a real quota sample.
+See the [spec](../specs/016-agent-providers/spec.md) and the
+[spike](archive/spikes/2026-11-26-antigravity-headless.md).
+
+- **Antigravity events are shaped as Claude hook JSON (`hook_for`).** The daemon's state
+  machine, inbox and conversation code read Claude-shaped hook payloads, so the Antigravity
+  adapter translates its events into them rather than adding a second path. Accepted for two
+  providers; a third provider is the moment to give the state machine a neutral event type
+  (see D2).
+

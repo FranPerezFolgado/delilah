@@ -39,6 +39,19 @@ pub fn builtin_start(lang: Lang) -> &'static str {
     }
 }
 
+/// Where `/save-session` leaves the notes of a session, relative to the workspace.
+pub const NOTES_DIR: &str = "docs/sessions";
+
+/// What the session that takes over after an agent change is told first: neutral, no
+/// agent's own vocabulary.
+pub fn continue_from_notes(lang: Lang, path: &str) -> String {
+    lang.pick(
+        "Continúa esta tarea desde tus notas en {path}: otra sesión las dejó al cambiar de agente.",
+        "Continue this task from your notes at {path}: a previous session left them when the agent changed.",
+    )
+    .replace("{path}", path)
+}
+
 /// The review step's prompt in the "Spec Kit (`/feature`)" preset (the one place
 /// that names `/review`).
 pub fn review_text(lang: Lang) -> &'static str {
@@ -267,9 +280,84 @@ pub fn refusal_body(lang: Lang, r: Refusal, detail: Value) -> Value {
     Value::Object(body)
 }
 
+/// Words that only mean something to Claude Code; no text Delilah writes for another
+/// agent may carry them (FR-020).
+#[cfg(test)]
+pub(crate) fn assert_agent_neutral(what: &str, text: &str) {
+    let lower = text.to_lowercase();
+    for word in ["claude", "askuserquestion", "todowrite"] {
+        assert!(!lower.contains(word), "{what} names {word}: {text}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// FR-003: the exact text Claude gets, pinned before the provider refactor.
+    #[test]
+    fn golden_claude_prompts() {
+        assert_eq!(
+            builtin_start(Lang::Es),
+            "Trabaja en la tarea {ticket}: {title}."
+        );
+        assert_eq!(
+            builtin_start(Lang::En),
+            "Work on the task {ticket}: {title}."
+        );
+        assert_eq!(
+            review_text(Lang::Es),
+            "/review de la rama de esta tarea. Después aplica los hallazgos confirmados, actualiza la documentación que hayan dejado obsoleta y haz commit. No hagas push ni abras una PR."
+        );
+        assert_eq!(
+            review_text(Lang::En),
+            "/review the branch of this task. Then apply the confirmed findings, update the docs they made stale and commit. Do not push or open a PR."
+        );
+        for lang in [Lang::Es, Lang::En] {
+            assert_eq!(
+                feature_preset(lang),
+                ProjectWorkflow::Phased {
+                    plan: "/feature {task}".into(),
+                    implement: "/orchestrate {spec_dir}".into(),
+                    review: review_text(lang).into(),
+                }
+            );
+        }
+    }
+
+    /// FR-020/SC-006: the shared texts name no Claude-only tool or product, so they
+    /// are the same for every agent and need no per-agent choice.
+    #[test]
+    fn shared_prompts_have_no_claude_only_words() {
+        use crate::autopilot::notes::{autopilot_plan_note, nudge_text, recheck_text, step_note};
+        use delilah_core::Step;
+        let out = std::path::Path::new("/h/tasks/PROJ-1/autopilot/review-s1.json");
+        for lang in [Lang::Es, Lang::En] {
+            let mut all = vec![
+                ("builtin_start", builtin_start(lang).to_string()),
+                (
+                    "continue_from_notes",
+                    continue_from_notes(lang, "docs/sessions/n.md"),
+                ),
+                ("plan note", autopilot_plan_note(lang, "PROJ-1")),
+                ("recheck", recheck_text(lang, out)),
+                ("nudge", nudge_text(lang).to_string()),
+                (
+                    "limit resume",
+                    crate::actions::continue_prompt(lang).to_string(),
+                ),
+                ("autofix", crate::autofix::prompt(lang, 1, &[])),
+            ];
+            for step in [Step::Plan, Step::Implement, Step::Review] {
+                if let Some(n) = step_note(lang, step, out) {
+                    all.push(("step note", n));
+                }
+            }
+            for (what, text) in all {
+                assert_agent_neutral(what, &text);
+            }
+        }
+    }
 
     #[test]
     fn builtin_start_names_the_task_and_has_no_command() {

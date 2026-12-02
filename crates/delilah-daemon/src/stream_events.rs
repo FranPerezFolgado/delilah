@@ -223,7 +223,7 @@ pub(crate) fn arm_fallback(app: &AppState, live: crate::sessions::Live, task: &s
 }
 
 /// Resolves when the process is gone; never for a pump without a process to watch.
-async fn process_exit(runtime: Option<&Runtime>) {
+pub(crate) async fn process_exit(runtime: Option<&Runtime>) {
     match runtime {
         Some(runtime) => runtime.wait().await,
         None => std::future::pending().await,
@@ -391,7 +391,7 @@ fn mentions_limit(subtype: &str, result: Option<&str>) -> bool {
 
 /// The stream's way to the pause the `StopFailure` hook gives a terminal session. Not
 /// twice: a session already paused has been told.
-async fn pause_on_limit(app: &AppState, task: &str, session: &str) {
+pub(crate) async fn pause_on_limit(app: &AppState, task: &str, session: &str) {
     if app
         .sessions
         .get(session)
@@ -400,6 +400,44 @@ async fn pause_on_limit(app: &AppState, task: &str, session: &str) {
         return;
     }
     crate::hooks::limit_hit_from_stream(app, task, session).await;
+}
+
+/// How long a quota of unknown reset time pauses a non-Claude agent's task.
+const QUOTA_RETRY: chrono::Duration = chrono::Duration::hours(1);
+
+/// A non-Claude agent's quota ran out: the same pause, resuming at `resets_at` (or in an
+/// hour when the agent did not say). The pause reads its time from the usage state, so
+/// that is set to a full window for the pause and put back after: the quota belongs to
+/// that agent, and a window left full would pause Claude's tasks (and this agent's own,
+/// with nothing to refresh it) at every turn end.
+pub(crate) async fn pause_on_quota(
+    app: &AppState,
+    task: &str,
+    session: &str,
+    resets_at: Option<chrono::DateTime<Utc>>,
+) {
+    let at = resets_at
+        .filter(|r| *r > Utc::now())
+        .unwrap_or_else(|| Utc::now() + QUOTA_RETRY);
+    let before = app.latest_limits();
+    rate_limit(
+        app,
+        task,
+        Some(LimitWindow {
+            percent: 100,
+            resets_at: at.timestamp(),
+        }),
+        None,
+        None,
+    );
+    pause_on_limit(app, task, session).await;
+    match before {
+        Some(limits) => crate::hooks::record_limits(app, task.to_string(), limits),
+        None => {
+            *app.usage.lock().unwrap() = None;
+            app.emit(crate::events::Topic::Usage);
+        }
+    }
 }
 
 /// The status line never runs in print mode: the stream's rate-limit events feed the
@@ -935,6 +973,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();

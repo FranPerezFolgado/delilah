@@ -1,5 +1,6 @@
 //! Task model and state machine. Pure logic, no I/O.
 
+pub mod agent;
 pub mod branch;
 pub mod hierarchy;
 pub mod model;
@@ -8,6 +9,7 @@ mod spec;
 mod task;
 pub mod workflow;
 
+pub use agent::{AgentKind, PhaseAgents, UnknownAgent};
 pub use model::{AgentModel, PhaseModels};
 pub use project::{
     AutofixDefault, FieldError, MergePreference, Project, ProjectKind, ProjectSettings, ShareMode,

@@ -9,6 +9,7 @@ use std::time::Duration;
 use crate::claude::{self, Launch};
 use crate::pty::PtySession;
 use crate::stream::{StreamEvent, StreamSession};
+use crate::turns::TurnSession;
 use tokio::sync::mpsc;
 
 /// Columns and rows an agent's terminal starts with.
@@ -29,6 +30,8 @@ pub enum RuntimeKind {
 pub enum Runtime {
     Pty(Arc<PtySession>),
     Stream(Arc<StreamSession>),
+    /// One process per turn (Antigravity).
+    Turns(Arc<TurnSession>),
 }
 
 /// `text` with line ends normalised and every control character dropped but newline
@@ -112,6 +115,7 @@ impl Runtime {
         match (self, other) {
             (Runtime::Pty(a), Runtime::Pty(b)) => Arc::ptr_eq(a, b),
             (Runtime::Stream(a), Runtime::Stream(b)) => Arc::ptr_eq(a, b),
+            (Runtime::Turns(a), Runtime::Turns(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -126,6 +130,7 @@ impl Runtime {
                 pty.write(b"\r")
             }
             Runtime::Stream(stream) => stream.send_user(&sanitize_prompt(text)).await,
+            Runtime::Turns(turns) => turns.send_prompt(&sanitize_prompt(text)).await,
         }
     }
 
@@ -134,6 +139,7 @@ impl Runtime {
         match self {
             Runtime::Pty(pty) => pty.write(b"\x1b"),
             Runtime::Stream(stream) => stream.interrupt().await,
+            Runtime::Turns(turns) => turns.stop().await,
         }
     }
 
@@ -144,6 +150,10 @@ impl Runtime {
                 stream.kill();
                 Ok(())
             }
+            Runtime::Turns(turns) => {
+                turns.kill();
+                Ok(())
+            }
         }
     }
 
@@ -151,6 +161,7 @@ impl Runtime {
         match self {
             Runtime::Pty(pty) => pty.has_exited(),
             Runtime::Stream(stream) => stream.has_exited(),
+            Runtime::Turns(turns) => turns.has_exited(),
         }
     }
 
@@ -161,6 +172,7 @@ impl Runtime {
             Runtime::Stream(stream) => {
                 stream.wait().await;
             }
+            Runtime::Turns(turns) => turns.wait().await,
         }
     }
 
@@ -169,7 +181,7 @@ impl Runtime {
     pub fn as_pty(&self) -> Option<&Arc<PtySession>> {
         match self {
             Runtime::Pty(pty) => Some(pty),
-            Runtime::Stream(_) => None,
+            Runtime::Stream(_) | Runtime::Turns(_) => None,
         }
     }
 
@@ -178,7 +190,7 @@ impl Runtime {
     pub fn as_stream(&self) -> Option<&Arc<StreamSession>> {
         match self {
             Runtime::Stream(stream) => Some(stream),
-            Runtime::Pty(_) => None,
+            Runtime::Pty(_) | Runtime::Turns(_) => None,
         }
     }
 }
@@ -389,6 +401,30 @@ mod tests {
             .await
             .unwrap();
         assert!(rt.has_exited());
+    }
+
+    #[tokio::test]
+    async fn turns_runtime_answers_every_method_without_panicking() {
+        let new = || {
+            Arc::new(TurnSession::new(
+                crate::antigravity::TurnLaunch::new("/nonexistent/agy", "/"),
+                None,
+            ))
+        };
+        let rt = Runtime::Turns(new());
+        assert!(rt.as_pty().is_none());
+        assert!(rt.as_stream().is_none());
+        assert!(rt.same(&rt.clone()));
+        assert!(!rt.same(&Runtime::Turns(new())));
+        // the binary does not exist: the prompt can't start a turn
+        assert!(rt.send_prompt("hola").await.is_err());
+        rt.stop().await.unwrap();
+        assert!(!rt.has_exited());
+        rt.kill().unwrap();
+        assert!(rt.has_exited());
+        tokio::time::timeout(Duration::from_secs(5), rt.wait())
+            .await
+            .unwrap();
     }
 
     #[tokio::test]

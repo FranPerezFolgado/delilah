@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use axum::extract::FromRef;
 use chrono::{DateTime, Utc};
@@ -90,6 +90,8 @@ pub struct AppState {
     /// Set when the log grew without the `Activity` view changing; the watcher's tick
     /// announces it.
     pub activity_dirty: Arc<AtomicBool>,
+    /// The last agent-availability probe, refreshed at startup and by `GET /agents?refresh=1`.
+    pub(crate) agents: Arc<RwLock<Option<Arc<Vec<crate::providers::AgentStatus>>>>>,
 }
 
 /// Marks a task's autofix as being evaluated; dropping it lets the next one run.
@@ -160,6 +162,7 @@ impl AppState {
                 crate::activity_log::ActivityLog::new(Utc::now()),
             )),
             activity_dirty: Arc::default(),
+            agents: Arc::default(),
         }
     }
 
@@ -262,6 +265,18 @@ impl AppState {
             _ => 0,
         };
         self.agent_permissions.store(mode, Ordering::Relaxed);
+    }
+
+    /// Stores a fresh agent-availability probe result.
+    pub(crate) fn store_agents(&self, statuses: Arc<Vec<crate::providers::AgentStatus>>) {
+        if let Ok(mut guard) = self.agents.write() {
+            *guard = Some(statuses);
+        }
+    }
+
+    /// Returns the cached probe, or `None` if `detect()` has never run.
+    pub(crate) fn cached_agents(&self) -> Option<Arc<Vec<crate::providers::AgentStatus>>> {
+        self.agents.read().ok()?.clone()
     }
 
     pub fn emit(&self, topic: Topic) {

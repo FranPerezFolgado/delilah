@@ -606,7 +606,27 @@ async fn collect(app: &AppState) -> Result<Vec<InboxItem>, ApiError> {
             TaskStatus::WaitingForUser if !asked.contains(key) => {
                 Some((ItemKind::Waiting, None, "agent-asked"))
             }
-            TaskStatus::PausedByLimit { .. } => Some((ItemKind::Paused, None, "limit-reached")),
+            TaskStatus::PausedByLimit { .. } => {
+                // The agent that ran out: the primary session's (Claude when unset).
+                let agent = app
+                    .store
+                    .open_sessions(Some(key))
+                    .await?
+                    .into_iter()
+                    .find(|s| s.primary)
+                    .and_then(|s| s.agent)
+                    .unwrap_or(delilah_core::AgentKind::Claude);
+                let name = match agent {
+                    delilah_core::AgentKind::Claude => "Claude",
+                    delilah_core::AgentKind::Antigravity => "Antigravity",
+                };
+                let (es, en) = (
+                    format!("{name} llegó al límite de uso"),
+                    format!("{name} reached its usage limit"),
+                );
+                let text = app.lang().pick(&es, &en).to_string();
+                Some((ItemKind::Paused, Some(text), "limit-reached"))
+            }
             TaskStatus::Failed { reason } => Some((ItemKind::Failed, Some(reason.clone()), "fail")),
             TaskStatus::SetupFailed { reason } => {
                 Some((ItemKind::Failed, Some(reason.clone()), "setup-failed"))
@@ -1165,6 +1185,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();
@@ -1412,6 +1433,7 @@ mod tests {
                 read_only: false,
                 conversation: true,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();
@@ -1529,6 +1551,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();
@@ -1985,6 +2008,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: Some(delilah_core::Step::Plan),
+                agent: None,
             })
             .await
             .unwrap();

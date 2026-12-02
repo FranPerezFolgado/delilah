@@ -1,4 +1,4 @@
-import type { Handoff, Session, Step, Task } from "./api";
+import type { AgentKind, Handoff, Session, Step, Task } from "./api";
 import { t } from "./i18n";
 
 export const STEPS: Step[] = ["plan", "implement", "review"];
@@ -17,9 +17,18 @@ const EXTRA_LABELS = { preview: "Preview", pr: "PR" };
 export const stepLabel = (step: ChainStepName) =>
   t((STEP_LABELS as Record<string, string>)[step] ?? (EXTRA_LABELS as Record<string, string>)[step] ?? String(step));
 
-/** The name a session shows in the UI: its step's, else "Claude principal" for the primary claude, else its label. */
+/** The agent's display name ("claude" is also what a session without `agent` runs). */
+export const agentName = (agent?: AgentKind): string => (agent === "antigravity" ? "Antigravity" : "Claude");
+
+/** The name a session shows in the UI: its step's, else "<agent> principal" for the primary agent session, else its label. */
 export const sessionName = (s: Session): string =>
-  s.step ? stepLabel(s.step) : s.primary && s.kind === "claude" ? t("Claude principal") : s.label;
+  s.step
+    ? stepLabel(s.step)
+    : s.primary && s.kind === "claude"
+      ? s.agent === "antigravity"
+        ? t("{agent} principal", { agent: agentName(s.agent) })
+        : t("Claude principal")
+      : s.label;
 
 /** The handoff stages in which its target step is still waiting for the new session. */
 const WAITING: Handoff["stage"][] = ["offered", "saving", "starting", "failed"];

@@ -11,7 +11,7 @@ use delilah_agents::pty::PtySession;
 use delilah_agents::runtime::{self, Runtime, RuntimeKind};
 use delilah_core::hierarchy::{Refusal, TaskKind};
 use delilah_core::workflow::{self, StartRequest, TaskWorkflow};
-use delilah_core::{Event, ProjectKind, Step, Task, TaskKey, TaskStatus};
+use delilah_core::{AgentKind, Event, ProjectKind, Step, Task, TaskKey, TaskStatus};
 use delilah_git::{Deadline, FetchOutcome, GitOptions, RepoBase, WorkspaceSpec};
 use serde::Deserialize;
 use serde_json::json;
@@ -190,6 +190,17 @@ pub struct RunRequest {
     /// phase's (`agent-models`).
     #[serde(default, deserialize_with = "crate::models::present")]
     pub model: Option<Option<delilah_core::AgentModel>>,
+    /// The agent that will run this task. Left out: what a backlog task chose, else Claude.
+    /// 409 `agent_unavailable` / `antigravity_not_allowed` when it cannot run.
+    #[serde(default)]
+    pub agent: Option<Option<delilah_core::AgentKind>>,
+    /// The model for the agent (Antigravity); ignored for Claude.
+    #[serde(default)]
+    pub agent_model: Option<String>,
+    /// The agent of each phase (saving mode only; ignored otherwise). Left out: what a
+    /// backlog task chose.
+    #[serde(default)]
+    pub phase_agents: Option<delilah_core::PhaseAgents>,
 }
 
 pub async fn start_run(
@@ -251,6 +262,14 @@ pub(crate) async fn start_run_with(
             req.project = task.project.clone().unwrap_or_default();
         }
     }
+    // `req.agent`: `None` = inherit, `Some(None)` = clear to Claude, `Some(Some(agy))` = set.
+    let effective_agent = req
+        .agent
+        .or_else(|| existing.as_ref().map(|t| t.agent))
+        .flatten();
+    let effective_agent_or_default = crate::providers::effective_agent(&app, effective_agent).await;
+    crate::providers::check_agent(&app, effective_agent_or_default).await?;
+    crate::providers::check_phase_agents(&app, req.phase_agents.as_ref()).await?;
     let saving_mode = match (req.saving_mode, &existing) {
         (Some(on), _) => on,
         (None, Some(task)) => task.saving_mode,
@@ -486,6 +505,22 @@ pub(crate) async fn start_run_with(
             if let Some(model) = req.model.filter(|&m| m != updated.model) {
                 app.store.set_model(&key, model).await?;
             }
+            // Agent: a request with `agent = Some(x)` overrides the stored one;
+            // `agent_model` and `phase_agents` likewise (the latter only in saving mode).
+            if req.agent.is_some() || req.agent_model.is_some() || req.phase_agents.is_some() {
+                let new_model = req
+                    .agent_model
+                    .as_deref()
+                    .filter(|m| !m.trim().is_empty())
+                    .or(updated.agent_model.as_deref());
+                let phase_agents = match saving_mode {
+                    true => req.phase_agents.or(updated.phase_agents),
+                    false => None,
+                };
+                app.store
+                    .set_agents(&key, effective_agent, phase_agents.as_ref(), new_model)
+                    .await?;
+            }
             updated.notes
         }
         None => {
@@ -502,6 +537,9 @@ pub(crate) async fn start_run_with(
             task.notes = req.notes.clone().filter(|n| !n.trim().is_empty());
             task.start_message = resolved.start_message.clone();
             task.model = req.model.flatten();
+            task.agent = effective_agent;
+            task.agent_model = req.agent_model.clone().filter(|m| !m.trim().is_empty());
+            task.phase_agents = req.phase_agents.filter(|_| saving_mode);
             if crate::branching::is_free(&key) {
                 task.title_source = delilah_core::TitleSource::Initial;
             }
@@ -745,6 +783,7 @@ pub(crate) async fn start_agent(
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await?;
         return Ok(());
@@ -1330,6 +1369,7 @@ fn first_session(
         read_only: false,
         conversation: false,
         step,
+        agent: None,
     };
     (session, prompt)
 }
@@ -1344,9 +1384,35 @@ pub(crate) const FIRST_TURN_TIMEOUT: Duration = Duration::from_secs(60);
 /// flags or its login does so well within it.
 pub(crate) const SETTLE: Duration = Duration::from_millis(700);
 
+/// The agent a session runs: the one stored at spawn, else the one its task and step
+/// resolve to (a project session, an idea conversation or a shell is always Claude's
+/// terminal or a shell).
+pub(crate) async fn session_agent(
+    app: &AppState,
+    session: &SessionRecord,
+) -> Result<AgentKind, ApiError> {
+    if let Some(agent) = session.agent {
+        return Ok(agent);
+    }
+    if session.kind != SessionKind::Claude
+        || session.conversation
+        || project_of(&session.task).is_some()
+    {
+        return Ok(AgentKind::Claude);
+    }
+    Ok(
+        match app.store.get_task(&TaskKey::new(&session.task)).await? {
+            Some(task) => crate::providers::agent_for(app, &task, session.step).await,
+            None => AgentKind::Claude,
+        },
+    )
+}
+
 /// Whether a session runs on a stream (chat mode) rather than a terminal: only a
 /// task's Claude sessions do, when the task has the flag. Project sessions and idea
-/// conversations are always terminals.
+/// conversations are always terminals. An Antigravity session is always a chat: its
+/// turns are a runtime of their own (`Runtime::Turns`) that the chat view drives, so it
+/// reports the chat kind, as the terminal has no meaning for it.
 pub(crate) async fn runtime_kind(
     app: &AppState,
     session: &SessionRecord,
@@ -1356,6 +1422,9 @@ pub(crate) async fn runtime_kind(
         || project_of(&session.task).is_some()
     {
         return Ok(RuntimeKind::Pty);
+    }
+    if session_agent(app, session).await? == AgentKind::Antigravity {
+        return Ok(RuntimeKind::Stream);
     }
     // The session's own runtime wins over the task's flag.
     let chat = match app
@@ -1459,7 +1528,7 @@ pub(crate) struct Spawned {
     runtime: Runtime,
     /// A chat-mode agent's first message and how it is watched; nothing for a terminal
     /// (it has its prompt on the command line) or a resume without a prompt.
-    first: Option<(String, StreamStart)>,
+    first: Option<(String, Option<StreamStart>)>,
     timeout: Duration,
 }
 
@@ -1507,8 +1576,22 @@ impl Spawned {
     /// the real CLI says nothing (not even its `system/init`) before it. An agent that
     /// exits or stays silent fails the start; any failure leaves no session behind.
     pub(crate) async fn send_first(mut self, app: &AppState) -> Result<(), ApiError> {
-        let Some((prompt, mut start)) = self.first.take() else {
+        let Some((prompt, start)) = self.first.take() else {
             return Ok(());
+        };
+        // An Antigravity turn has no first word to wait for; the prompt is stored as it
+        // is sent and a failure comes through its events.
+        let Some(mut start) = start else {
+            crate::conversation_stored::record_user(app, &self.id, &prompt).await;
+            return match self.runtime.send_prompt(&prompt).await {
+                Ok(()) => Ok(()),
+                Err(e) => {
+                    self.discard(app).await;
+                    Err(ApiError::internal(format!(
+                        "cannot send the first message: {e}"
+                    )))
+                }
+            };
         };
         let sent = self
             .runtime
@@ -1661,8 +1744,30 @@ pub(crate) async fn spawn_session(
     guard: bool,
 ) -> Result<Spawned, ApiError> {
     // Nothing to resume if Claude never got a first message: start it afresh.
-    let resume =
+    let claude_resume =
         resume && claude::has_conversation_in(&app.config.claude_projects, workspace, &session.id);
+    // A session with no stored agent that has a Claude conversation is Claude's, whatever
+    // the preference says now; any other is resolved and stored here, once.
+    let mut resolved = session.clone();
+    if resolved.agent.is_none() && claude_resume {
+        resolved.agent = Some(AgentKind::Claude);
+    }
+    let agent = session_agent(app, &resolved).await?;
+    if session.agent != Some(agent) {
+        resolved.agent = Some(agent);
+        sqlx::query("UPDATE sessions SET agent = ? WHERE id = ?")
+            .bind(agent.name())
+            .bind(&session.id)
+            .execute(&app.store.pool)
+            .await
+            .map_err(crate::store::StoreError::from)?;
+    }
+    let session = &resolved;
+    // Antigravity resumes through its own conversation id, not Claude's transcript.
+    let resume = match agent {
+        AgentKind::Antigravity => resume,
+        _ => claude_resume,
+    };
     // No control character reaches the agent's command line.
     let prompt = prompt.map(crate::actions::sanitize_prompt);
     let prompt = prompt.as_deref();
@@ -1673,7 +1778,18 @@ pub(crate) async fn spawn_session(
     let log = task_dir.join(format!("{}-{}.log", session.kind.name(), session.id));
     let spawn_error =
         |e: std::io::Error| ApiError::internal(format!("cannot start the session: {e}"));
+    let mut agy_events = None;
     let (runtime, events) = match session.kind {
+        SessionKind::Claude if agent == AgentKind::Antigravity => {
+            let launch = crate::providers::checked_agy_launch(app, session).await?;
+            let logs = delilah_agents::turns::TurnLogs {
+                stdout: task_dir.join(format!("{}.agy.jsonl", session.id)),
+                stderr: task_dir.join(format!("{}.stderr", session.id)),
+            };
+            let turns = delilah_agents::turns::TurnSession::new(launch, Some(logs));
+            agy_events = turns.take_events();
+            (Runtime::Turns(Arc::new(turns)), None)
+        }
         SessionKind::Claude => {
             let (permission, plugin_dir, append_system_prompt) =
                 launch_flags(session, &app.config, app.agent_permissions());
@@ -1778,6 +1894,12 @@ pub(crate) async fn spawn_session(
         first: None,
         timeout: first_turn_timeout,
     };
+    if let Some(events) = agy_events {
+        crate::agent_events::spawn_pump(app, &session.task, &session.id, events);
+        // No wait for a first word: the process of a turn only exists once a prompt is
+        // sent, and a failed turn reaches the pump as an event.
+        spawned.first = prompt.map(|p| (p.to_string(), None));
+    }
     if let Some(events) = events {
         let started = crate::stream_events::spawn_pump(app, &session.id, &session.task, events);
         let mut start = StreamStart { started, up: false };
@@ -1795,7 +1917,7 @@ pub(crate) async fn spawn_session(
             spawned.discard(app).await;
             return Err(e);
         }
-        spawned.first = prompt.map(|p| (p.to_string(), start));
+        spawned.first = prompt.map(|p| (p.to_string(), Some(start)));
     }
     Ok(spawned)
 }
@@ -2112,6 +2234,7 @@ mod tests {
             read_only: false,
             conversation: false,
             step: None,
+            agent: None,
         }
     }
 
@@ -3310,6 +3433,8 @@ mod tests {
                 model: None,
                 kind: None,
                 parent_task: None,
+                agent: None,
+                agent_model: None,
             },
         )
         .await
@@ -4398,7 +4523,13 @@ mod tests {
             err.message
         );
         let after = app.store.session("conv-1").await.unwrap().unwrap();
-        assert_eq!(after, original, "still the project's, as it was");
+        // spawn_session resolves and stores the agent (Claude) before the rollback; the
+        // restored session has agent: Some(Claude) rather than None.
+        let expected = SessionRecord {
+            agent: Some(delilah_core::AgentKind::Claude),
+            ..original
+        };
+        assert_eq!(after, expected, "still the project's, as it was");
     }
 
     #[tokio::test]
@@ -4810,6 +4941,9 @@ mod tests {
             chat_mode: None,
             ci_autofix: None,
             model: None,
+            agent: None,
+            agent_model: None,
+            phase_agents: None,
         }
     }
 
@@ -5206,5 +5340,320 @@ mod tests {
         assert_eq!(task.status, TaskStatus::Running);
         assert!(!logged(&app, "LIBRE-1"));
         assert!(in_checkout(&app, "LIBRE-1", &repo).await);
+    }
+
+    /// The command line a session got, as the fake `claude` saw it: cwd, arguments and the
+    /// agent-owned environment keys, with the home and the workspace made generic.
+    async fn command_line(
+        app: &AppState,
+        record: &SessionRecord,
+        ws: &std::path::Path,
+        prompt: Option<&str>,
+        resume: bool,
+        seen: &std::path::Path,
+    ) -> String {
+        spawn_session(
+            app,
+            record,
+            ws,
+            prompt,
+            resume,
+            Duration::from_secs(10),
+            Duration::from_millis(100),
+            false,
+        )
+        .await
+        .map_err(|e| e.message)
+        .unwrap();
+        let raw = read_when_there(seen.join("dump.txt")).await;
+        if let Some(live) = app.sessions.get(&record.id) {
+            let _ = live.runtime.kill();
+        }
+        let home = app.config.home.display().to_string();
+        let ws = ws.canonicalize().unwrap().display().to_string();
+        let home = home.strip_prefix("/private").unwrap_or(&home).to_string();
+        let ws = ws.strip_prefix("/private").unwrap_or(&ws).to_string();
+        raw.replace("/private", "")
+            .replace(&ws, "<ws>")
+            .replace(&home, "<home>")
+    }
+
+    /// A fake `claude` that saves its cwd, arguments and the keys of its environment that
+    /// the agent env owns (`TERM`, `COLORTERM`; none of `CLAUDE*`/`DELILAH*` may leak).
+    fn dump_script(seen: &std::path::Path) -> String {
+        let seen = seen.display();
+        format!(
+            "{{ echo \"CWD $(pwd -P)\"; printf 'ARG %s\\n' \"$@\"; \
+             env | cut -d= -f1 | grep -E '^(TERM|COLORTERM|CLAUDE.*|DELILAH.*)$' | sort | sed 's/^/ENV /'; }} > '{seen}/tmp.txt'\n\
+             mv '{seen}/tmp.txt' '{seen}/dump.txt'\nsleep 5"
+        )
+    }
+
+    /// FR-003: the whole Claude command line of every session kind, pinned before the
+    /// provider refactor (program is the fake, so only cwd, arguments and env keys count).
+    #[tokio::test]
+    async fn claude_command_lines_per_session_kind() {
+        let seen = std::env::temp_dir().join(format!("delilah-cmd-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&seen).unwrap();
+        let (app, ws) = chat_app(&dump_script(&seen), false).await;
+        let (chat, _) = chat_app(&dump_script(&seen), true).await;
+        let again = || std::fs::remove_file(seen.join("dump.txt")).unwrap();
+        let mut got: Vec<(&str, String)> = Vec::new();
+
+        // A terminal task: the prompt goes after `--`, Remote Control is off.
+        let record = session("PROJ-1", "Main");
+        got.push((
+            "terminal",
+            command_line(&app, &record, &ws, Some("hola"), false, &seen).await,
+        ));
+        again();
+
+        // A chat task: a stream-json pipe, the prompt goes on stdin, not on the line.
+        got.push((
+            "chat",
+            command_line(&chat, &record, &ws, Some("hola"), false, &seen).await,
+        ));
+        again();
+
+        // An idea conversation: never asks, the plugin and the idea prompt.
+        let mut idea = session("@web", "Idea");
+        idea.conversation = true;
+        got.push((
+            "idea",
+            command_line(&app, &idea, &ws, Some("hola"), false, &seen).await,
+        ));
+        again();
+
+        // A project session: the plugin, no model.
+        let project = session("@web", "Sesión");
+        got.push((
+            "project",
+            command_line(&app, &project, &ws, Some("hola"), false, &seen).await,
+        ));
+        again();
+
+        // Saving mode: each step is its own session, on the model of its phase.
+        for (n, step) in [Step::Plan, Step::Implement, Step::Review]
+            .into_iter()
+            .enumerate()
+        {
+            let mut record = session("PROJ-1", "Paso");
+            record.id = format!("step-{n}");
+            record.step = Some(step);
+            let name = ["step-plan", "step-implement", "step-review"][n];
+            got.push((
+                name,
+                command_line(&app, &record, &ws, Some("hola"), false, &seen).await,
+            ));
+            again();
+        }
+
+        // Resume: `--resume`, and no `--model` (a session with none recorded keeps the
+        // account's default it ran on).
+        let projects = app.config.claude_projects.clone();
+        let transcript =
+            delilah_agents::transcript::transcript_path_under(&projects, &ws, "sess-1").unwrap();
+        std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+        std::fs::write(&transcript, "{}\n").unwrap();
+        got.push((
+            "resume",
+            command_line(&app, &record, &ws, None, true, &seen).await,
+        ));
+        again();
+
+        let expected: [(&str, &str); 8] = [
+            (
+                "terminal",
+                "\
+                CWD <ws>\n\
+                ARG --session-id\n\
+                ARG sess-1\n\
+                ARG --add-dir\n\
+                ARG <home>/tasks/PROJ-1\n\
+                ARG --settings\n\
+                ARG <home>/tasks/PROJ-1/claude-sess-1.json\n\
+                ARG --model\n\
+                ARG opus\n\
+                ARG --permission-mode\n\
+                ARG auto\n\
+                ARG --\n\
+                ARG hola\n\
+                ENV COLORTERM\n\
+                ENV TERM\n\
+                ",
+            ),
+            (
+                "chat",
+                "\
+                CWD <ws>\n\
+                ARG -p\n\
+                ARG --input-format\n\
+                ARG stream-json\n\
+                ARG --output-format\n\
+                ARG stream-json\n\
+                ARG --verbose\n\
+                ARG --include-partial-messages\n\
+                ARG --permission-prompt-tool\n\
+                ARG stdio\n\
+                ARG --session-id\n\
+                ARG sess-1\n\
+                ARG --add-dir\n\
+                ARG <home>/tasks/PROJ-1\n\
+                ARG --settings\n\
+                ARG <home>/tasks/PROJ-1/claude-sess-1.json\n\
+                ARG --model\n\
+                ARG opus\n\
+                ARG --permission-mode\n\
+                ARG auto\n\
+                ",
+            ),
+            (
+                "idea",
+                "\
+                CWD <ws>\n\
+                ARG --session-id\n\
+                ARG sess-1\n\
+                ARG --add-dir\n\
+                ARG <home>/tasks/@web\n\
+                ARG --settings\n\
+                ARG <home>/tasks/@web/claude-sess-1.json\n\
+                ARG --permission-mode\n\
+                ARG dontAsk\n\
+                ARG --setting-sources\n\
+                ARG user\n\
+                ARG --strict-mcp-config\n\
+                ARG --plugin-dir\n\
+                ARG <home>/plugins/delilah\n\
+                ARG --append-system-prompt\n\
+                ARG This is a Delilah idea conversation, shown in a chat view, not a terminal. Follow the task-from-idea skill from the first message. Ask with AskUserQuestion. Never use ExitPlanMode.\n\
+                ARG --\n\
+                ARG hola\n\
+                ENV COLORTERM\n\
+                ENV TERM\n\
+                ",
+            ),
+            (
+                "project",
+                "\
+                CWD <ws>\n\
+                ARG --session-id\n\
+                ARG sess-1\n\
+                ARG --add-dir\n\
+                ARG <home>/tasks/@web\n\
+                ARG --settings\n\
+                ARG <home>/tasks/@web/claude-sess-1.json\n\
+                ARG --permission-mode\n\
+                ARG auto\n\
+                ARG --plugin-dir\n\
+                ARG <home>/plugins/delilah\n\
+                ARG --\n\
+                ARG hola\n\
+                ENV COLORTERM\n\
+                ENV TERM\n\
+                ",
+            ),
+            (
+                "step-plan",
+                "\
+                CWD <ws>\n\
+                ARG --session-id\n\
+                ARG step-0\n\
+                ARG --add-dir\n\
+                ARG <home>/tasks/PROJ-1\n\
+                ARG --settings\n\
+                ARG <home>/tasks/PROJ-1/claude-step-0.json\n\
+                ARG --model\n\
+                ARG opus\n\
+                ARG --permission-mode\n\
+                ARG auto\n\
+                ARG --\n\
+                ARG hola\n\
+                ENV COLORTERM\n\
+                ENV TERM\n\
+                ",
+            ),
+            (
+                "step-implement",
+                "\
+                CWD <ws>\n\
+                ARG --session-id\n\
+                ARG step-1\n\
+                ARG --add-dir\n\
+                ARG <home>/tasks/PROJ-1\n\
+                ARG --settings\n\
+                ARG <home>/tasks/PROJ-1/claude-step-1.json\n\
+                ARG --model\n\
+                ARG sonnet\n\
+                ARG --permission-mode\n\
+                ARG auto\n\
+                ARG --\n\
+                ARG hola\n\
+                ENV COLORTERM\n\
+                ENV TERM\n\
+                ",
+            ),
+            (
+                "step-review",
+                "\
+                CWD <ws>\n\
+                ARG --session-id\n\
+                ARG step-2\n\
+                ARG --add-dir\n\
+                ARG <home>/tasks/PROJ-1\n\
+                ARG --settings\n\
+                ARG <home>/tasks/PROJ-1/claude-step-2.json\n\
+                ARG --model\n\
+                ARG sonnet\n\
+                ARG --permission-mode\n\
+                ARG auto\n\
+                ARG --\n\
+                ARG hola\n\
+                ENV COLORTERM\n\
+                ENV TERM\n\
+                ",
+            ),
+            (
+                "resume",
+                "\
+                CWD <ws>\n\
+                ARG --resume\n\
+                ARG sess-1\n\
+                ARG --add-dir\n\
+                ARG <home>/tasks/PROJ-1\n\
+                ARG --settings\n\
+                ARG <home>/tasks/PROJ-1/claude-sess-1.json\n\
+                ARG --permission-mode\n\
+                ARG auto\n\
+                ENV COLORTERM\n\
+                ENV TERM\n\
+                ",
+            ),
+        ];
+        assert_eq!(got.len(), expected.len());
+        for ((name, text), (want_name, want)) in got.iter().zip(expected) {
+            assert_eq!(*name, want_name);
+            assert_eq!(text, want, "{name}");
+        }
+
+        // A setup session is started by the task and cannot be reopened.
+        let mut setup = session("PROJ-1", "Setup");
+        setup.kind = SessionKind::Setup;
+        let err = spawn_session(
+            &app,
+            &setup,
+            &ws,
+            None,
+            false,
+            Duration::from_secs(1),
+            Duration::from_millis(100),
+            false,
+        )
+        .await
+        .map(|_| ())
+        .unwrap_err();
+        assert_eq!(
+            err.message,
+            "a setup session is started by the task and cannot be reopened"
+        );
     }
 }

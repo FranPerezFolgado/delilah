@@ -10,6 +10,7 @@ import { openExternal } from "../platform";
 import { relativeTime } from "../time";
 import { useBreakpoints } from "../useWidth";
 import { kindOf } from "../vocab";
+import { agentFailureText } from "../agentFailure";
 import "./InboxView.css";
 
 // Where the webview cannot size a textarea to its text, it is done by hand.
@@ -170,7 +171,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                     role="option"
                     selected={idOf(i) === currentId}
                     title={<InboxKind kind={i.kind} />}
-                    sub={<span className="trunc">{i.text ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span>}
+                    sub={<span className="trunc">{agentFailureText(i) ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span>}
                     trailing={i.since && i.kind !== "paused" ? <span className="ib-when">{relativeTime(i.since)}</span> : undefined}
                     onClick={() => {
                       setSelected(idOf(i));
@@ -349,7 +350,7 @@ function Item({ item, nav, projects, onOpenTask, onOpenChanges, onChanged }: { i
             keys
             nav={nav}
             notice={{
-              text: item.kind === "branch" ? t("No se pudo crear la rama: {text}", { text: item.text }) : item.text,
+              text: item.kind === "branch" ? t("No se pudo crear la rama: {text}", { text: item.text }) : agentFailureText(item) ?? item.text,
               onDismiss: view.clearable && item.id ? () => act(() => api.dismissInbox(item.id!)) : undefined,
             }}
           />

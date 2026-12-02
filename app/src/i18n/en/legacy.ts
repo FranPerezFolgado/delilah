@@ -51,7 +51,7 @@ export const EN: Record<string, string> = {
   "Marcada como hecha": "Marked as done",
   "Falló": "Failed",
   "sin proyecto": "no project",
-  "Claude llegó al límite de uso. Se reanuda sola a las {time}; el contexto y el workspace se conservan.": "Claude reached its usage limit. It resumes by itself at {time}; the context and the workspace are kept.",
+  "{agent} llegó al límite de uso. Se reanuda sola a las {time}; el contexto y el workspace se conservan.": "{agent} reached its usage limit. It resumes by itself at {time}; the context and the workspace are kept.",
   "Reanudar ahora": "Resume now",
   "El agente terminó su turno y te espera. Contéstale en su pestaña.": "The agent finished its turn and is waiting for you. Answer it in its tab.",
   "Contestar": "Answer",

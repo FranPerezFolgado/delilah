@@ -22,6 +22,8 @@ use crate::conversation::MAX_MESSAGE_CHARS as MAX_PROMPT_CHARS;
 pub struct SessionView {
     #[serde(flatten)]
     pub record: SessionRecord,
+    /// The agent that runs it; `claude` when none was recorded.
+    pub agent: delilah_core::AgentKind,
     /// Whether its process is running in this daemon now.
     pub live: bool,
     /// Live sessions only.
@@ -212,6 +214,7 @@ async fn open_for(
         read_only,
         conversation,
         step: None,
+        agent: None,
     };
     app.store.create_session(&record).await?;
     let prompt = prompt.as_deref();
@@ -365,6 +368,7 @@ async fn view(app: &AppState, record: SessionRecord) -> SessionView {
         last_message: extras.last_message,
         live: live.is_some(),
         state: live.map(|l| l.state()),
+        agent: record.agent.unwrap_or(delilah_core::AgentKind::Claude),
         record,
     }
 }
@@ -376,7 +380,8 @@ pub(crate) async fn runtime_name(
     live: Option<&crate::sessions::Live>,
 ) -> RuntimeKind {
     match live.filter(|l| !l.runtime.has_exited()) {
-        Some(l) if l.runtime.as_stream().is_some() => RuntimeKind::Stream,
+        // Only a terminal is a pty: a stream and an agent's turns (Antigravity) are chats.
+        Some(l) if l.runtime.as_pty().is_none() => RuntimeKind::Stream,
         Some(_) => RuntimeKind::Pty,
         None => crate::run::runtime_kind(app, record)
             .await
@@ -386,6 +391,42 @@ pub(crate) async fn runtime_name(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn session_payload_agent_is_never_null() {
+        let record = |agent| SessionRecord {
+            id: "s".into(),
+            task: "PROJ-1".into(),
+            kind: SessionKind::Claude,
+            label: "main".into(),
+            primary: true,
+            closed: false,
+            read_only: false,
+            conversation: false,
+            step: None,
+            agent,
+        };
+        let json = |agent| {
+            let r = record(agent);
+            serde_json::to_value(SessionView {
+                agent: r.agent.unwrap_or(delilah_core::AgentKind::Claude),
+                record: r,
+                live: false,
+                state: None,
+                runtime: RuntimeKind::Pty,
+                effective_runtime: RuntimeKind::Pty,
+                runtime_override: None,
+                last_activity_at: None,
+                last_message: None,
+            })
+            .unwrap()
+        };
+        assert_eq!(json(None)["agent"], "claude");
+        assert_eq!(
+            json(Some(delilah_core::AgentKind::Antigravity))["agent"],
+            "antigravity"
+        );
+    }
+
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -446,6 +487,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             };
             app.store.create_session(&record).await.unwrap();
             let mut cmd = CommandBuilder::new("bash");
@@ -568,6 +610,7 @@ mod tests {
             read_only: true,
             conversation: false,
             step: None,
+            agent: None,
         };
         assert_eq!(view(&app, project).await.runtime, RuntimeKind::Pty);
     }

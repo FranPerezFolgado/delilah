@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { api, type Handoff, type Session, type Step, type Task } from "../api";
 import { setLanguage } from "../i18n";
 import { SessionChain } from "./SessionChain";
+import { sessionName } from "../chain";
 
 const task = (handoff: Handoff | null = null): Task => ({
   created_at: "2026-01-01T00:00:00Z", finished_at: null, key: "PROJ-1",
@@ -33,6 +34,17 @@ beforeEach(() => setLanguage("es"));
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe("session tab name", () => {
+  const main = (over: Partial<Session>): Session => ({ ...sess("a", "plan", true), step: null, ...over });
+  it("names the primary after its agent", () => {
+    expect(sessionName(main({}))).toBe("Claude principal");
+    expect(sessionName(main({ agent: "claude" }))).toBe("Claude principal");
+    expect(sessionName(main({ agent: "antigravity" }))).toBe("Antigravity principal");
+    setLanguage("en");
+    expect(sessionName(main({ agent: "antigravity" }))).toBe("Main Antigravity");
+  });
 });
 
 describe("SessionChain", () => {
@@ -116,5 +128,15 @@ describe("SessionChain", () => {
     taskPrs.mockResolvedValue({ account: null, problem: null, prs: [{ id: 1, replaced_by: 2 } as never, { id: 2 } as never] });
     const again = render(<SessionChain task={ap} sessions={sessions} onOpenSession={() => {}} onChanged={() => {}} />);
     await waitFor(() => expect(again.getByLabelText(/^PR, terminada/)).toBeTruthy());
+  });
+
+  it("shows each session's agent (FR-022)", () => {
+    const sessions = [
+      { ...sess("a", "plan", false), agent: "claude" as const },
+      { ...sess("b", "implement", true), agent: "antigravity" as const },
+    ];
+    const { container } = render(<SessionChain task={task()} sessions={sessions} onOpenSession={() => {}} onChanged={() => {}} />);
+    const names = Array.from(container.querySelectorAll(".chain-agent")).map((n) => n.textContent);
+    expect(names).toEqual(["Claude Code", "Antigravity"]);
   });
 });

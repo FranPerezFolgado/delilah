@@ -791,6 +791,7 @@ async fn try_start<L: Launcher>(
         read_only: false,
         conversation: false,
         step: Some(step),
+        agent: None,
     };
     let from = old.as_ref().map(|s| s.id.as_str()).unwrap_or("");
     let new = app
@@ -979,6 +980,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: Some(Step::Plan),
+                agent: None,
             })
             .await
             .unwrap();
@@ -1035,6 +1037,60 @@ mod tests {
             "/check Fix it"
         );
         assert!(step_prompt(Step::Plan, &w, &vars).is_none());
+    }
+
+    #[tokio::test]
+    async fn each_step_session_runs_on_the_agent_of_its_phase() {
+        use delilah_core::{AgentKind, PhaseAgents};
+        let (app, key) = setup().await;
+        app.store
+            .set_agents(
+                &key,
+                None,
+                Some(&PhaseAgents {
+                    plan: Some(AgentKind::Claude),
+                    implement: Some(AgentKind::Antigravity),
+                    review: None,
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+        let launched = Launched::default();
+        try_start(&app, &key, Step::Implement, &ok_launcher(&launched))
+            .await
+            .unwrap();
+        let session = launched.lock().unwrap()[0].0.clone();
+        assert_eq!(session.step, Some(Step::Implement));
+        let agent = crate::run::session_agent(&app, &session)
+            .await
+            .ok()
+            .unwrap();
+        assert_eq!(agent, AgentKind::Antigravity);
+        // The review has no agent of its own: the task's (none: Claude).
+        let review = SessionRecord {
+            step: Some(Step::Review),
+            ..session
+        };
+        let agent = crate::run::session_agent(&app, &review).await.ok().unwrap();
+        assert_eq!(agent, AgentKind::Claude);
+    }
+
+    #[tokio::test]
+    async fn turning_saving_mode_off_clears_the_phase_agents() {
+        use delilah_core::{AgentKind, PhaseAgents};
+        let (app, key) = setup().await;
+        let phases = PhaseAgents {
+            review: Some(AgentKind::Antigravity),
+            ..Default::default()
+        };
+        app.store
+            .set_agents(&key, Some(AgentKind::Claude), Some(&phases), None)
+            .await
+            .unwrap();
+        let task = apply_saving_mode(&app, &key, false).await.ok().unwrap();
+        assert!(task.phase_agents.is_none());
+        assert_eq!(task.agent, Some(AgentKind::Claude));
     }
 
     #[tokio::test]
@@ -1401,6 +1457,7 @@ mod tests {
             read_only: false,
             conversation: false,
             step: Some(Step::Implement),
+            agent: None,
         };
         app.store
             .hand_over(key.as_str(), "plan-1", &new)
@@ -2026,6 +2083,7 @@ mod tests {
             read_only: false,
             conversation: false,
             step: Some(step),
+            agent: None,
         };
         app.store
             .hand_over(key.as_str(), "plan-1", &new)
@@ -2194,5 +2252,29 @@ mod tests {
         let a = autopilot_state(&app, &key).await;
         assert_eq!(a.state, delilah_core::AutopilotState::Paused);
         assert_eq!(a.reason.as_deref(), Some("the session failed"));
+    }
+
+    /// FR-003: the exact handoff texts Claude gets, pinned before the provider refactor.
+    #[test]
+    fn golden_handoff_texts() {
+        use delilah_core::Step;
+        assert_eq!(
+            plan_note(Lang::Es),
+            "Modo ahorro: cuando `tasks.md` esté escrito, para y no implementes; Delilah seguirá en una sesión nueva."
+        );
+        assert_eq!(
+            plan_note(Lang::En),
+            "Saving mode: once `tasks.md` is written, stop and do not implement; Delilah will carry on in a new session."
+        );
+        let labels =
+            |lang| [Step::Plan, Step::Implement, Step::Review].map(|s| step_label(lang, s));
+        assert_eq!(
+            labels(Lang::Es),
+            ["Spec y plan", "Implementación", "Revisión"]
+        );
+        assert_eq!(
+            labels(Lang::En),
+            ["Spec and plan", "Implementation", "Review"]
+        );
     }
 }

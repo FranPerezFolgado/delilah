@@ -9,6 +9,7 @@ import {
 } from "../api";
 import { on } from "../live";
 import { t } from "../i18n";
+import { agentName } from "../chain";
 import { AskCard } from "./AskCard";
 import { foldBackground } from "../backgroundItems";
 import { BackgroundDoneItem } from "./BackgroundDoneItem";
@@ -243,6 +244,8 @@ export function ConversationView({
 
   const guard = (p: Promise<unknown>) =>
     p.then(load, (e) => setError((e as Error).message));
+  const agy = session.agent === "antigravity";
+  const agent = agentName(session.agent);
   const working = session.state === "working";
   // Background work keeps Detener available (and the session takes messages) with no turn running.
   const backgroundRunning = !!progress?.background.some((b) => b.state === "running");
@@ -270,7 +273,7 @@ export function ConversationView({
           )}
         {conv && conv.entries.length === 0 && conv.transcript === "pending" && (
           <div className="muted">
-            {t("Esperando la conversación de Claude…")}
+            {agy ? t("Esperando la conversación de {agent}…", { agent }) : t("Esperando la conversación de Claude…")}
           </div>
         )}
         {conv && conv.entries.length === 0 && conv.transcript === "missing" && (
@@ -326,7 +329,8 @@ export function ConversationView({
             return (
               <div key={e.id} className="conv-marker muted">
                 {e.marker === "compacted" && t("Conversación compactada")}
-                {e.marker === "stopped" && t("Detenida: detuviste a Claude.")}
+                {e.marker === "stopped" &&
+                  (agy ? t("Detenida: detuviste a {agent}.", { agent }) : t("Detenida: detuviste a Claude."))}
               </div>
             );
           }
@@ -414,7 +418,7 @@ export function ConversationView({
       {progress && progress.background.length > 0 && <BackgroundStrip items={progress.background} />}
       {conv?.needs_terminal && (
         <div className="conv-notice">
-          {t("Claude espera en la terminal")}
+          {agy ? t("{agent} espera en la terminal", { agent }) : t("Claude espera en la terminal")}
           <button className="btn" onClick={onOpenTerminal}>
             {t("Abrir terminal")}
           </button>

@@ -62,6 +62,14 @@ pub(crate) async fn answer_question(
     if !is_task(key) {
         return None;
     }
+    // An agent that asks no questions (FR-021) has none to answer or to pause on: the
+    // flow carries on and no card waits.
+    if !crate::providers::session_capabilities(app, session)
+        .await
+        .questions
+    {
+        return Some(Map::new());
+    }
     let task = app.store.get_task(key).await.ok()??;
     if !is_running(&task) {
         return None;
@@ -84,4 +92,42 @@ pub(crate) async fn answer_question(
         }
     }
     Some(answers)
+}
+
+#[cfg(test)]
+mod tests {
+    use delilah_core::AgentKind;
+    use serde_json::json;
+
+    use super::*;
+    use crate::store_sessions::{SessionKind, SessionRecord};
+
+    #[tokio::test]
+    async fn an_agent_without_questions_never_waits_for_a_card() {
+        let config = crate::config::Config {
+            home: std::env::temp_dir().join(format!("delilah-ask-{}", uuid::Uuid::new_v4())),
+            ..crate::config::Config::test_defaults()
+        };
+        let app = AppState::new(crate::store::Store::in_memory().await.unwrap(), config);
+        let record = SessionRecord {
+            id: "s-1".into(),
+            task: "PROJ-1".into(),
+            kind: SessionKind::Claude,
+            label: "Principal".into(),
+            primary: true,
+            closed: false,
+            read_only: false,
+            conversation: false,
+            step: None,
+            agent: Some(AgentKind::Antigravity),
+        };
+        let task = delilah_core::Task::new(TaskKey::new("PROJ-1"), "t", "project");
+        app.store.create_task(&task).await.unwrap();
+        app.store.create_session(&record).await.unwrap();
+        // No recommended option, which would pause a Claude autopilot and show a card.
+        let questions =
+            json!([{ "question": "Which?", "options": [{ "label": "a" }, { "label": "b" }] }]);
+        let answers = answer_question(&app, &TaskKey::new("PROJ-1"), "s-1", &questions).await;
+        assert_eq!(answers, Some(Map::new()));
+    }
 }

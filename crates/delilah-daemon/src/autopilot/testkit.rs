@@ -73,6 +73,7 @@ pub(crate) async fn ready_task(
             read_only: false,
             conversation: false,
             step: Some(Step::Review),
+            agent: None,
         })
         .await
         .unwrap();
@@ -241,6 +242,7 @@ pub(crate) async fn session(app: &AppState, id: &str, step: Step) {
             read_only: false,
             conversation: false,
             step: Some(step),
+            agent: None,
         })
         .await
         .unwrap();

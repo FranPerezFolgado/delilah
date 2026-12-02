@@ -146,6 +146,14 @@ pub fn layout(root: &Path, opts: &EnvOptions) -> std::io::Result<()> {
         ),
     )?;
     write_exec(
+        &root.join("bin/agy-fake"),
+        &format!(
+            "#!/bin/sh\nexec {} --fake-dir {} \"$@\"\n",
+            sh_quote(target_dir().join("fake-agy").display()),
+            sh_quote(format!("{r}/fake"))
+        ),
+    )?;
+    write_exec(
         &root.join("bin/gh-fake"),
         &format!(
             "#!/bin/sh\nFAKE_GH_DIR={} exec {} \"$@\"\n",
@@ -164,6 +172,7 @@ pub fn layout(root: &Path, opts: &EnvOptions) -> std::io::Result<()> {
     )?;
     for (dir, name) in [
         ("tripwire", "claude"),
+        ("tripwire", "agy"),
         ("tripwire", "gh"),
         ("tripwire-gh", "gh"),
     ] {
@@ -243,6 +252,7 @@ fn daemon_env_from(
         if !opts.no_agent_bin {
             set("DELILAH_AGENT_BIN", format!("{r}/bin/claude-fake"));
         }
+        set("DELILAH_AGY_BIN", format!("{r}/bin/agy-fake"));
         set("DELILAH_CLAUDE_BIN", format!("{r}/bin/claude-oneshot"));
         set("DELILAH_GH_BIN", format!("{r}/bin/gh-fake"));
     }
@@ -645,6 +655,7 @@ mod tests {
             [
                 "DELILAH_ADDR",
                 "DELILAH_AGENT_BIN",
+                "DELILAH_AGY_BIN",
                 "DELILAH_ALLOW_FILE_PROTOCOL",
                 "DELILAH_CLAUDE_BIN",
                 "DELILAH_GH_BIN",
@@ -664,6 +675,7 @@ mod tests {
         assert_eq!(env["DELILAH_HOME"], "/tmp/x/delilah");
         assert_eq!(env["DELILAH_ADDR"], "127.0.0.1:9999");
         assert_eq!(env["DELILAH_AGENT_BIN"], "/tmp/x/bin/claude-fake");
+        assert_eq!(env["DELILAH_AGY_BIN"], "/tmp/x/bin/agy-fake");
         assert_eq!(env["DELILAH_CLAUDE_BIN"], "/tmp/x/bin/claude-oneshot");
         assert_eq!(env["DELILAH_GH_BIN"], "/tmp/x/bin/gh-fake");
         assert_eq!(env["DELILAH_SECRETS"], "memory");

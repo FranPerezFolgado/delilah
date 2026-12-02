@@ -344,6 +344,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: Some(delilah_core::Step::Plan),
+                agent: None,
             })
             .await
             .unwrap();

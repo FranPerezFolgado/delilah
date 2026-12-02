@@ -60,6 +60,34 @@ export interface ModelSuggestion {
   source: "heuristic" | "claude";
 }
 
+/** The coding agent behind a task or session. */
+export type AgentKind = "claude" | "antigravity";
+/** Per-phase agents (saving mode only); a phase without an entry uses the task's `agent`. */
+export interface PhaseAgents { plan?: AgentKind; implement?: AgentKind; review?: AgentKind }
+export const AGENT_KINDS: AgentKind[] = ["claude", "antigravity"];
+
+/** One agent's CLI as `GET /api/v1/agents` reports it. */
+export interface AgentStatus {
+  agent: AgentKind;
+  available: boolean;
+  version?: string;
+  /** Why it is not available (CLI not found, failed probe). */
+  reason?: string;
+}
+export type AgentsStatus = AgentStatus[];
+
+/** The `antigravity` preference. */
+export interface AntigravityPrefs {
+  /** Off by default: Antigravity sessions are refused until the user opts in. */
+  allow_unattended: boolean;
+  /** 0 = no limit. */
+  turn_limit_minutes: number;
+  model?: string | null;
+  effort?: string | null;
+}
+/** What the preference holds until it is saved. */
+export const DEFAULT_ANTIGRAVITY_PREFS: AntigravityPrefs = { allow_unattended: false, turn_limit_minutes: 120, model: null, effort: null };
+
 export interface Task {
   key: string;
   /** When the task was created (RFC 3339). */
@@ -73,6 +101,12 @@ export interface Task {
   /** The first message when `workflow` is `prompt`; null otherwise. */
   start_message?: string | null;
   phase: string | null;
+  /** The agent that runs the task; the daemon always sends it ("claude" when none was chosen). */
+  agent?: AgentKind;
+  /** Per-phase agents; absent when the task has none. */
+  phase_agents?: PhaseAgents;
+  /** The model of a non-Claude agent (free text); absent for Claude. */
+  agent_model?: string;
   status: TaskStatus;
   /** What the user keeps with the task; handed to the agent on start. */
   notes?: string | null;
@@ -244,6 +278,12 @@ export interface NewBacklogTask {
   saving_mode?: boolean;
   /** Absent or null: follow Settings. */
   model?: AgentModel | null;
+  /** Absent: the `default-agent` preference. 409 `agent_unavailable` / `antigravity_not_allowed`. */
+  agent?: AgentKind;
+  /** The model of a non-Claude agent (free text). */
+  agent_model?: string;
+  /** Saving-mode tasks only. */
+  phase_agents?: PhaseAgents;
   /** Implies saving mode. */
   autopilot?: boolean;
   /** Absent: the project's default. */
@@ -266,6 +306,11 @@ export interface BacklogChange {
   saving_mode?: boolean;
   /** Absent: unchanged; null: back to following Settings. */
   model?: AgentModel | null;
+  /** Backlog only; 409 `agent_unavailable` / `antigravity_not_allowed`. */
+  agent?: AgentKind;
+  agent_model?: string;
+  /** Saving-mode tasks only; the whole set replaces the stored one (a phase left out uses the task's agent). */
+  phase_agents?: PhaseAgents;
   /** Implies saving mode. */
   autopilot?: boolean;
   /** Absent: the project's default. */
@@ -292,6 +337,12 @@ export interface RunRequest {
   saving_mode?: boolean;
   /** Absent: a backlog task keeps its own; null: follow Settings; a value sets it. */
   model?: AgentModel | null;
+  /** Absent: the `default-agent` preference. 409 `agent_unavailable` / `antigravity_not_allowed`. */
+  agent?: AgentKind;
+  /** The model of a non-Claude agent (free text). */
+  agent_model?: string;
+  /** Saving-mode tasks only. */
+  phase_agents?: PhaseAgents;
   /** Implies saving mode. */
   autopilot?: boolean;
   /** Absent: the project's default. */
@@ -461,6 +512,8 @@ export interface Session {
   conversation: boolean;
   /** The saving-mode step it works on, if any. */
   step: Step | null;
+  /** The agent that runs it; the daemon always sends it ("claude" when none was recorded). */
+  agent?: AgentKind;
   /** The live process's runtime, else the one it would launch with. "stream": chat mode, no terminal. */
   runtime?: "pty" | "stream";
   /** What the next launch uses: `runtime_override`, else the task's chat mode. */
@@ -1019,6 +1072,13 @@ export const api = {
   jiraIssues: (who: JiraWho, progress: JiraProgress, sprint: JiraSprintFilter) =>
     request<JiraIssue[]>(`/api/v1/jira/issues?who=${who}&progress=${progress}&sprint=${sprint}`),
   sessions: () => request<Session[]>("/api/v1/sessions"),
+  /** The agents' CLIs; `refresh` probes them again instead of using the daemon's cache. */
+  getAgents: (refresh = false) => request<AgentsStatus>(`/api/v1/agents${refresh ? "?refresh=1" : ""}`),
+  /** Moves the task to another agent: a new primary session continues from its notes.
+   *  Resolves to `{ session }`, the id of that new session.
+   *  409 `busy`, `agent_unavailable` or `antigravity_not_allowed`; 400 when it is already that agent's. */
+  setTaskAgent: (key: string, agent: AgentKind, model?: string) =>
+    post<{ session: string }>(`/api/v1/tasks/${key}/agent`, { agent, ...(model ? { model } : {}) }),
   preference: <T>(key: string) => request<T | null>(`/api/v1/preferences/${key}`),
   // Rejects (400) a bad key, a value over 64 KiB, and for `agent-permissions` anything
   // but "auto" | "default"; the stored value is kept.

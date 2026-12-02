@@ -8,8 +8,8 @@ use std::str::FromStr;
 use chrono::{DateTime, Utc};
 use delilah_core::hierarchy::TaskKind;
 use delilah_core::{
-    AgentModel, Autopilot, Event, Handoff, Task, TaskKey, TaskStatus, TaskView, TitleSource,
-    TransitionError,
+    AgentKind, AgentModel, Autopilot, Event, Handoff, PhaseAgents, Task, TaskKey, TaskStatus,
+    TaskView, TitleSource, TransitionError,
 };
 use serde::Serialize;
 use sqlx::Row;
@@ -55,7 +55,7 @@ pub struct Store {
 }
 
 /// The columns of a task row and the join they need; callers add `WHERE`/`ORDER BY`.
-const TASK_SELECT: &str = "SELECT t.key, t.title, t.project, t.workflow, t.start_message, t.phase, t.status, t.notes, t.in_checkout, t.saving_mode, t.handoff, t.autopilot, t.title_source, t.previous_title, t.branch_error, t.view, t.chat_mode, t.ci_autofix, t.allowed_tools, t.model, t.kind, t.parent_task, t.created_at, NULLIF(w.branch, '') AS branch, (SELECT e.at FROM task_events e WHERE e.task_key = t.key AND json_extract(e.event, '$.type') IN ('mark-done', 'agent-finished') ORDER BY e.id DESC LIMIT 1) AS done_at
+const TASK_SELECT: &str = "SELECT t.key, t.title, t.project, t.workflow, t.start_message, t.phase, t.status, t.notes, t.in_checkout, t.saving_mode, t.handoff, t.autopilot, t.title_source, t.previous_title, t.branch_error, t.view, t.chat_mode, t.ci_autofix, t.allowed_tools, t.model, t.agent, t.phase_agents, t.agent_model, t.kind, t.parent_task, t.created_at, NULLIF(w.branch, '') AS branch, (SELECT e.at FROM task_events e WHERE e.task_key = t.key AND json_extract(e.event, '$.type') IN ('mark-done', 'agent-finished') ORDER BY e.id DESC LIMIT 1) AS done_at
      FROM tasks t LEFT JOIN workspaces w ON w.task_key = t.key";
 
 impl Store {
@@ -114,7 +114,7 @@ impl Store {
 
     pub async fn get_task(&self, key: &TaskKey) -> Result<Option<Task>, StoreError> {
         let row = sqlx::query(
-            "SELECT t.key, t.title, t.project, t.workflow, t.start_message, t.phase, t.status, t.notes, t.in_checkout, t.saving_mode, t.handoff, t.autopilot, t.title_source, t.previous_title, t.branch_error, t.view, t.chat_mode, t.ci_autofix, t.allowed_tools, t.model, t.kind, t.parent_task, t.created_at, NULLIF(w.branch, '') AS branch, (SELECT e.at FROM task_events e WHERE e.task_key = t.key AND json_extract(e.event, '$.type') IN ('mark-done', 'agent-finished') ORDER BY e.id DESC LIMIT 1) AS done_at
+            "SELECT t.key, t.title, t.project, t.workflow, t.start_message, t.phase, t.status, t.notes, t.in_checkout, t.saving_mode, t.handoff, t.autopilot, t.title_source, t.previous_title, t.branch_error, t.view, t.chat_mode, t.ci_autofix, t.allowed_tools, t.model, t.agent, t.phase_agents, t.agent_model, t.kind, t.parent_task, t.created_at, NULLIF(w.branch, '') AS branch, (SELECT e.at FROM task_events e WHERE e.task_key = t.key AND json_extract(e.event, '$.type') IN ('mark-done', 'agent-finished') ORDER BY e.id DESC LIMIT 1) AS done_at
              FROM tasks t LEFT JOIN workspaces w ON w.task_key = t.key WHERE t.key = ?",
         )
         .bind(key.as_str())
@@ -212,10 +212,11 @@ impl Store {
     }
 
     /// Turns saving mode on or off for a task, whatever state it is in. Turning it
-    /// off also turns autopilot off, which needs it.
+    /// off also turns autopilot off, which needs it, and drops the per-phase agents
+    /// (they exist only with saving mode).
     pub async fn set_saving_mode(&self, key: &TaskKey, on: bool) -> Result<(), StoreError> {
         let updated = sqlx::query(
-            "UPDATE tasks SET saving_mode = ?1, autopilot = CASE WHEN ?1 THEN autopilot END, updated_at = ?2 WHERE key = ?3",
+            "UPDATE tasks SET saving_mode = ?1, autopilot = CASE WHEN ?1 THEN autopilot END, phase_agents = CASE WHEN ?1 THEN phase_agents END, updated_at = ?2 WHERE key = ?3",
         )
             .bind(on)
             .bind(Utc::now().to_rfc3339())
@@ -272,6 +273,32 @@ impl Store {
             .bind(key.as_str())
             .execute(&self.pool)
             .await?;
+        if updated.rows_affected() == 0 {
+            return Err(StoreError::NotFound(key.clone()));
+        }
+        self.get_task(key)
+            .await?
+            .ok_or_else(|| StoreError::NotFound(key.clone()))
+    }
+
+    /// Sets the task's agent, per-phase agents and agent model in one write; returns the task.
+    pub async fn set_agents(
+        &self,
+        key: &TaskKey,
+        agent: Option<AgentKind>,
+        phase_agents: Option<&PhaseAgents>,
+        agent_model: Option<&str>,
+    ) -> Result<Task, StoreError> {
+        let updated = sqlx::query(
+            "UPDATE tasks SET agent = ?, phase_agents = ?, agent_model = ?, updated_at = ? WHERE key = ?",
+        )
+        .bind(agent.map(AgentKind::name))
+        .bind(phase_agents.map(serde_json::to_string).transpose()?)
+        .bind(agent_model)
+        .bind(Utc::now().to_rfc3339())
+        .bind(key.as_str())
+        .execute(&self.pool)
+        .await?;
         if updated.rows_affected() == 0 {
             return Err(StoreError::NotFound(key.clone()));
         }
@@ -620,7 +647,7 @@ impl Store {
         // first's result, instead of the second failing with SQLITE_BUSY.
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let row = sqlx::query(
-            "SELECT t.key, t.title, t.project, t.workflow, t.start_message, t.phase, t.status, t.notes, t.in_checkout, t.saving_mode, t.handoff, t.autopilot, t.title_source, t.previous_title, t.branch_error, t.view, t.chat_mode, t.ci_autofix, t.allowed_tools, t.model, t.kind, t.parent_task, t.created_at, NULLIF(w.branch, '') AS branch, (SELECT e.at FROM task_events e WHERE e.task_key = t.key AND json_extract(e.event, '$.type') IN ('mark-done', 'agent-finished') ORDER BY e.id DESC LIMIT 1) AS done_at
+            "SELECT t.key, t.title, t.project, t.workflow, t.start_message, t.phase, t.status, t.notes, t.in_checkout, t.saving_mode, t.handoff, t.autopilot, t.title_source, t.previous_title, t.branch_error, t.view, t.chat_mode, t.ci_autofix, t.allowed_tools, t.model, t.agent, t.phase_agents, t.agent_model, t.kind, t.parent_task, t.created_at, NULLIF(w.branch, '') AS branch, (SELECT e.at FROM task_events e WHERE e.task_key = t.key AND json_extract(e.event, '$.type') IN ('mark-done', 'agent-finished') ORDER BY e.id DESC LIMIT 1) AS done_at
              FROM tasks t LEFT JOIN workspaces w ON w.task_key = t.key WHERE t.key = ?",
         )
         .bind(key.as_str())
@@ -683,8 +710,8 @@ pub(crate) async fn insert_task<'e>(
 ) -> Result<(), StoreError> {
     let now = Utc::now().to_rfc3339();
     let result = sqlx::query(
-        "INSERT INTO tasks (key, title, project, workflow, start_message, phase, status, notes, in_checkout, saving_mode, handoff, autopilot, title_source, previous_title, branch_error, view, chat_mode, ci_autofix, allowed_tools, model, kind, parent_task, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO tasks (key, title, project, workflow, start_message, phase, status, notes, in_checkout, saving_mode, handoff, autopilot, title_source, previous_title, branch_error, view, chat_mode, ci_autofix, allowed_tools, model, agent, phase_agents, agent_model, kind, parent_task, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(task.key.as_str())
     .bind(&task.title)
@@ -706,6 +733,9 @@ pub(crate) async fn insert_task<'e>(
     .bind(task.ci_autofix)
     .bind(allowed_tools_json(&task.allowed_tools)?)
     .bind(task.model.map(AgentModel::name))
+    .bind(task.agent.map(AgentKind::name))
+    .bind(task.phase_agents.as_ref().map(serde_json::to_string).transpose()?)
+    .bind(&task.agent_model)
     .bind(kind_name(task.kind))
     .bind(task.parent_task.as_ref().map(TaskKey::as_str))
     .bind(task.created_at.to_rfc3339())
@@ -866,6 +896,14 @@ fn task_from_row(row: &SqliteRow) -> Result<Task, StoreError> {
             .try_get::<Option<String>, _>("model")?
             .as_deref()
             .and_then(AgentModel::parse),
+        // NULL or an unknown name (a newer daemon's) reads as Claude.
+        agent: row
+            .try_get::<Option<String>, _>("agent")?
+            .and_then(|a| a.parse().ok()),
+        phase_agents: row
+            .try_get::<Option<String>, _>("phase_agents")?
+            .and_then(|json| serde_json::from_str(&json).ok()),
+        agent_model: row.try_get("agent_model")?,
         kind: kind_from_name(&row.try_get::<String, _>("kind")?)?,
         parent_task: row
             .try_get::<Option<String>, _>("parent_task")?
@@ -966,6 +1004,49 @@ mod tests {
 
     fn task(key: &str) -> Task {
         Task::new(TaskKey::new(key), "Card retries", "project")
+    }
+
+    #[tokio::test]
+    async fn agent_fields_default_to_claude_and_round_trip() {
+        let store = Store::in_memory().await.unwrap();
+        store.create_task(&task("PROJ-1")).await.unwrap();
+        let got = store
+            .get_task(&TaskKey::new("PROJ-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (got.agent, got.phase_agents, got.agent_model),
+            (None, None, None)
+        );
+
+        let mut t = task("PROJ-2");
+        t.agent = Some(AgentKind::Antigravity);
+        t.phase_agents = Some(PhaseAgents {
+            review: Some(AgentKind::Claude),
+            ..Default::default()
+        });
+        t.agent_model = Some("gemini-x".into());
+        store.create_task(&t).await.unwrap();
+        let got = store.get_task(&t.key).await.unwrap().unwrap();
+        assert_eq!(got.agent, t.agent);
+        assert_eq!(got.phase_agents, t.phase_agents);
+        assert_eq!(got.agent_model, t.agent_model);
+        let listed = store.list_tasks().await.unwrap();
+        assert_eq!(listed[1].agent, Some(AgentKind::Antigravity));
+
+        let back = store
+            .set_agents(&t.key, Some(AgentKind::Claude), None, None)
+            .await
+            .unwrap();
+        assert_eq!(back.agent, Some(AgentKind::Claude));
+        assert!(back.phase_agents.is_none() && back.agent_model.is_none());
+        assert!(matches!(
+            store
+                .set_agents(&TaskKey::new("NOPE-1"), None, None, None)
+                .await,
+            Err(StoreError::NotFound(_))
+        ));
     }
 
     #[tokio::test]
@@ -1138,6 +1219,40 @@ mod tests {
             .unwrap();
         assert!(!t.chat_mode);
         assert!(t.allowed_tools.is_empty());
+    }
+
+    #[tokio::test]
+    async fn migration_0028_leaves_existing_rows_as_claude() {
+        let options = SqliteConnectOptions::from_str("sqlite::memory:").unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap();
+        let mut old = sqlx::migrate!("./migrations");
+        old.migrations = old
+            .migrations
+            .iter()
+            .filter(|m| m.version <= 27)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        old.run(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO tasks (key, title, project, workflow, phase, status, created_at, updated_at)
+             VALUES ('OLD-1', 'Old', NULL, 'feature', 'backlog', '{\"type\":\"queued\"}', 'x', 'x')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let store = Store::connect(pool).await.unwrap();
+        let t = store
+            .get_task(&TaskKey::new("OLD-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((t.agent, t.phase_agents, t.agent_model), (None, None, None));
     }
 
     #[tokio::test]
@@ -1764,6 +1879,27 @@ mod tests {
         store.set_saving_mode(&key, true).await.unwrap();
         assert!(store.get_task(&key).await.unwrap().unwrap().saving_mode);
 
+        // Per-phase agents live only with saving mode: turning it off clears them, the
+        // task's own agent stays (FR-016).
+        let phases = PhaseAgents {
+            implement: Some(AgentKind::Antigravity),
+            ..Default::default()
+        };
+        store
+            .set_agents(&key, Some(AgentKind::Claude), Some(&phases), None)
+            .await
+            .unwrap();
+        store.set_saving_mode(&key, true).await.unwrap();
+        assert_eq!(
+            store.get_task(&key).await.unwrap().unwrap().phase_agents,
+            Some(phases)
+        );
+        store.set_saving_mode(&key, false).await.unwrap();
+        let off = store.get_task(&key).await.unwrap().unwrap();
+        assert!(off.phase_agents.is_none());
+        assert_eq!(off.agent, Some(AgentKind::Claude));
+        store.set_saving_mode(&key, true).await.unwrap();
+
         let handoff = Handoff {
             to: Step::Implement,
             stage: HandoffStage::Offered,
@@ -2079,6 +2215,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();

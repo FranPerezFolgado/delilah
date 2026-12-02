@@ -422,6 +422,296 @@ impl Sessions {
     }
 }
 
+/// At daemon start (FR-012a): an Antigravity session whose task is running but whose turn
+/// died with the previous daemon fails its turn as "interrupted". Its conversation id is
+/// saved, so reopening the task resumes it. Sessions with a live process are untouched.
+pub async fn recover_interrupted_agy(
+    app: &crate::state::AppState,
+) -> Result<(), crate::store::StoreError> {
+    use delilah_core::TaskStatus;
+    for task in app.store.list_tasks().await? {
+        if task.status != TaskStatus::Running {
+            continue;
+        }
+        let Some(session) = app.store.primary_session(task.key.as_str()).await? else {
+            continue;
+        };
+        if session.closed
+            || session.agent != Some(delilah_core::AgentKind::Antigravity)
+            || app.sessions.get(&session.id).is_some()
+        {
+            continue;
+        }
+        let hook = serde_json::json!({
+            "hook_event_name": "StopFailure",
+            "error": "interrupted",
+            "source": "restart",
+        });
+        crate::hooks::apply_signal(
+            app.clone(),
+            task.key.as_str(),
+            Some(&session.id),
+            delilah_agents::events::Signal::TurnFailed,
+            &hook,
+        )
+        .await;
+    }
+    Ok(())
+}
+
+/// How long the old session gets to write its notes before the change is refused.
+const SAVE_NOTES_WAIT: std::time::Duration = std::time::Duration::from_secs(300);
+/// How often the end of that turn is looked for.
+const SAVE_NOTES_POLL: std::time::Duration = std::time::Duration::from_millis(50);
+/// How long the stopped session gets to exit before the new one is launched.
+const KILL_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// `POST /api/v1/tasks/{key}/agent` body `{agent, model?}` → 202 `{session}` (the id of
+/// the new primary session).
+///
+/// Follows the handoff (research D9): types `/save-session` into the live primary
+/// (if the `save-notes` preference is on), waits for its turn to end, stops it, sets the
+/// task's agent and model, and starts a new primary session for the same step with a
+/// neutral "continue from your notes" prompt. The old session stays listed as a finished tab, off the step.
+/// If the new session cannot start, the task goes back to its previous agent, model and
+/// primary session, and the error is returned.
+///
+/// 400 when the agent is unknown or already the task's, 409 `busy` when the task cannot
+/// be interrupted, 409 `agent_unavailable` / `antigravity_not_allowed` when the agent
+/// cannot be started.
+pub async fn change_agent(
+    axum::extract::State(app): axum::extract::State<crate::state::AppState>,
+    axum::extract::Path(key): axum::extract::Path<String>,
+    axum::Json(req): axum::Json<ChangeAgentRequest>,
+) -> Result<(axum::http::StatusCode, axum::Json<serde_json::Value>), crate::api::ApiError> {
+    use crate::api::ApiError;
+    use delilah_core::{HandoffStage, TaskKey};
+
+    let agent: delilah_core::AgentKind = req.agent.parse().map_err(|_| {
+        ApiError::bad_request_reason(
+            format!(
+                "`{}` is not an agent: use \"claude\" or \"antigravity\"",
+                req.agent
+            ),
+            "unknown_agent",
+        )
+    })?;
+    let model = req.model.filter(|m| !m.trim().is_empty());
+    if let Some(m) = &model {
+        crate::providers::validate_arg("model", m)?;
+    }
+    let task_key = TaskKey::new(&key);
+    let task = app
+        .store
+        .get_task(&task_key)
+        .await?
+        .ok_or_else(|| crate::store::StoreError::NotFound(task_key.clone()))?;
+
+    // The effective agent for the task (default-agent pref falls back to Claude).
+    let current_agent = crate::providers::agent_for(&app, &task, None).await;
+    if current_agent == agent {
+        return Err(ApiError::bad_request(format!(
+            "the task already uses {}: nothing to change",
+            agent.name()
+        )));
+    }
+
+    // The target must be able to start before anything is touched.
+    crate::providers::check_switch_target(&app, agent).await?;
+
+    // Busy: a handoff mid-stage (Saving or Starting) is uninterruptible.
+    if matches!(
+        &task.handoff,
+        Some(h) if matches!(h.stage, HandoffStage::Saving | HandoffStage::Starting)
+    ) {
+        return Err(ApiError::conflict_reason(
+            "a handoff is in progress: wait for it to finish",
+            "busy",
+        ));
+    }
+
+    // Busy: the primary live session is working, waiting for a question, or has a
+    // pending permission ask, or has background work running.
+    let old = app.store.primary_session(&key).await?.filter(|s| !s.closed);
+    let mut live = old.as_ref().and_then(|s| app.sessions.get(&s.id));
+    if let (Some(old), Some(live)) = (&old, &live) {
+        if live.progress().has_background() {
+            return Err(ApiError::conflict_reason(
+                "background work is running: wait for it to finish or press Stop",
+                "busy",
+            ));
+        }
+        let ask_waiting = app.asks.has_session(&old.id) || app.permissions.has_session(&old.id);
+        if live.state() == LiveState::Working || ask_waiting {
+            return Err(ApiError::conflict_reason(
+                "the agent is working: wait for the turn to end or press Stop",
+                "busy",
+            ));
+        }
+    }
+    let ws = crate::owners::workspace(&app, &key)
+        .await
+        .map_err(|_| ApiError::conflict(format!("{key} has no workspace (archived?)")))?;
+
+    // Ask the old session for its notes and wait for that turn to end. Typing marks it
+    // as working, so a second change (or any other) is refused as busy meanwhile.
+    let save_notes = app
+        .store
+        .setting::<serde_json::Value>("pref:save-notes")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    if save_notes && let Some(l) = &live {
+        crate::actions::type_prompt(l, "/save-session").await?;
+        let deadline = tokio::time::Instant::now() + SAVE_NOTES_WAIT;
+        loop {
+            // The session ended (or exited) on its own: nothing more to wait for.
+            match app
+                .sessions
+                .get(&old.as_ref().map(|s| s.id.clone()).unwrap_or_default())
+            {
+                Some(l) if l.state() == LiveState::Working => {}
+                _ => break,
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err(ApiError::conflict_reason(
+                    "the session did not finish saving its notes: try again or press Stop",
+                    "busy",
+                ));
+            }
+            tokio::time::sleep(SAVE_NOTES_POLL).await;
+        }
+        live = old.as_ref().and_then(|s| app.sessions.get(&s.id));
+    }
+
+    // Set the agent (the model is reset unless one is given) and remember how it was.
+    app.store
+        .set_agents(
+            &task_key,
+            Some(agent),
+            task.phase_agents.as_ref(),
+            model.as_deref(),
+        )
+        .await?;
+    let restore = |app: crate::state::AppState| {
+        let (task, task_key) = (task.clone(), task_key.clone());
+        async move {
+            if let Err(e) = app
+                .store
+                .set_agents(
+                    &task_key,
+                    task.agent,
+                    task.phase_agents.as_ref(),
+                    task.agent_model.as_deref(),
+                )
+                .await
+            {
+                tracing::warn!(task = %task_key, "cannot restore the agent: {e}");
+            }
+        }
+    };
+
+    // Stop the old session's process; its record is closed only once the new one is up.
+    if let (Some(old), Some(live)) = (&old, &live) {
+        crate::permissions::release_session(&app, &old.id).await;
+        let _ = live.runtime.kill();
+        let _ = tokio::time::timeout(KILL_WAIT, live.runtime.wait()).await;
+        app.sessions.remove_if_same(&old.id, &live.runtime);
+    }
+
+    // The old record steps aside first (one open session per step): no longer primary
+    // nor on the step, it stays listed with its own agent as a finished tab that can be
+    // reopened. The rollback gives it back its place.
+    if let Some(old) = &old {
+        sqlx::query(
+            "UPDATE sessions SET is_primary = 0, step = NULL, attention = NULL WHERE id = ?",
+        )
+        .bind(&old.id)
+        .execute(&app.store.pool)
+        .await
+        .map_err(crate::store::StoreError::from)?;
+    }
+    // The new primary session, on the same step.
+    let new_id = uuid::Uuid::new_v4().to_string();
+    let new_record = crate::store_sessions::SessionRecord {
+        id: new_id.clone(),
+        task: key.clone(),
+        kind: crate::store_sessions::SessionKind::Claude,
+        label: old
+            .as_ref()
+            .map(|s| s.label.clone())
+            .unwrap_or_else(|| "Principal".into()),
+        primary: true,
+        closed: false,
+        read_only: false,
+        conversation: false,
+        step: old.as_ref().and_then(|s| s.step),
+        agent: Some(agent),
+    };
+    sqlx::query("UPDATE sessions SET is_primary = 0 WHERE task_key = ? AND is_primary = 1")
+        .bind(&key)
+        .execute(&app.store.pool)
+        .await
+        .map_err(crate::store::StoreError::from)?;
+    app.store.create_session(&new_record).await?;
+
+    // The prompt: continue from the notes (nothing to continue from without a session).
+    let mut prompt = old.as_ref().map(|_| {
+        let notes = ws.path.join(crate::lang::NOTES_DIR);
+        crate::lang::continue_from_notes(app.lang(), &notes.display().to_string())
+    });
+    if let (Some(p), Some(step)) = (&mut prompt, new_record.step)
+        && let Some(note) =
+            crate::autopilot::prepare_step(&app, &task_key, step, &new_record.id).await
+    {
+        *p = format!("{p} {note}");
+    }
+
+    if let Err(e) =
+        crate::run::launch_session(&app, &new_record, &ws.path, prompt.as_deref(), false).await
+    {
+        // Roll back: forget the new session, the old one is the primary again, and the
+        // task keeps its agent and model.
+        if let Err(err) = app.store.forget_session(&new_id).await {
+            tracing::warn!(session = %new_id, "cannot forget the failed new-agent session: {err}");
+        }
+        if let Some(old) = &old {
+            let reopened = sqlx::query(
+                "UPDATE sessions SET closed = 0, is_primary = 1, step = ? WHERE id = ? AND task_key = ?",
+            )
+            .bind(old.step.map(|st| st.name()))
+            .bind(&old.id)
+            .bind(&key)
+            .execute(&app.store.pool)
+            .await;
+            if let Err(err) = reopened {
+                tracing::warn!(task = %key, "cannot restore the primary session: {err}");
+            }
+        }
+        restore(app.clone()).await;
+        app.emit(crate::events::Topic::Sessions);
+        app.emit(crate::events::Topic::Tasks);
+        return Err(e);
+    }
+
+    app.emit(crate::events::Topic::Sessions);
+    app.emit(crate::events::Topic::Tasks);
+    Ok((
+        axum::http::StatusCode::ACCEPTED,
+        axum::Json(serde_json::json!({ "session": new_id })),
+    ))
+}
+
+/// Body of `POST /api/v1/tasks/{key}/agent`. The agent is read as text so an unknown
+/// one is a 400 with a reason, not the extractor's 422.
+#[derive(Debug, serde::Deserialize)]
+pub struct ChangeAgentRequest {
+    pub agent: String,
+    pub model: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use delilah_agents::stream::{StreamSession, TaskEvent, TaskKind};
@@ -538,5 +828,519 @@ mod tests {
         live.drop_held_stop();
         assert!(!live.hold_stop_if_reported(replayed));
         assert!(!live.has_held_stop());
+    }
+
+    #[tokio::test]
+    async fn a_working_antigravity_session_with_no_process_is_interrupted_at_start() {
+        use chrono::Utc;
+        use delilah_core::{AgentKind, Event, Task, TaskKey, TaskStatus};
+        let config = crate::config::Config {
+            home: std::env::temp_dir().join(format!("delilah-rec-{}", uuid::Uuid::new_v4())),
+            ..crate::config::Config::test_defaults()
+        };
+        let app =
+            crate::state::AppState::new(crate::store::Store::in_memory().await.unwrap(), config);
+        let key = TaskKey::new("PROJ-1");
+        app.store
+            .create_task(&Task::new(key.clone(), "t", "project"))
+            .await
+            .unwrap();
+        for event in [Event::Start, Event::WorkspaceReady] {
+            app.store
+                .apply_event(&key, event, Utc::now())
+                .await
+                .unwrap();
+        }
+        let record = |agent| crate::store_sessions::SessionRecord {
+            id: "s-1".into(),
+            task: "PROJ-1".into(),
+            kind: SessionKind::Claude,
+            label: "Principal".into(),
+            primary: true,
+            closed: false,
+            read_only: false,
+            conversation: false,
+            step: None,
+            agent,
+        };
+        // A Claude session is none of this function's business.
+        app.store
+            .create_session(&record(Some(AgentKind::Claude)))
+            .await
+            .unwrap();
+        recover_interrupted_agy(&app).await.unwrap();
+        assert_eq!(
+            app.store.get_task(&key).await.unwrap().unwrap().status,
+            TaskStatus::Running
+        );
+
+        sqlx::query("UPDATE sessions SET agent = 'antigravity' WHERE id = 's-1'")
+            .execute(&app.store.pool)
+            .await
+            .unwrap();
+        crate::agent_events::save_conversation(&app, "s-1", "conv-1").await;
+        recover_interrupted_agy(&app).await.unwrap();
+        let status = app.store.get_task(&key).await.unwrap().unwrap().status;
+        assert_ne!(
+            status,
+            TaskStatus::Running,
+            "the dead turn must not stay working"
+        );
+        // The conversation to resume with is still there.
+        assert_eq!(
+            crate::agent_events::saved_conversation(&app, "s-1")
+                .await
+                .as_deref(),
+            Some("conv-1")
+        );
+    }
+
+    // ---------------------------------------------------------------------------
+    // change_agent tests
+    // ---------------------------------------------------------------------------
+
+    /// A running task `PROJ-1` with a workspace, a primary Claude session `s-main`
+    /// live on a fake stream process. The session's agent is `None` (= Claude by default).
+    /// `agy_bin`: path for the Antigravity binary to use in tests.
+    async fn task_for_agent_change(
+        script: &str,
+        agy_bin: std::path::PathBuf,
+    ) -> crate::state::AppState {
+        task_for_agent_change_with(script, move |_| agy_bin).await
+    }
+
+    /// As above, with the Antigravity binary chosen from the app's home.
+    async fn task_for_agent_change_with(
+        script: &str,
+        agy_bin: impl FnOnce(&std::path::Path) -> std::path::PathBuf,
+    ) -> crate::state::AppState {
+        use std::os::unix::fs::PermissionsExt;
+
+        use delilah_core::{Event, Task, TaskKey, TaskStatus};
+        let home = std::env::temp_dir().join(format!("delilah-agt-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(home.join("ws")).unwrap();
+        let bin = home.join("fake-agent.sh");
+        std::fs::write(&bin, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let config = crate::config::Config {
+            home: home.clone(),
+            addr: "127.0.0.1:0".parse().unwrap(),
+            allow_file_protocol: false,
+            notify: false,
+            ui_origin: None,
+            claude_bin: "claude".into(),
+            agent_program: Some(bin.clone()),
+            claude_projects: home.join("projects"),
+            agy_bin: agy_bin(&home),
+            ..crate::config::Config::test_defaults()
+        };
+        let app =
+            crate::state::AppState::new(crate::store::Store::in_memory().await.unwrap(), config);
+        let key = TaskKey::new("PROJ-1");
+        let mut task = Task::new(key.clone(), "Agent switch", "project");
+        task.chat_mode = true;
+        app.store.create_task(&task).await.unwrap();
+        app.store
+            .apply_event(&key, Event::Start, chrono::Utc::now())
+            .await
+            .unwrap();
+        app.store
+            .apply_event(&key, Event::WorkspaceReady, chrono::Utc::now())
+            .await
+            .unwrap();
+        let ws = delilah_git::Workspace {
+            path: home.join("ws"),
+            branch: "feature/PROJ-1".into(),
+            kind: delilah_core::ProjectKind::Repo,
+            submodules: vec![],
+        };
+        app.store.save_workspace(&key, &home, &ws).await.unwrap();
+        let record = crate::store_sessions::SessionRecord {
+            id: "s-main".into(),
+            task: "PROJ-1".into(),
+            kind: SessionKind::Claude,
+            label: "Principal".into(),
+            primary: true,
+            closed: false,
+            read_only: false,
+            conversation: false,
+            step: None,
+            agent: None,
+        };
+        app.store.create_session(&record).await.unwrap();
+        let (stream, rx) =
+            delilah_agents::stream::StreamSession::spawn(tokio::process::Command::new(&bin))
+                .unwrap();
+        drop(rx);
+        let live = app.sessions.insert(
+            "s-main",
+            "PROJ-1",
+            SessionKind::Claude,
+            true,
+            Arc::new(stream),
+        );
+        live.set_state(LiveState::Waiting);
+        // Check that the task is running so tests are realistic.
+        assert_eq!(
+            app.store.get_task(&key).await.unwrap().unwrap().status,
+            TaskStatus::Running
+        );
+        app
+    }
+
+    async fn post_agent(
+        app: &crate::state::AppState,
+        key: &str,
+        body: serde_json::Value,
+    ) -> (axum::http::StatusCode, serde_json::Value) {
+        use axum::body::Body;
+        use axum::http::Request;
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let req = Request::builder()
+            .method("POST")
+            .uri(format!("/api/v1/tasks/{key}/agent"))
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let res = crate::api::router(app.clone()).oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+        )
+    }
+
+    fn kill_all(app: &crate::state::AppState) {
+        for l in app.sessions.of_task("PROJ-1") {
+            let _ = l.runtime.kill();
+        }
+    }
+
+    #[tokio::test]
+    async fn change_agent_400_when_already_the_tasks_agent() {
+        let app = task_for_agent_change("exec sleep 5", std::path::PathBuf::from("/no-agy")).await;
+        // The task has no explicit agent; Claude is the default. Requesting Claude → 400.
+        let (status, body) =
+            post_agent(&app, "PROJ-1", serde_json::json!({ "agent": "claude" })).await;
+        assert_eq!(status, axum::http::StatusCode::BAD_REQUEST, "{body}");
+        assert!(
+            body["error"].as_str().unwrap_or("").contains("already"),
+            "{body}"
+        );
+        kill_all(&app);
+    }
+
+    #[tokio::test]
+    async fn change_agent_409_busy_when_working() {
+        // /bin/sh is a valid file, so agy_available returns true.
+        let app = task_for_agent_change("exec sleep 5", std::path::PathBuf::from("/bin/sh")).await;
+        // Enable Antigravity so we don't hit the other 409 first.
+        app.store
+            .set_setting(
+                crate::providers::ANTIGRAVITY_PREF,
+                &serde_json::json!({ "allow_unattended": true }),
+            )
+            .await
+            .unwrap();
+        app.sessions
+            .get("s-main")
+            .unwrap()
+            .set_state(LiveState::Working);
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"].as_str(), Some("busy"), "{body}");
+        kill_all(&app);
+    }
+
+    #[tokio::test]
+    async fn change_agent_409_antigravity_not_allowed() {
+        let app = task_for_agent_change("exec sleep 5", std::path::PathBuf::from("/no-agy")).await;
+        // allow_unattended defaults to false.
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body}");
+        assert_eq!(
+            body["reason"].as_str(),
+            Some("antigravity_not_allowed"),
+            "{body}"
+        );
+        kill_all(&app);
+    }
+
+    #[tokio::test]
+    async fn change_agent_409_agent_unavailable() {
+        let app = task_for_agent_change(
+            "exec sleep 5",
+            std::path::PathBuf::from("/no-such-agy-binary-xyz"),
+        )
+        .await;
+        app.store
+            .set_setting(
+                crate::providers::ANTIGRAVITY_PREF,
+                &serde_json::json!({ "allow_unattended": true }),
+            )
+            .await
+            .unwrap();
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"].as_str(), Some("agent_unavailable"), "{body}");
+        kill_all(&app);
+    }
+
+    #[tokio::test]
+    async fn change_agent_409_busy_when_handoff_mid_stage() {
+        use delilah_core::{Handoff, HandoffStage, Step, TaskKey};
+        // /bin/sh is a valid file, so agy_available returns true.
+        let app = task_for_agent_change("exec sleep 5", std::path::PathBuf::from("/bin/sh")).await;
+        app.store
+            .set_setting(
+                crate::providers::ANTIGRAVITY_PREF,
+                &serde_json::json!({ "allow_unattended": true }),
+            )
+            .await
+            .unwrap();
+        // Simulate a handoff in Saving stage.
+        app.store
+            .set_handoff(
+                &TaskKey::new("PROJ-1"),
+                Some(&Handoff {
+                    to: Step::Implement,
+                    stage: HandoffStage::Saving,
+                    error: None,
+                }),
+            )
+            .await
+            .unwrap();
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"].as_str(), Some("busy"), "{body}");
+        kill_all(&app);
+    }
+
+    // --- success path, rollback, validation ---
+
+    /// A fake Antigravity CLI that answers a turn and exits.
+    fn fake_agy(home: &std::path::Path) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::create_dir_all(home).unwrap();
+        let bin = home.join("fake-agy.sh");
+        std::fs::write(&bin, "#!/bin/sh\nsleep 1\n").unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        bin
+    }
+
+    async fn allow_agy(app: &crate::state::AppState) {
+        app.store
+            .set_setting(
+                crate::providers::ANTIGRAVITY_PREF,
+                &serde_json::json!({ "allow_unattended": true }),
+            )
+            .await
+            .unwrap();
+    }
+
+    /// The old session ends its save turn shortly after the prompt is typed.
+    fn end_turn_soon(app: &crate::state::AppState) {
+        let live = app.sessions.get("s-main").unwrap();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            live.set_state(LiveState::Waiting);
+        });
+    }
+
+    #[tokio::test]
+    async fn change_agent_saves_notes_and_starts_the_new_session() {
+        // The old session records what is typed into it.
+        let app =
+            task_for_agent_change_with("cat >> \"$(dirname \"$0\")/typed.log\"", fake_agy).await;
+        allow_agy(&app).await;
+        // The turn ends once the fake process has the typed line (not before).
+        let (live, log) = (
+            app.sessions.get("s-main").unwrap(),
+            app.config.home.join("typed.log"),
+        );
+        tokio::spawn(async move {
+            for _ in 0..200 {
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                if std::fs::read_to_string(&log).is_ok_and(|t| t.contains("/save-session")) {
+                    break;
+                }
+            }
+            live.set_state(LiveState::Waiting);
+        });
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity", "model": "flash" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::ACCEPTED, "{body}");
+        let new_id = body["session"]
+            .as_str()
+            .expect("session is an id")
+            .to_string();
+        let typed = std::fs::read_to_string(app.config.home.join("typed.log")).unwrap_or_default();
+        assert!(typed.contains("/save-session"), "typed: {typed:?}");
+        let task = app
+            .store
+            .get_task(&delilah_core::TaskKey::new("PROJ-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(task.agent, Some(delilah_core::AgentKind::Antigravity));
+        assert_eq!(task.agent_model.as_deref(), Some("flash"));
+        let primary = app.store.primary_session("PROJ-1").await.unwrap().unwrap();
+        assert_eq!(primary.id, new_id);
+        assert_eq!(primary.agent, Some(delilah_core::AgentKind::Antigravity));
+        let open = app.store.open_sessions(Some("PROJ-1")).await.unwrap();
+        // The old session stays listed, with its own agent, no longer the primary.
+        let old = open
+            .iter()
+            .find(|s| s.id == "s-main")
+            .expect("old session listed");
+        assert!(
+            !old.primary && !old.closed && old.agent != Some(delilah_core::AgentKind::Antigravity),
+            "{old:?}"
+        );
+        assert_eq!(open.len(), 2, "{open:?}");
+    }
+
+    #[test]
+    fn the_notes_prompt_is_neutral_and_names_the_path() {
+        for lang in [crate::lang::Lang::Es, crate::lang::Lang::En] {
+            let p = crate::lang::continue_from_notes(lang, "/ws/docs/sessions");
+            assert!(p.contains("/ws/docs/sessions"), "{p}");
+            let lower = p.to_lowercase();
+            assert!(
+                !lower.contains("claude") && !lower.contains("antigravity"),
+                "{p}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn change_agent_rolls_back_when_the_new_session_cannot_start() {
+        // Present but not executable: the launch fails.
+        let app = task_for_agent_change_with("cat > /dev/null", |home| {
+            let broken = home.join("broken-agy");
+            std::fs::write(&broken, "not a program").unwrap();
+            broken
+        })
+        .await;
+        allow_agy(&app).await;
+        end_turn_soon(&app);
+        let (status, _body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity", "model": "flash" }),
+        )
+        .await;
+        let task = app
+            .store
+            .get_task(&delilah_core::TaskKey::new("PROJ-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        let primary = app.store.primary_session("PROJ-1").await.unwrap().unwrap();
+        assert!(!status.is_success(), "the launch must fail: {status}");
+        assert_eq!(task.agent, None);
+        assert_eq!(task.agent_model, None);
+        assert_eq!(primary.id, "s-main");
+        assert!(!primary.closed);
+        assert_eq!(
+            app.store.open_sessions(Some("PROJ-1")).await.unwrap().len(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn change_agent_on_autopilot_keeps_the_step() {
+        let app =
+            task_for_agent_change("cat > /dev/null", std::path::PathBuf::from("/bin/sh")).await;
+        allow_agy(&app).await;
+        let key = delilah_core::TaskKey::new("PROJ-1");
+        app.store
+            .set_autopilot(&key, Some(&crate::autopilot::fresh()))
+            .await
+            .unwrap();
+        sqlx::query("UPDATE sessions SET step = 'plan' WHERE id = 's-main'")
+            .execute(&app.store.pool)
+            .await
+            .unwrap();
+        end_turn_soon(&app);
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::ACCEPTED, "{body}");
+        let primary = app.store.primary_session("PROJ-1").await.unwrap().unwrap();
+        assert_eq!(primary.step, Some(delilah_core::Step::Plan));
+        assert_eq!(primary.agent, Some(delilah_core::AgentKind::Antigravity));
+        // The old session is listed off the step, so the step has one open session.
+        let open = app.store.open_sessions(Some("PROJ-1")).await.unwrap();
+        let old = open.iter().find(|s| s.id == "s-main").expect("old listed");
+        assert_eq!(old.step, None, "{old:?}");
+    }
+
+    #[tokio::test]
+    async fn change_agent_unknown_agent_and_flag_like_model_are_400() {
+        let app = task_for_agent_change("exec sleep 5", std::path::PathBuf::from("/bin/sh")).await;
+        let (status, body) =
+            post_agent(&app, "PROJ-1", serde_json::json!({ "agent": "gemini" })).await;
+        assert_eq!(status, axum::http::StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["reason"].as_str(), Some("unknown_agent"), "{body}");
+        assert!(body["error"].is_string(), "{body}");
+        let (status, body) = post_agent(
+            &app,
+            "PROJ-1",
+            serde_json::json!({ "agent": "antigravity", "model": "--yolo" }),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::BAD_REQUEST, "{body}");
+        kill_all(&app);
+    }
+
+    #[tokio::test]
+    async fn change_agent_to_claude_checks_the_claude_cli() {
+        let app = task_for_agent_change_with("exec sleep 5", |_| "/bin/sh".into()).await;
+        app.store
+            .set_agents(
+                &delilah_core::TaskKey::new("PROJ-1"),
+                Some(delilah_core::AgentKind::Antigravity),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        // The Claude program the daemon would start is gone.
+        std::fs::remove_file(app.config.home.join("fake-agent.sh")).unwrap();
+        let (status, body) =
+            post_agent(&app, "PROJ-1", serde_json::json!({ "agent": "claude" })).await;
+        assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["reason"].as_str(), Some("agent_unavailable"), "{body}");
+        kill_all(&app);
     }
 }

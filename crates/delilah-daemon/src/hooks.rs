@@ -623,6 +623,7 @@ mod tests {
                 read_only: false,
                 conversation: false,
                 step: None,
+                agent: None,
             })
             .await
             .unwrap();
@@ -855,6 +856,7 @@ mod tests {
             read_only: false,
             conversation: false,
             step: None,
+            agent: None,
         }
     }
 
@@ -1475,6 +1477,156 @@ mod tests {
         assert_eq!(status(&state).await, TaskStatus::WaitingForUser);
         assert_eq!(inbox(&state).await.len(), 1);
     }
+
+    /// A session record `s-1` (primary Claude) so the inbox and the activity can name it.
+    async fn store_primary(state: &AppState) {
+        state
+            .store
+            .create_session(&crate::store_sessions::SessionRecord {
+                id: "s-1".into(),
+                task: "PROJ-1".into(),
+                kind: crate::store_sessions::SessionKind::Claude,
+                label: "Principal".into(),
+                primary: true,
+                closed: false,
+                read_only: false,
+                conversation: false,
+                step: None,
+                agent: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    /// What one Claude hook did: the live state, the task's status, the inbox (kind and
+    /// text) and the activity of the session.
+    async fn applied(
+        state: &AppState,
+        hook: Value,
+    ) -> (
+        crate::sessions::LiveState,
+        TaskStatus,
+        Vec<(String, String)>,
+        Value,
+    ) {
+        apply_signal(
+            state.clone(),
+            "PROJ-1",
+            Some("s-1"),
+            claude::classify(&hook),
+            &hook,
+        )
+        .await;
+        let live = state.sessions.get("s-1").unwrap().state();
+        let inbox = inbox(state)
+            .await
+            .iter()
+            .map(|i| {
+                (
+                    i["kind"].as_str().unwrap_or_default().to_string(),
+                    i["text"].as_str().unwrap_or_default().to_string(),
+                )
+            })
+            .collect();
+        let activity = activity(state).await["sessions"]["s-1"].clone();
+        (live, status(state).await, inbox, activity)
+    }
+
+    /// FR-004: what `apply_signal` does for each Claude hook, pinned before the provider
+    /// refactor (the live state, the task event, the inbox and the activity record).
+    #[tokio::test]
+    async fn each_claude_hook_keeps_its_effect() {
+        use crate::sessions::LiveState;
+        let state = running_task().await;
+        store_primary(&state).await;
+        live_claude(&state);
+
+        // SessionStart: nothing moves.
+        let (live, task, inbox, act) =
+            applied(&state, json!({ "hook_event_name": "SessionStart" })).await;
+        assert_eq!(live, LiveState::Starting);
+        assert_eq!(task, TaskStatus::Running);
+        assert!(inbox.is_empty());
+        assert!(act.is_null());
+
+        // UserPromptSubmit: working, task running, no inbox.
+        let (live, task, inbox, _) = applied(
+            &state,
+            json!({ "hook_event_name": "UserPromptSubmit", "prompt": "hola" }),
+        )
+        .await;
+        assert_eq!(live, LiveState::Working);
+        assert_eq!(task, TaskStatus::Running);
+        assert!(inbox.is_empty());
+
+        // A tool starts (activity) and PostToolUse ends it: still working, activity cleared.
+        post(&state, LIVE, pre_edit()).await;
+        let (live, task, inbox, act) = applied(
+            &state,
+            json!({ "hook_event_name": "PostToolUse", "tool_name": "Edit", "tool_use_id": "t1" }),
+        )
+        .await;
+        assert_eq!(live, LiveState::Working);
+        assert_eq!(task, TaskStatus::Running);
+        assert!(inbox.is_empty());
+        assert!(act.is_null());
+
+        // Stop: waiting, the task waits for the user, the closing message is the question.
+        let (live, task, inbox, act) = applied(
+            &state,
+            json!({ "hook_event_name": "Stop", "last_assistant_message": "¿Sigo?" }),
+        )
+        .await;
+        assert_eq!(live, LiveState::Waiting);
+        assert_eq!(task, TaskStatus::WaitingForUser);
+        assert_eq!(inbox, vec![("question".to_string(), "¿Sigo?".to_string())]);
+        assert!(act.is_null());
+
+        // Notification (permission): the inbox item becomes a permission request.
+        let (live, task, inbox, _) = applied(
+            &state,
+            json!({ "hook_event_name": "Notification", "notification_type": "permission_prompt", "message": "Permiso para Bash" }),
+        )
+        .await;
+        assert_eq!(live, LiveState::Waiting);
+        assert_eq!(task, TaskStatus::WaitingForUser);
+        assert_eq!(
+            inbox,
+            vec![("permission".to_string(), "Permiso para Bash".to_string())]
+        );
+
+        // The prompt that answers clears the inbox and runs the task again.
+        let (live, task, inbox, _) = applied(
+            &state,
+            json!({ "hook_event_name": "UserPromptSubmit", "prompt": "sí" }),
+        )
+        .await;
+        assert_eq!(live, LiveState::Working);
+        assert_eq!(task, TaskStatus::Running);
+        assert!(inbox.is_empty());
+
+        // StopFailure: waiting, an error in the inbox.
+        let (live, task, inbox, _) = applied(
+            &state,
+            json!({ "hook_event_name": "StopFailure", "error": "server_error" }),
+        )
+        .await;
+        assert_eq!(live, LiveState::Waiting);
+        assert_eq!(task, TaskStatus::WaitingForUser);
+        assert_eq!(
+            inbox,
+            vec![("error".to_string(), "server_error".to_string())]
+        );
+
+        // SessionEnd: the session's attention clears (the task still waits, so only its
+        // plain `waiting` item is left), the live state stays, the task does not move.
+        let (live, task, inbox, act) =
+            applied(&state, json!({ "hook_event_name": "SessionEnd" })).await;
+        assert_eq!(live, LiveState::Waiting);
+        assert_eq!(task, TaskStatus::WaitingForUser);
+        assert_eq!(inbox, vec![("waiting".to_string(), String::new())]);
+        assert!(act.is_null());
+    }
 }
 
 #[cfg(test)]
@@ -1540,6 +1692,7 @@ mod background_tests {
                 read_only: false,
                 conversation: false,
                 step: Some(step),
+                agent: None,
             })
             .await
             .unwrap();

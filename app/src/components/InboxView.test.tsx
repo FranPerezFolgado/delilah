@@ -496,3 +496,43 @@ describe("InboxView pr-autofix", () => {
     expect(screen.getAllByText("CI autofix gave up after 3 attempts").length).toBeGreaterThan(0);
   });
 });
+
+describe("InboxView agent failure states", () => {
+  const waiting = (text: string): InboxItem => ({ ...item, id: "w-1", kind: "waiting", text });
+  const show = (i: InboxItem) =>
+    render(<InboxView items={[i]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+
+  it("explains needs-login in English", () => {
+    show(waiting("Antigravity needs login: run `agy` once in a terminal to sign in"));
+    expect(screen.getAllByText(/Antigravity needs you to sign in/).length).toBeGreaterThan(0);
+  });
+
+  it("explains needs-login in Spanish", () => {
+    setLanguage("es");
+    show(waiting("Antigravity needs login: run `agy` once in a terminal to sign in"));
+    expect(screen.getAllByText(/Antigravity necesita que inicies sesión/).length).toBeGreaterThan(0);
+  });
+
+  it("explains a timed-out turn in both languages", () => {
+    show(waiting("Antigravity: the turn timed out"));
+    expect(screen.getAllByText(/Antigravity's turn timed out/).length).toBeGreaterThan(0);
+    cleanup();
+    setLanguage("es");
+    show(waiting("Antigravity: the turn timed out"));
+    expect(screen.getAllByText(/turno de Antigravity superó el tiempo límite/).length).toBeGreaterThan(0);
+  });
+
+  it("localises the question and error items the daemon raises for login and timeout", () => {
+    setLanguage("es");
+    show({ ...waiting("Antigravity needs login: run `agy` once in a terminal to sign in"), kind: "question" });
+    expect(screen.getAllByText(/Antigravity necesita que inicies sesión/).length).toBeGreaterThan(0);
+    cleanup();
+    show({ ...waiting("Antigravity: the turn timed out"), kind: "error" });
+    expect(screen.getAllByText(/turno de Antigravity superó el tiempo límite/).length).toBeGreaterThan(0);
+  });
+
+  it("leaves other waiting texts as the daemon sent them", () => {
+    show(waiting("Pick a color"));
+    expect(screen.getAllByText("Pick a color").length).toBeGreaterThan(0);
+  });
+});
