@@ -228,7 +228,7 @@ and only changes while the task is under way (see `phases.rs`):
 - **`Ask.proposal` flow:** a card headed `Nueva tarea` is a proposal. When you answer `Crear`, `asks::answer` calls `proposals.rs` first: it creates the backlog task (brief from the card's preview as notes, event `created-from-conversation`), and only then returns the answer to Claude, with the new key.
 - Writing while Claude works, or while a card waits, queues the message; it is sent when the turn ends. A flush claims the queued entries in one `UPDATE … RETURNING`, so two flushes never type the same message and a claimed one can no longer be removed. "Stop" writes ESC: Claude fires no `Stop` after ESC, so the daemon ends the turn itself and flushes the queue.
 
-### The agent seam (spec 016, [#111](decisions.md))
+### The agent seam (spec 016, [#112](decisions.md))
 
 A task runs on one of two agents: Claude Code (the default) or Antigravity (`agy`, opt-in, chat only).
 - **Types.** `AgentKind` (`claude` | `antigravity`, `Default` = Claude) and `PhaseAgents` (plan / implement / review, each optional) live in `delilah-core` (`agent.rs`). `delilah-agents` has the neutral `AgentEvent`, `FailureKind` (`NeedsLogin`, `QuotaExhausted`, `TimedOut`, `Crashed`, `Interrupted`, `Other`) and `Capabilities` (`events.rs`, `provider.rs`). There is no `Provider` trait: the seam is these types plus a branch in `run.rs::spawn_session`.
