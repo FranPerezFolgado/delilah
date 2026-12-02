@@ -64,4 +64,14 @@ describe("Pair", () => {
     expect(done).not.toHaveBeenCalled();
     expect(getToken()).toBeNull();
   });
+
+  it("after a failed QR redeem the code input appears", async () => {
+    vi.spyOn(api, "pair").mockRejectedValue(new ApiError("x", 401));
+    render(<Pair secret="s3cret" onPaired={() => {}} />);
+    expect(screen.queryByLabelText(/^Code/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pair" }));
+    await screen.findByRole("alert");
+    type(/^Code/, "123456");
+    expect((screen.getByLabelText(/^Code/) as HTMLInputElement).value).toBe("123456");
+  });
 });

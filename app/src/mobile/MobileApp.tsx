@@ -2,13 +2,12 @@
 // The language is the phone's (i18n's "auto" follows navigator.language).
 import { useState } from "react";
 import { t } from "../i18n";
-import { currentToken, initAuth, takePairSecret } from "./auth";
+import { currentToken, takePairSecret } from "./auth";
 import { useLive } from "./live";
 import { Pair } from "./screens/Pair";
 import { navigate, useRoute } from "./router";
 import { Shell } from "./Shell";
 
-initAuth();
 // Read once, before any render: a QR link opens the app with `#pair=<secret>` in the address.
 const pairSecret = takePairSecret();
 

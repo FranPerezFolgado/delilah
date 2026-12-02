@@ -900,26 +900,60 @@ export interface ApiConfig {
   authHeaders: () => Record<string, string>;
   onUnauthorized: (() => void) | null;
 }
-const apiConfig: ApiConfig = { baseUrl: DAEMON_URL, authHeaders: () => ({}), onUnauthorized: null };
+const defaultApiConfig = (): ApiConfig => ({ baseUrl: DAEMON_URL, authHeaders: () => ({}), onUnauthorized: null });
+const apiConfig: ApiConfig = defaultApiConfig();
 
 export function configureApi(c: Partial<ApiConfig>) {
   Object.assign(apiConfig, c);
 }
 
+/** Back to the desktop defaults (tests). */
+export function resetApi() {
+  Object.assign(apiConfig, defaultApiConfig());
+}
+
+/** The one place that turns an API path into a URL: every call site goes through it. */
+const apiUrl = (path: string) => apiConfig.baseUrl + path;
+
+/** `fetch` against the configured base with the auth header; a 401 runs the hook (except the
+ *  pairing call, whose 401 is just a wrong code). */
+async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const headers = { ...(init?.headers as Record<string, string> | undefined), ...apiConfig.authHeaders() };
+  const res = await fetch(apiUrl(path), { ...init, headers: Object.keys(headers).length ? headers : undefined });
+  if (res.status === 401 && !path.startsWith("/api/v1/devices/pair")) apiConfig.onUnauthorized?.();
+  return res;
+}
+
+/** WebSocket URL of an API path: the base's host, or this page's when the base is empty. */
+function wsUrl(path: string): string {
+  if (apiConfig.baseUrl) return apiConfig.baseUrl.replace(/^http/, "ws") + path;
+  return `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${path}`;
+}
+
+/** Subprotocols for a socket: `delilah.v1, <token>` when a bearer token is configured (browsers
+ *  can't set headers on a socket); none on the desktop. */
+export function wsProtocols(): string[] | undefined {
+  const m = /^Bearer (.+)$/.exec(apiConfig.authHeaders().Authorization ?? "");
+  return m ? ["delilah.v1", m[1]] : undefined;
+}
+
+const openSocket = (path: string) => {
+  const protocols = wsProtocols();
+  return protocols ? new WebSocket(wsUrl(path), protocols) : new WebSocket(wsUrl(path));
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    const headers = { ...(init?.body ? { "content-type": "application/json" } : {}), ...apiConfig.authHeaders() };
-    res = await fetch(apiConfig.baseUrl + path, {
+    res = await apiFetch(path, {
       ...init,
-      headers: Object.keys(headers).length ? headers : undefined,
+      headers: init?.body ? { "content-type": "application/json" } : undefined,
     });
   } catch {
     notify(false);
     throw new ApiError(t("No se puede conectar con delilahd. ¿Está arrancado?"));
   }
   notify(true);
-  if (res.status === 401) apiConfig.onUnauthorized?.();
   const body = await res.text();
   const data = body ? JSON.parse(body) : null;
   if (!res.ok)
@@ -991,7 +1025,7 @@ export const api = {
   updateBranch: (key: string) => post<BranchUpdate>(`/api/v1/tasks/${key}/update-branch`),
   setupInfo: (key: string) => request<SetupInfo>(`/api/v1/tasks/${key}/setup`),
   /** The whole setup log as text/plain, to open in a new tab or window. */
-  setupLogUrl: (key: string) => `${DAEMON_URL}/api/v1/tasks/${encodeURIComponent(key)}/setup/log`,
+  setupLogUrl: (key: string) => apiUrl(`/api/v1/tasks/${encodeURIComponent(key)}/setup/log`),
   dismissInbox: (id: string) => post<null>(`/api/v1/inbox/${encodeURIComponent(id)}/dismiss`),
   /** Dismisses every non-blocking item; returns their ids (for undo). */
   clearInbox: () => post<{ ids: string[] }>("/api/v1/inbox/clear"),
@@ -1129,7 +1163,7 @@ export const api = {
   tree: (key: string, path: string) => request<TreeEntry[]>(`/api/v1/tasks/${key}/tree?${new URLSearchParams({ path })}`),
   file: (key: string, path: string) => request<FileContent>(`/api/v1/tasks/${key}/file?${new URLSearchParams({ path })}`),
   saveFile: async (key: string, path: string, text: string, version: string) => {
-    const res = await fetch(`${DAEMON_URL}/api/v1/tasks/${key}/file?${new URLSearchParams({ path })}`, {
+    const res = await apiFetch(`/api/v1/tasks/${key}/file?${new URLSearchParams({ path })}`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text, version }),
@@ -1142,7 +1176,7 @@ export const api = {
   /** A workspace image for a Markdown preview, as a `data:` URL (the only kind the CSP
    *  lets an `<img>` load from the app, besides `https:`). */
   image: async (key: string, path: string): Promise<string> => {
-    const res = await fetch(`${DAEMON_URL}/api/v1/tasks/${key}/image?${new URLSearchParams({ path })}`);
+    const res = await apiFetch(`/api/v1/tasks/${key}/image?${new URLSearchParams({ path })}`);
     if (!res.ok) {
       const data = await res.json().catch(() => null);
       throw new ApiError(data?.error ?? t("delilahd respondió {status}", { status: res.status }));
@@ -1157,19 +1191,19 @@ export const api = {
   },
   diff: async (key: string, repo: string, path: string) => {
     const q = new URLSearchParams({ repo, path });
-    const res = await fetch(`${DAEMON_URL}/api/v1/tasks/${key}/changes/diff?${q}`);
+    const res = await apiFetch(`/api/v1/tasks/${key}/changes/diff?${q}`);
     if (!res.ok) throw new ApiError(t("No se pudo leer el diff de {path}", { path }));
     return res.text();
   },
   spec: (key: string) => request<SpecProgress | null>(`/api/v1/tasks/${key}/spec`),
   specFile: async (key: string, name: string) => {
-    const res = await fetch(`${DAEMON_URL}/api/v1/tasks/${key}/spec/files/${encodeURIComponent(name)}`);
+    const res = await apiFetch(`/api/v1/tasks/${key}/spec/files/${encodeURIComponent(name)}`);
     if (!res.ok) throw new ApiError(t("No se pudo leer {name}", { name }));
     return res.text();
   },
 };
 
-export const terminalUrl = (sessionId: string) => `${DAEMON_URL.replace(/^http/, "ws")}/api/v1/sessions/${sessionId}/terminal`;
+export const terminalUrl = (sessionId: string) => wsUrl(`/api/v1/sessions/${sessionId}/terminal`);
 
 /** What the "Revisar cambios" session is asked first. */
 export const reviewPrompt = () =>
@@ -1205,7 +1239,7 @@ export const statusLabel = (s: TaskStatus): string => {
 export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 
 /** The live text of a chat-mode session: deltas of the message being written, then `done`. */
-export const liveSocket = (sessionId: string) => new WebSocket(`${DAEMON_URL.replace(/^http/, "ws")}/api/v1/sessions/${sessionId}/live`);
+export const liveSocket = (sessionId: string) => openSocket(`/api/v1/sessions/${sessionId}/live`);
 
 export type ActionKind = "edit" | "read" | "run" | "delegate" | "other";
 

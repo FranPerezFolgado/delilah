@@ -13,7 +13,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-06 | 2 | 2C | done | 1 | f0ee9f6 | decision 112 may clash with 016's at merge | |
 | WP-07 | 3 | 3A | done | 1 | 892ed86 | T023 unverified (tailscale stopped); mobile_dir in AppState | |
 | WP-08 | 3 | 3B | done | 1 | aa24704 | fix 08F d4cc718 | |
-| WP-09 | 4 | 4A | implementing | 0 | | |
+| WP-09 | 4 | 4A | verified | 1 | 50e8a0d | |
 | WP-10 | 5 | 5A | pending | 0 | | |
 | WP-11 | 6 | 6A | pending | 0 | | |
 | WP-12 | 7 | 7A | pending | 0 | | |
@@ -37,3 +37,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | 3 | spec | MEDIUM | FR-072: last_remote_at only reflects paired devices' last_seen, so "No remote request yet" shows during setup before pairing | mobile.rs:100, Mobile.tsx:83 |
 | 3 | spec | LOW | extra /m 301 redirect; preview.sh passthrough untested | mobile.rs:150 |
 | 3 | security | LOW | /m responses lack nosniff, CSP, frame-ancestors, Referrer-Policy; mobile dir not canonicalised (symlinks) | mobile.rs:189, :160 |
+| 4 | security | MEDIUM | No CSP / Referrer-Policy / no-store on /m while token sits in localStorage | auth.ts:12, mobile.html, mobile.rs |
+| 4 | security | LOW | any 401 (incl. failed pairing) clears stored token; skip onUnauthorized for /devices/pair; WS subprotocol header must not be logged; link previews could consume the QR secret | api.ts:912, live.ts:50, auth.ts:44 |
+| 4 | architecture | MEDIUM/LOW | api.ts pulled whole into phone bundle with eager i18n glob; live.ts duplicates reconnect logic of src/live.ts; MobileApp navigates during render | api.ts, live.ts, MobileApp.tsx |
+| 4 | spec | LOW | FR-015 stale-disables-actions: only mechanism so far, recheck in US1-US4 screens | live.ts |

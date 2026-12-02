@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  ApiError, DAEMON_URL, configureApi, DEFAULT_PROJECT_SETTINGS, api, taskKind, baseStaleNotices, isCheckoutDirty, onRequestResult,
+  ApiError, DAEMON_URL, configureApi, resetApi, liveSocket, terminalUrl, wsProtocols, DEFAULT_PROJECT_SETTINGS, api, taskKind, baseStaleNotices, isCheckoutDirty, onRequestResult,
   type Health, type HistoryEntry, type InboxItem, type InboxKind, type JiraIssue, type MergeMethod, type PermissionCardEntry,
   type PrCheck, type PrSnapshot, type ReviewComment, type Session, type SetupInfo, type Task,
 } from "./api";
@@ -252,7 +252,7 @@ describe("request() error shapes", () => {
 
 describe("configureApi (phone base URL and auth)", () => {
   afterEach(() => {
-    configureApi({ baseUrl: DAEMON_URL, authHeaders: () => ({}), onUnauthorized: null });
+    resetApi();
     vi.unstubAllGlobals();
   });
   const stub = (status = 200) => {
@@ -284,5 +284,42 @@ describe("configureApi (phone base URL and auth)", () => {
     configureApi({ onUnauthorized: cb });
     await api.tasks().catch(() => {});
     expect(cb).toHaveBeenCalledOnce();
+  });
+
+  it("does not run onUnauthorized for a 401 from the pairing call", async () => {
+    stub(401);
+    const cb = vi.fn();
+    configureApi({ onUnauthorized: cb });
+    await api.pair({ code: "123456", name: "x", lang: "en" }).catch(() => {});
+    expect(cb).not.toHaveBeenCalled();
+  });
+
+  it("raw fetch call sites use the configured base, auth header and 401 hook", async () => {
+    const f = stub();
+    configureApi({ baseUrl: "", authHeaders: () => ({ Authorization: "Bearer dlh_x" }) });
+    await api.image("K-1", "a.png").catch(() => {});
+    await api.diff("K-1", "r", "p").catch(() => {});
+    await api.specFile("K-1", "spec.md").catch(() => {});
+    for (const c of f.mock.calls) {
+      expect((c[0] as string).startsWith("/api/v1/tasks/K-1/")).toBe(true);
+      expect(c[1]?.headers).toEqual({ Authorization: "Bearer dlh_x" });
+    }
+    const cb = vi.fn();
+    configureApi({ onUnauthorized: cb });
+    stub(401);
+    await api.diff("K-1", "r", "p").catch(() => {});
+    expect(cb).toHaveBeenCalledOnce();
+  });
+
+  it("urls follow the base; the socket carries the token as a subprotocol", () => {
+    expect(terminalUrl("s1")).toBe(`${DAEMON_URL.replace(/^http/, "ws")}/api/v1/sessions/s1/terminal`);
+    expect(wsProtocols()).toBeUndefined();
+    configureApi({ baseUrl: "", authHeaders: () => ({ Authorization: "Bearer dlh_x" }) });
+    expect(wsProtocols()).toEqual(["delilah.v1", "dlh_x"]);
+    const ws = vi.fn();
+    vi.stubGlobal("WebSocket", ws);
+    vi.stubGlobal("window", { location: { protocol: "https:", host: "phone.ts.net" } });
+    liveSocket("s1");
+    expect(ws).toHaveBeenCalledWith("wss://phone.ts.net/api/v1/sessions/s1/live", ["delilah.v1", "dlh_x"]);
   });
 });

@@ -20,7 +20,10 @@ function explain(e: unknown): string {
   return t("No se pudo emparejar. Inténtalo de nuevo.");
 }
 
-export function Pair({ secret, onPaired }: Props) {
+export function Pair({ secret: qrSecret, onPaired }: Props) {
+  // A QR secret is one-time: once a redeem fails, fall back to typing the code.
+  const [secretSpent, setSecretSpent] = useState(false);
+  const secret = secretSpent ? null : qrSecret;
   const [code, setCode] = useState("");
   const [name, setName] = useState(t("Mi móvil"));
   const [busy, setBusy] = useState(false);
@@ -38,6 +41,7 @@ export function Pair({ secret, onPaired }: Props) {
       setToken(res.token);
       onPaired();
     } catch (e) {
+      if (secret) setSecretSpent(true);
       setError(explain(e));
     } finally {
       setBusy(false);
