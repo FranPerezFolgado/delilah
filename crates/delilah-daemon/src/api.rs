@@ -261,29 +261,104 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/sessions/{id}/permissions/{ask}",
             post(permissions::answer),
         )
-        .with_state(state)
+        .route_layer(middleware::from_fn(crate::auth::class::enforce))
+        .fallback(crate::auth::class::unmatched)
+        .with_state(state.clone())
         .layer(cors)
-        .layer(middleware::from_fn(move |req, next| {
-            guard(preview.clone(), req, next)
-        }))
+        .layer(middleware::from_fn_with_state((state, preview), guard))
 }
 
-/// The API has no authentication, so only the app and local tools may reach it:
-/// - a browser `Origin` other than the app's is refused. CORS alone is not enough:
-///   WebSockets skip it, and a form POST with no body runs before CORS hides the reply.
-///   The CLI, curl and the agents' hooks send no `Origin`.
-/// - the `Host` must be a loopback name, so a page that rebinds its own domain to
-///   127.0.0.1 is refused too (DNS rebinding).
+/// Who may call the API, decided before any handler (spec 018, research R2):
+/// 0. A proxy marker (`X-Forwarded-For`, `X-Forwarded-Host`, `Forwarded`,
+///    `Tailscale-User-*`) means the request did not come straight from this Mac: never local.
+/// 1. A loopback `Host` and no marker: a local caller. Today's rules: a browser `Origin`
+///    other than the app's is refused (CORS alone is not enough: WebSockets skip it, and a
+///    form POST with no body runs before CORS hides the reply) and the `Host` must be a
+///    loopback name (DNS rebinding). The CLI, curl and the agents' hooks send no `Origin`.
+/// 2. The tailnet `Host` with the mobile switch on: a remote caller. Its `Origin`, if any,
+///    must be that host, and a valid device token is mandatory (`Authorization: Bearer`, or
+///    the socket subprotocol): no or a bad token is a 401. Only the pairing redeem and the
+///    static mobile app go without a token.
+/// 3. Anything else: 403.
 ///
 /// `preview` is the one more origin a preview daemon lets in (`DELILAH_UI_ORIGIN`).
-async fn guard(preview: Option<String>, req: Request, next: Next) -> Response {
-    match refusal(req.headers(), preview.as_deref()) {
-        Some(reason) => {
-            tracing::warn!(uri = %req.uri(), "refused: {reason}");
-            ApiError::new(StatusCode::FORBIDDEN, reason).into_response()
-        }
-        None => next.run(req).await,
+async fn guard(
+    State((app, preview)): State<(AppState, Option<String>)>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    use crate::auth::caller::{Caller, has_proxy_marker, origin_host, token_of};
+    let headers = req.headers();
+    let host = headers.get(header::HOST);
+    let proxied = has_proxy_marker(headers);
+    // Identity headers are a hint for the log, never a check (FR-066).
+    if let Some(login) = headers.get("tailscale-user-login") {
+        tracing::debug!(login = ?login, uri = %req.uri(), "request through a proxy");
     }
+    let local = !proxied && host.is_none_or(|h| h.to_str().is_ok_and(is_loopback_host));
+    if local {
+        return match refusal(headers, preview.as_deref()) {
+            Some(reason) => forbidden(&req, reason),
+            None => {
+                req.extensions_mut().insert(Caller::Local);
+                next.run(req).await
+            }
+        };
+    }
+    let mobile = app.mobile_config();
+    if !host.is_some_and(|h| h.to_str().is_ok_and(|h| mobile.is_tailnet_host(h))) {
+        return forbidden(&req, "the Host must be a loopback address");
+    }
+    if let Some(origin) = headers.get(header::ORIGIN)
+        && !origin
+            .to_str()
+            .ok()
+            .and_then(origin_host)
+            .is_some_and(|o| mobile.is_tailnet_host(o))
+    {
+        return forbidden(&req, "requests from other origins are not allowed");
+    }
+    if is_token_exempt(req.method(), req.uri().path()) {
+        return next.run(req).await;
+    }
+    let device = match token_of(headers) {
+        Some(token) => app.devices.find_by_token(token).await,
+        None => Ok(None),
+    };
+    match device {
+        Ok(Some(device)) => {
+            if let Err(e) = app.devices.touch(&device.id).await {
+                tracing::warn!("could not record a device's last use: {e}");
+            }
+            req.extensions_mut().insert(Caller::Device {
+                id: device.id,
+                name: device.name,
+            });
+            next.run(req).await
+        }
+        Ok(None) => {
+            tracing::warn!(uri = %req.uri(), "refused: no valid device token");
+            ApiError::new(StatusCode::UNAUTHORIZED, "a device token is required").into_response()
+        }
+        Err(e) => {
+            tracing::error!("device lookup failed: {e}");
+            ApiError::new(StatusCode::UNAUTHORIZED, "a device token is required").into_response()
+        }
+    }
+}
+
+fn forbidden(req: &Request, reason: &'static str) -> Response {
+    tracing::warn!(uri = %req.uri(), "refused: {reason}");
+    ApiError::new(StatusCode::FORBIDDEN, reason).into_response()
+}
+
+/// Routes a remote caller may use with no token: the pairing redeem and the static mobile
+/// app, which carry no data. The class layer still has to find them in its table.
+fn is_token_exempt(method: &axum::http::Method, path: &str) -> bool {
+    use axum::http::Method;
+    (method == Method::POST && path == "/api/v1/devices/pair")
+        || (matches!(*method, Method::GET | Method::HEAD)
+            && (path == "/m" || path.starts_with("/m/")))
 }
 
 fn refusal(headers: &HeaderMap, preview: Option<&str>) -> Option<&'static str> {
@@ -1125,7 +1200,7 @@ impl ApiError {
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, message)
     }
 
-    fn new(status: StatusCode, message: impl Into<String>) -> Self {
+    pub(crate) fn new(status: StatusCode, message: impl Into<String>) -> Self {
         Self {
             status,
             message: message.into(),
@@ -2669,5 +2744,280 @@ mod cors_tests {
                 "{host}"
             );
         }
+    }
+
+    // --- 018: caller classifier ---
+
+    const TAILNET: &str = "mac.tail1.ts.net";
+
+    async fn remote_state(enabled: bool) -> (AppState, Router) {
+        let config = crate::config::Config {
+            home: std::env::temp_dir().join(format!("delilah-api-{}", uuid::Uuid::new_v4())),
+            ..crate::config::Config::test_defaults()
+        };
+        let state = AppState::new(Store::in_memory().await.unwrap(), config);
+        state.set_mobile_config(crate::auth::caller::MobileConfig {
+            enabled,
+            tailnet_host: Some(TAILNET.into()),
+        });
+        let app = router(state.clone());
+        (state, app)
+    }
+
+    async fn status_of(
+        app: &Router,
+        method: &str,
+        uri: &str,
+        headers: &[(&str, &str)],
+    ) -> StatusCode {
+        let mut req = Request::builder().method(method).uri(uri);
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        app.clone()
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap()
+            .status()
+    }
+
+    fn bearer(token: &str) -> String {
+        format!("Bearer {token}")
+    }
+
+    /// SC-002: with mobile off, the guard answers every `refusal()` case as it did.
+    #[tokio::test]
+    async fn mobile_off_keeps_every_refusal_case() {
+        let (_, app) = remote_state(false).await;
+        let cases: &[(&[(&str, &str)], StatusCode)] = &[
+            (&[], StatusCode::OK),
+            (&[("host", "127.0.0.1:7420")], StatusCode::OK),
+            (&[("host", "localhost")], StatusCode::OK),
+            (&[("host", "[::1]:7420")], StatusCode::OK),
+            (&[("host", "evil.example")], StatusCode::FORBIDDEN),
+            (&[("host", "127.0.0.1.evil.example")], StatusCode::FORBIDDEN),
+            (&[("host", TAILNET)], StatusCode::FORBIDDEN),
+            (&[("origin", "tauri://localhost")], StatusCode::OK),
+            (&[("origin", "http://localhost:1420")], StatusCode::OK),
+            (&[("origin", "https://evil.example")], StatusCode::FORBIDDEN),
+            (&[("origin", "null")], StatusCode::FORBIDDEN),
+            (
+                &[
+                    ("origin", "https://mac.tail1.ts.net"),
+                    ("host", "127.0.0.1"),
+                ],
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                &[("origin", "https://mac.tail1.ts.net"), ("host", TAILNET)],
+                StatusCode::FORBIDDEN,
+            ),
+        ];
+        for (headers, want) in cases {
+            assert_eq!(
+                status_of(&app, "GET", "/api/v1/health", headers).await,
+                *want,
+                "{headers:?}"
+            );
+        }
+        // A token means nothing with the switch off.
+        let (state, app) = remote_state(false).await;
+        let (_, token) = state.devices.create("phone", "en").await.unwrap();
+        let auth = bearer(&token);
+        let h = [("host", TAILNET), ("authorization", auth.as_str())];
+        assert_eq!(
+            status_of(&app, "GET", "/api/v1/health", &h).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    #[tokio::test]
+    async fn a_proxy_marker_makes_a_request_never_local() {
+        for on in [false, true] {
+            let (_, app) = remote_state(on).await;
+            for marker in [
+                "x-forwarded-for",
+                "x-forwarded-host",
+                "forwarded",
+                "tailscale-user-login",
+                "tailscale-user-name",
+                "tailscale-user-profile-pic",
+            ] {
+                for host in ["127.0.0.1:7420", "localhost", "[::1]"] {
+                    let s = status_of(
+                        &app,
+                        "GET",
+                        "/api/v1/tasks",
+                        &[("host", host), (marker, "x")],
+                    )
+                    .await;
+                    assert!(
+                        s == StatusCode::FORBIDDEN || s == StatusCode::UNAUTHORIZED,
+                        "{marker} {host} on={on}: {s}"
+                    );
+                }
+                // No Host at all, through a proxy: not local either.
+                let s = status_of(&app, "GET", "/api/v1/tasks", &[(marker, "x")]).await;
+                assert_eq!(s, StatusCode::FORBIDDEN, "{marker}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_tailnet_host_needs_a_valid_device_token() {
+        let (state, app) = remote_state(true).await;
+        let (device, token) = state.devices.create("phone", "en").await.unwrap();
+        let uri = "/api/v1/health";
+        assert_eq!(
+            status_of(&app, "GET", uri, &[("host", TAILNET)]).await,
+            StatusCode::UNAUTHORIZED
+        );
+        let bad = bearer("dlh_nope");
+        assert_eq!(
+            status_of(
+                &app,
+                "GET",
+                uri,
+                &[("host", TAILNET), ("authorization", &bad)]
+            )
+            .await,
+            StatusCode::UNAUTHORIZED
+        );
+        let good = bearer(&token);
+        let ok = [("host", TAILNET), ("authorization", good.as_str())];
+        assert_eq!(status_of(&app, "GET", uri, &ok).await, StatusCode::OK);
+        // Through the proxy, with its markers and the port.
+        let proxied = [
+            ("host", "mac.tail1.ts.net:8443"),
+            ("authorization", good.as_str()),
+            ("x-forwarded-for", "100.64.0.2"),
+            ("tailscale-user-login", "me@example.com"),
+        ];
+        assert_eq!(status_of(&app, "GET", uri, &proxied).await, StatusCode::OK);
+        // On a socket the token rides in the subprotocol.
+        let sub = format!("delilah.v1, {token}");
+        let ws = [("host", TAILNET), ("sec-websocket-protocol", sub.as_str())];
+        assert_eq!(status_of(&app, "GET", uri, &ws).await, StatusCode::OK);
+        // Revoked: the next call is 401.
+        assert!(state.devices.revoke(&device.id).await.unwrap());
+        assert_eq!(
+            status_of(&app, "GET", uri, &ok).await,
+            StatusCode::UNAUTHORIZED
+        );
+        // Turning the switch off cuts it at once.
+        let (state, app) = remote_state(true).await;
+        let (_, token) = state.devices.create("phone", "en").await.unwrap();
+        let auth = bearer(&token);
+        let ok = [("host", TAILNET), ("authorization", auth.as_str())];
+        assert_eq!(status_of(&app, "GET", uri, &ok).await, StatusCode::OK);
+        state.set_mobile_config(Default::default());
+        assert_eq!(
+            status_of(&app, "GET", uri, &ok).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    #[tokio::test]
+    async fn a_foreign_origin_with_the_tailnet_host_is_refused() {
+        let (state, app) = remote_state(true).await;
+        let (_, token) = state.devices.create("phone", "en").await.unwrap();
+        let auth = bearer(&token);
+        let h = |origin: &'static str| {
+            vec![
+                ("host", TAILNET),
+                ("authorization", auth.as_str()),
+                ("origin", origin),
+            ]
+        };
+        let uri = "/api/v1/health";
+        for origin in [
+            "https://evil.example",
+            "null",
+            "tauri://localhost",
+            "https://mac.tail1.ts.net@evil.example",
+        ] {
+            assert_eq!(
+                status_of(&app, "GET", uri, &h(origin)).await,
+                StatusCode::FORBIDDEN,
+                "{origin}"
+            );
+        }
+        for origin in ["https://mac.tail1.ts.net", "http://mac.tail1.ts.net:7501"] {
+            assert_eq!(
+                status_of(&app, "GET", uri, &h(origin)).await,
+                StatusCode::OK,
+                "{origin}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_device_is_refused_what_is_destructive_or_unclassified() {
+        let (state, app) = remote_state(true).await;
+        let (_, token) = state.devices.create("phone", "en").await.unwrap();
+        let auth = bearer(&token);
+        let h = [("host", TAILNET), ("authorization", auth.as_str())];
+        for (m, uri) in [
+            ("DELETE", "/api/v1/tasks/PROJ-1"),
+            ("POST", "/hooks/claude"),
+            ("PUT", "/api/v1/preferences/lang"),
+            ("POST", "/api/v1/projects"),
+            ("GET", "/api/v1/no-such-route"),
+            ("GET", "/m/../api/v1/tasks"),
+            ("TRACE", "/api/v1/tasks"),
+        ] {
+            assert_eq!(
+                status_of(&app, m, uri, &h).await,
+                StatusCode::FORBIDDEN,
+                "{m} {uri}"
+            );
+        }
+        // A read route is served, an answer route reaches its handler (404: no such ask).
+        assert_eq!(
+            status_of(&app, "GET", "/api/v1/tasks", &h).await,
+            StatusCode::OK
+        );
+        let s = status_of(&app, "POST", "/api/v1/asks/nope/release", &h).await;
+        assert_ne!(s, StatusCode::FORBIDDEN);
+        // Local callers keep their 404 for an unknown path and are not classed.
+        assert_eq!(
+            status_of(&app, "GET", "/api/v1/no-such-route", &[]).await,
+            StatusCode::NOT_FOUND
+        );
+        assert_ne!(
+            status_of(&app, "DELETE", "/api/v1/tasks/PROJ-1", &[]).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    /// Every GET row in the table is reachable by a device, so the table's patterns
+    /// are the ones axum matches.
+    #[tokio::test]
+    async fn every_read_row_matches_a_real_route() {
+        use crate::auth::class::{CLASSES, Class};
+        let (state, app) = remote_state(true).await;
+        let (_, token) = state.devices.create("phone", "en").await.unwrap();
+        let auth = bearer(&token);
+        let h = [("host", TAILNET), ("authorization", auth.as_str())];
+        for (m, p, c) in CLASSES {
+            let uri = fill(p);
+            let s = status_of(&app, m, &uri, &h).await;
+            match c {
+                Class::DestructiveConfig => assert_eq!(s, StatusCode::FORBIDDEN, "{m} {p}"),
+                Class::Read if *m == "GET" => {
+                    assert_ne!(s, StatusCode::FORBIDDEN, "{m} {p}");
+                    assert_ne!(s, StatusCode::UNAUTHORIZED, "{m} {p}");
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn fill(pattern: &str) -> String {
+        pattern
+            .split('/')
+            .map(|seg| if seg.starts_with('{') { "x" } else { seg })
+            .collect::<Vec<_>>()
+            .join("/")
     }
 }

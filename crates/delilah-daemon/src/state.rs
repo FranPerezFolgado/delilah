@@ -90,6 +90,11 @@ pub struct AppState {
     /// Set when the log grew without the `Activity` view changing; the watcher's tick
     /// announces it.
     pub activity_dirty: Arc<AtomicBool>,
+    /// The paired devices (see `auth/devices.rs`).
+    pub devices: Arc<crate::auth::devices::DeviceStore>,
+    /// The mobile switch and tailnet name, as the classifier reads them on each request;
+    /// off until something sets it (see `set_mobile_config`).
+    mobile: Arc<tokio::sync::watch::Sender<crate::auth::caller::MobileConfig>>,
 }
 
 /// Marks a task's autofix as being evaluated; dropping it lets the next one run.
@@ -122,7 +127,10 @@ impl AppState {
         let secrets_in_memory = config.secrets_in_memory;
         let gh_program = config.gh_program.clone();
         let events = Events::default();
+        let devices = Arc::new(crate::auth::devices::DeviceStore::new(store.pool.clone()));
         Self {
+            devices,
+            mobile: Arc::new(tokio::sync::watch::channel(Default::default()).0),
             store,
             config: Arc::new(config),
             previews: Arc::new(crate::preview::Previews::new(events.clone())),
@@ -161,6 +169,16 @@ impl AppState {
             )),
             activity_dirty: Arc::default(),
         }
+    }
+
+    /// The mobile switch as of now.
+    pub fn mobile_config(&self) -> crate::auth::caller::MobileConfig {
+        self.mobile.borrow().clone()
+    }
+
+    /// Replaces the mobile switch; the next request sees it.
+    pub fn set_mobile_config(&self, config: crate::auth::caller::MobileConfig) {
+        self.mobile.send_replace(config);
     }
 
     /// The same state talking to another `gh` (tests inject a fake).
