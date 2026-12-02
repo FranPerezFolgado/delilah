@@ -62,3 +62,5 @@ Recorded by WP-02 (T008), with the Claude-pinning tests of T004-T007 already in.
 | 11 | architecture | LOW | `== AgentKind::Antigravity` where capabilities() should be used; hardcoded agent names; old rows get agent stored on first spawn | daemon |
 | 11 | migration | LOW | invalid phase_agents JSON / unknown agent silently read as Claude | store.rs |
 | 11 | tests | LOW | restart e2e uses a 500 ms sleep (time-based guard); no test starts a backlog task via /runs with phase_agents | e2e/tests/antigravity.rs |
+| 12 | contract | LOW | change_agent keeps the old session listed (not in http-api.md); paused inbox text only es/en, no structured agent field; raw Json<Task> omits agent for Claude; unknown agent gives 422 on some routes | api.rs |
+| 12 | ui | LOW | after change_agent, old history rows are labelled with the new agent's name | TaskHeader / history |
