@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { tasksAsks } from "./agentFailure";
 import { api, ApiError, baseStaleNotices, BLOCKING, parseAskPosition, projectOfKey, type AskPosition, type InboxItem, type Project, type PrSummary, type Session, type SessionKind, type SpecSummary, type Task, type UsageReport } from "./api";
 import { InboxView } from "./components/InboxView";
 import { LogsView } from "./components/LogsView";
@@ -458,7 +459,7 @@ export function App() {
                   projects={projects}
                   tasks={tasks}
                   sessions={sessions.filter((s) => s.task === owner)}
-                  asks={inbox.filter((i) => i.task === owner && (i.ask || i.permission))}
+                  asks={tasksAsks(inbox, owner)}
                   notices={baseStaleNotices(inbox, owner)}
                   askPosition={askPosition}
                   onChanged={refresh}

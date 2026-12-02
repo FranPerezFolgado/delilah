@@ -16,3 +16,8 @@ export const agentFailureText = (i: Pick<InboxItem, "kind" | "text">): string | 
 /** True for the two notices above: the ones the task page words itself. */
 export const isAgentFailure = (i: Pick<InboxItem, "kind" | "text">): boolean =>
   !!i.text && agentFailureText(i) !== i.text;
+
+/** What the task page takes from the Inbox: the asks and permissions it answers inline,
+ *  and the agent's login or timeout notice, which has neither but is what it words. */
+export const tasksAsks = (inbox: InboxItem[], owner: string): InboxItem[] =>
+  inbox.filter((i) => i.task === owner && (i.ask || i.permission || isAgentFailure(i)));

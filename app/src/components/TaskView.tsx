@@ -201,7 +201,7 @@ export function TaskView({ task, sessions, asks = [], onOpenSession, onNewSessio
         <Notice className="tv-notice tv-pause" onClose={() => dismiss("limit")}>
           <Icon name="pause" className="c-pause" />
           <span className="tv-grow">
-            {t("Claude llegó al límite de uso. Se reanuda sola a las {time}; el contexto y el workspace se conservan.", { time: hhmm(s.resume_at) })}
+            {t("{agent} llegó al límite de uso. Se reanuda sola a las {time}; el contexto y el workspace se conservan.", { agent: agentName(sessions.find((x) => x.primary)?.agent ?? task.agent), time: hhmm(s.resume_at) })}
           </span>
           <Button variant="secondary" size={28} disabled={busy} onClick={() => act(() => api.resume(task.key))}>
             {t("Reanudar ahora")}

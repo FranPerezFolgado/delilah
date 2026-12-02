@@ -502,6 +502,16 @@ fn agy_quota_exhausted_pauses_the_task_and_resumes() {
         "{:?}",
         event_names(&env, "AGY-Q1")
     );
+    // The Inbox's paused item names the agent that ran out, not Claude.
+    let paused = inbox_of(&env, "AGY-Q1")
+        .into_iter()
+        .find(|i| i["kind"] == "paused")
+        .expect("a paused item in the Inbox");
+    let text = paused["text"].as_str().unwrap_or_default();
+    assert!(
+        text.contains("Antigravity") && !text.contains("Claude"),
+        "paused text: {paused}"
+    );
     // The autopilot (still "running": the pause is the task's) starts no other turn while
     // the quota is out.
     std::thread::sleep(Duration::from_millis(1500));

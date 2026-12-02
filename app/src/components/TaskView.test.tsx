@@ -340,6 +340,15 @@ describe("closable notices", () => {
     expect(container.querySelector(".tv-pause")).not.toBeNull();
   });
 
+  it("paused-by-limit: names the task's agent", () => {
+    const antigravity = { ...limit("2026-01-01T10:00:00Z"), agent: "antigravity" } as Task;
+    const { container } = render(
+      <TaskView task={antigravity} sessions={[session({ agent: "antigravity" })]} onOpenSession={noop} onNewSession={async () => {}} onChanged={noop} onViewChanges={noop} />,
+    );
+    expect(container.querySelector(".tv-pause")!.textContent).toContain("Antigravity reached its usage limit");
+    expect(container.querySelector(".tv-pause")!.textContent).not.toContain("Claude");
+  });
+
   it("failed: hides on click, shows again with a new reason", () => {
     const { container, rerender, getByText } = render(view(failedTask("boom")));
     expect(getByText("Resume")).toBeTruthy();
