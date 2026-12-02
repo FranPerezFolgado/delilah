@@ -29,6 +29,7 @@ mod jira_import;
 pub mod lang;
 mod live;
 pub mod logs;
+pub mod mobile;
 mod models;
 pub mod notify;
 mod owners;

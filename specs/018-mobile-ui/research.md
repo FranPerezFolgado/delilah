@@ -65,6 +65,12 @@ process, version drift).
    each marker → 401/403, never 200 without a token. The 008 experiment saw `serve` forward the
    original `Host` and `Tailscale-User-*`; the first task of step 0b re-checks with a real
    `serve` which markers arrive and records them here.
+
+   **T023 (WP-07): unverified: no Tailscale available.** `tailscale` is installed on the build
+   machine but reports "Tailscale is stopped" (not logged in to a tailnet), so a real
+   `tailscale serve` against a preview was not run and no header was observed. The marker list
+   above (`X-Forwarded-For`, `X-Forwarded-Host`, `Forwarded`, `Tailscale-User-*`) is kept as
+   designed; re-check on a machine with a running tailnet before relying on it.
 1. `Host` loopback and no proxy marker → **local**: today's rules (app origins only, no token).
 2. `Host` == configured tailnet name **and** mobile on → **remote**: `Origin`, if present, must have the tailnet name as its host (any scheme or port, so a
    preview over plain HTTP works; a foreign page cannot send that `Host` and that `Origin` together); a valid device token is mandatory (except the pairing redeem route and

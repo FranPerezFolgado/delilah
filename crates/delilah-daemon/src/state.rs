@@ -97,6 +97,8 @@ pub struct AppState {
     /// The mobile switch and tailnet name, as the classifier reads them on each request;
     /// off until something sets it (see `set_mobile_config`).
     mobile: Arc<tokio::sync::watch::Sender<crate::auth::caller::MobileConfig>>,
+    /// The built mobile app served at `/m` (`DELILAH_MOBILE_DIR`).
+    mobile_dir: Arc<std::sync::RwLock<Option<std::path::PathBuf>>>,
 }
 
 /// Marks a task's autofix as being evaluated; dropping it lets the next one run.
@@ -134,6 +136,9 @@ impl AppState {
             devices,
             pairings: Arc::default(),
             mobile: Arc::new(tokio::sync::watch::channel(Default::default()).0),
+            mobile_dir: Arc::new(std::sync::RwLock::new(crate::config::mobile_dir_from(
+                |k| std::env::var_os(k),
+            ))),
             store,
             config: Arc::new(config),
             previews: Arc::new(crate::preview::Previews::new(events.clone())),
@@ -172,6 +177,21 @@ impl AppState {
             )),
             activity_dirty: Arc::default(),
         }
+    }
+
+    /// Where the built mobile app is, if anywhere.
+    pub fn mobile_dir(&self) -> Option<std::path::PathBuf> {
+        self.mobile_dir
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn set_mobile_dir(&self, dir: Option<std::path::PathBuf>) {
+        *self
+            .mobile_dir
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = dir;
     }
 
     /// The mobile switch as of now.

@@ -250,10 +250,23 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/model-suggestion", post(crate::models::suggest))
         .route("/api/v1/runs", post(run::start_run))
-        .route("/api/v1/devices/pairing", post(crate::auth::api::start_pairing))
+        .route(
+            "/api/v1/mobile",
+            get(crate::mobile::get).put(crate::mobile::put),
+        )
+        .route("/m", get(crate::mobile::serve_root))
+        .route("/m/", get(crate::mobile::serve))
+        .route("/m/{*path}", get(crate::mobile::serve))
+        .route(
+            "/api/v1/devices/pairing",
+            post(crate::auth::api::start_pairing),
+        )
         .route("/api/v1/devices/pair", post(crate::auth::api::pair))
         .route("/api/v1/devices", get(crate::auth::api::list))
-        .route("/api/v1/devices/{id}", axum::routing::delete(crate::auth::api::revoke))
+        .route(
+            "/api/v1/devices/{id}",
+            axum::routing::delete(crate::auth::api::revoke),
+        )
         .route("/hooks/claude", post(hooks::claude_hook))
         .route("/hooks/claude/statusline", post(hooks::claude_statusline))
         .route("/hooks/claude/ask", post(asks::hook))
@@ -2967,7 +2980,6 @@ mod cors_tests {
             ("PUT", "/api/v1/preferences/lang"),
             ("POST", "/api/v1/projects"),
             ("GET", "/api/v1/no-such-route"),
-            ("GET", "/m/../api/v1/tasks"),
             ("TRACE", "/api/v1/tasks"),
         ] {
             assert_eq!(

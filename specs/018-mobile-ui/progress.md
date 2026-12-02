@@ -10,8 +10,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-03 | 2 | 2A | done | 1 | c3c86a7 | |
 | WP-04 | 2 | 2A | done | 1 | 2590243 | |
 | WP-05 | 2 | 2B | done | 1 | 2d248df | |
-| WP-06 | 2 | 2C | implementing | 0 | | |
-| WP-07 | 3 | 3A | pending | 0 | | |
+| WP-06 | 2 | 2C | done | 1 | f0ee9f6 | decision 112 may clash with 016's at merge | |
+| WP-07 | 3 | 3A | implementing | 0 | | |
 | WP-08 | 3 | 3B | pending | 0 | | |
 | WP-09 | 4 | 4A | pending | 0 | | |
 | WP-10 | 5 | 5A | pending | 0 | | |
@@ -28,3 +28,9 @@ Mode: format=markdown commits=yes autonomy=auto
 
 | Phase | Reviewer | Severity | Finding | File |
 |-------|----------|----------|---------|------|
+| 2 | security | MEDIUM | Open sockets keep streaming after revoke/expiry (token checked only at upgrade) | api.rs, events.rs, live.rs, terminal.rs |
+| 2 | security | MEDIUM | Answer-class routes let a device prompt the agent / approve permissions: by design, document it | auth/class.rs |
+| 2 | security | LOW | Pairing rate-limit source key from client headers; any tailnet host can burn the 5 tries; no Host header counts as local | auth/api.rs, pairing.rs, api.rs |
+| 2 | architecture | MEDIUM | guard lives in api.rs (api<->auth cycle on ApiError); route completeness test scrapes api.rs; class table apart from routes; socket read-only decided per handler | api.rs, auth/class.rs, sockets |
+| 2 | architecture | LOW | AppState field visibility, duplicated exempt list, `auth::api` name, store error → 401 | various |
+| 2 | contract/spec | LOW | device name max 80 vs 60 in data-model; lang default en vs column 'es'; GET /devices/me in contract has no route; no test for "redeem body never logged" | auth/api.rs |
