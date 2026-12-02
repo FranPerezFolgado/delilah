@@ -25,7 +25,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-18 | 8 | 8A | pending | 0 | | |
 | WP-19 | 9 | 9A | pending | 0 | | |
 | WP-20 | 10 | 10A | pending | 0 | | |
-| WP-21 | 10 | 10B | pending | 0 | | |
+| WP-21 | 10 | 10B | done | 1 | | final checks and T065 reviews; fix packages WP-11F, WP-11G, WP-13F, WP-21F |
 
 ## Open findings
 
@@ -46,8 +46,19 @@ Recorded by WP-02 (T008), with the Claude-pinning tests of T004-T007 already in.
 | 3 | architecture | LOW | Capabilities (events.rs) split from capabilities() (provider.rs); "None = Claude" repeated at readers (add agent_kind() helpers); TurnSession::wait resolves only on kill (WP-08 must track real exit) | agents/ |
 | 3 | contract | LOW | TS `agent?` optional while daemon always sends it | app/src/api.ts |
 | 3 | migration | LOW | Unknown agent name / invalid phase_agents JSON silently read as Claude (add warn log); set_agents clears on None (document) | store.rs |
-| 5 | spec-compliance | HIGH | T039(b) phased saving-mode autopilot→draft-PR e2e not implemented | e2e/tests/antigravity.rs |
-| 5 | contract | HIGH | conversation_stored::record_user missing `from` field; TS ConversationEntry requires from:"view"|"terminal" | daemon/conversation_stored.rs:57, app/src/api.ts |
+| 5 | spec-compliance | HIGH (fixed in 1fa370c, WP-21F) | T039(b) phased saving-mode autopilot→draft-PR e2e not implemented | e2e/tests/antigravity.rs |
+| 5 | contract | HIGH (fixed in 1fa370c) | conversation_stored::record_user missing `from` field; TS ConversationEntry requires from:"view"|"terminal" | daemon/conversation_stored.rs:57, app/src/api.ts |
 | 5 | security | MEDIUM | signal_group accepts arbitrary string for kill signal (turn to enum/allowlist); extra_args is pub and could override --settings after the deny list | agents/turns.rs:75, agents/antigravity.rs:100 |
 | 5 | architecture | MEDIUM | raw sqlx in run.rs stores sessions.agent bypassing store abstraction; add Store::set_session_agent | daemon/run.rs:1718 |
 | 5 | architecture | LOW | channels() process-scoped static; recover_interrupted_agy calls apply_signal directly; Tool::claude_view() hardcoded translation | agent_events.rs, sessions.rs |
+| 6 | spec/contract | HIGH (fixed in WP-13F 87321e4) | CLI flags, `delilah agents`, change_agent D9 handoff and rollback, setTaskAgent type | cli/main.rs, daemon/sessions.rs |
+| 6 | spec | MEDIUM | change_agent handler lives in sessions.rs, not agent_api.rs; rollback is not one DB transaction; notes path `<workspace>/docs/sessions` assumed | daemon/sessions.rs |
+| 6 | spec | MEDIUM | T039(b) e2e covers plan→implement only (not review/draft PR), with save-notes off | e2e/tests/antigravity.rs |
+| 6 | contract | MEDIUM | Unknown `agent` on POST /runs, /tasks, PATCH gets axum 422 not 400; PATCH cannot clear agent_model/phase_agents; ~20 handlers return raw Task without `agent` | daemon/api.rs |
+| 6-7 | security | LOW | pgid reuse window after reap; opt-in off does not stop running sessions; Antigravity data lost on downgrade restore (release-note line) | agents/turns.rs |
+| 7 | ui | LOW | login/timeout states matched by daemon English text; TaskView.tsx paused notice still says "Claude llegó al límite" for agy; pause_on_quota briefly writes a full usage window | app InboxView, TaskView, daemon/stream_events.rs |
+| 8 | ui | MEDIUM | PATCH phase_agents is backlog-only but selectors show on started tasks (daemon error surfaces); no CSS for .th-agent/.chain-agent | TaskHeader.tsx |
+| 11 | architecture | MEDIUM | raw sqlx in run.rs/sessions.rs; run.rs 5.6k lines and sessions.rs 1.3k lines (move change_agent, recover_interrupted_agy, agy branch of spawn_session); `hook_for` shapes agy events as Claude hook JSON (record in decisions) | daemon/run.rs, sessions.rs |
+| 11 | architecture | LOW | `== AgentKind::Antigravity` where capabilities() should be used; hardcoded agent names; old rows get agent stored on first spawn | daemon |
+| 11 | migration | LOW | invalid phase_agents JSON / unknown agent silently read as Claude | store.rs |
+| 11 | tests | LOW | restart e2e uses a 500 ms sleep (time-based guard); no test starts a backlog task via /runs with phase_agents | e2e/tests/antigravity.rs |
