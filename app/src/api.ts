@@ -919,6 +919,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+/** A paired phone (`/api/v1/devices`). `last_seen_at` is null until its first call. */
+export interface Device {
+  id: string;
+  name: string;
+  created_at: string;
+  last_seen_at: string | null;
+  expires_at: string;
+}
+
+/** A one-time pairing offer: the 6-digit `code`, the `qr_url` for the QR, and when both lapse. */
+export interface Pairing {
+  code: string;
+  qr_url: string;
+  expires_at: string;
+}
+
 const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 export const api = {
@@ -1018,6 +1034,11 @@ export const api = {
     request<{ account: string; settings: JiraSettings }>("/api/v1/jira", { method: "PUT", body: JSON.stringify(c) }),
   jiraIssues: (who: JiraWho, progress: JiraProgress, sprint: JiraSprintFilter) =>
     request<JiraIssue[]>(`/api/v1/jira/issues?who=${who}&progress=${progress}&sprint=${sprint}`),
+  /** Opens a pairing window for one phone (desktop only: a device gets 403). */
+  startPairing: () => post<Pairing>("/api/v1/devices/pairing"),
+  listDevices: () => request<Device[]>("/api/v1/devices"),
+  /** Revokes the device: its next call is a 401. */
+  revokeDevice: (id: string) => request<null>(`/api/v1/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
   sessions: () => request<Session[]>("/api/v1/sessions"),
   preference: <T>(key: string) => request<T | null>(`/api/v1/preferences/${key}`),
   // Rejects (400) a bad key, a value over 64 KiB, and for `agent-permissions` anything
