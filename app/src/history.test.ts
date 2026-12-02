@@ -57,6 +57,12 @@ describe("historyLine", () => {
     );
     expect(historyLine({ type: "agent-resumed", reason: "background-done" })).toBe("Claude continúa: tarea en segundo plano terminada");
     expect(historyLine({ type: "agent-resumed", reason: null })).toBe("Claude continúa");
+  });
+
+  it("names the task's agent, not always Claude", () => {
+    expect(historyLine({ type: "agent-asked" }, "antigravity")).toBe("Antigravity te espera");
+    expect(historyLine({ type: "agent-finished" }, "antigravity")).toBe("Antigravity terminó");
+    expect(historyLine({ type: "agent-asked" })).toBe("Claude te espera");
     expect(historyLine({ type: "fail", reason: "boom" })).toBe("Falló: boom");
     expect(historyLine({ type: "created-from-conversation", label: "Idea" })).toBe("Creada desde la conversación «Idea»");
   });

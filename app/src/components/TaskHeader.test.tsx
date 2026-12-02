@@ -236,8 +236,16 @@ it("Change agent: greys out the options with the reason (working, no opt-in, mis
 
   setup({}, { agent: "claude", status: { type: "waiting-for-user" }, handoff: { to: "implement", stage: "saving" } });
   fireEvent.click(screen.getByRole("button", { name: "Agente: Claude Code" }));
-  expect(item(/Cambiar a Antigravity/).textContent).toContain("Espera una respuesta");
+  expect(item(/Cambiar a Antigravity/).textContent).toContain("Está pasando a la sesión siguiente");
   cleanup();
+
+  // Idle and waiting for the user: nothing is running, so the agent can change.
+  vi.spyOn(api, "getAgents").mockResolvedValue(agentList);
+  setup({}, { agent: "claude", status: { type: "waiting-for-user" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agente: Claude Code" }));
+  await waitFor(() => expect((item(/Cambiar a Antigravity/) as HTMLButtonElement).disabled).toBe(false));
+  cleanup();
+  vi.spyOn(api, "getAgents").mockResolvedValue([agentList[0], { agent: "antigravity", available: false, reason: "not found" }]);
 
   setup({}, { agent: "claude", status: { type: "queued" } });
   fireEvent.click(screen.getByRole("button", { name: "Agente: Claude Code" }));

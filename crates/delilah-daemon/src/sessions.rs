@@ -472,7 +472,7 @@ const KILL_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 /// Follows the handoff (research D9): types `/save-session` into the live primary
 /// (if the `save-notes` preference is on), waits for its turn to end, stops it, sets the
 /// task's agent and model, and starts a new primary session for the same step with a
-/// neutral "continue from your notes" prompt. The old session stays as a closed tab.
+/// neutral "continue from your notes" prompt. The old session stays listed as a finished tab, off the step.
 /// If the new session cannot start, the task goes back to its previous agent, model and
 /// primary session, and the error is returned.
 ///
@@ -621,9 +621,17 @@ pub async fn change_agent(
         app.sessions.remove_if_same(&old.id, &live.runtime);
     }
 
-    // The old record closes first: one open session per step. The rollback reopens it.
+    // The old record steps aside first (one open session per step): no longer primary
+    // nor on the step, it stays listed with its own agent as a finished tab that can be
+    // reopened. The rollback gives it back its place.
     if let Some(old) = &old {
-        app.store.close_session(&old.id).await?;
+        sqlx::query(
+            "UPDATE sessions SET is_primary = 0, step = NULL, attention = NULL WHERE id = ?",
+        )
+        .bind(&old.id)
+        .execute(&app.store.pool)
+        .await
+        .map_err(crate::store::StoreError::from)?;
     }
     // The new primary session, on the same step.
     let new_id = uuid::Uuid::new_v4().to_string();
@@ -671,8 +679,9 @@ pub async fn change_agent(
         }
         if let Some(old) = &old {
             let reopened = sqlx::query(
-                "UPDATE sessions SET closed = 0, is_primary = 1 WHERE id = ? AND task_key = ?",
+                "UPDATE sessions SET closed = 0, is_primary = 1, step = ? WHERE id = ? AND task_key = ?",
             )
+            .bind(old.step.map(|st| st.name()))
             .bind(&old.id)
             .bind(&key)
             .execute(&app.store.pool)
@@ -1205,7 +1214,16 @@ mod tests {
         assert_eq!(primary.id, new_id);
         assert_eq!(primary.agent, Some(delilah_core::AgentKind::Antigravity));
         let open = app.store.open_sessions(Some("PROJ-1")).await.unwrap();
-        assert!(open.iter().all(|s| s.id != "s-main"), "{open:?}");
+        // The old session stays listed, with its own agent, no longer the primary.
+        let old = open
+            .iter()
+            .find(|s| s.id == "s-main")
+            .expect("old session listed");
+        assert!(
+            !old.primary && !old.closed && old.agent != Some(delilah_core::AgentKind::Antigravity),
+            "{old:?}"
+        );
+        assert_eq!(open.len(), 2, "{open:?}");
     }
 
     #[test]
@@ -1281,6 +1299,10 @@ mod tests {
         let primary = app.store.primary_session("PROJ-1").await.unwrap().unwrap();
         assert_eq!(primary.step, Some(delilah_core::Step::Plan));
         assert_eq!(primary.agent, Some(delilah_core::AgentKind::Antigravity));
+        // The old session is listed off the step, so the step has one open session.
+        let open = app.store.open_sessions(Some("PROJ-1")).await.unwrap();
+        let old = open.iter().find(|s| s.id == "s-main").expect("old listed");
+        assert_eq!(old.step, None, "{old:?}");
     }
 
     #[tokio::test]

@@ -311,6 +311,13 @@ describe("failed task", () => {
   });
 });
 
+describe("an Antigravity task", () => {
+  it("names the agent in the session row", () => {
+    const { container } = show({ ...running, agent: "antigravity" }, { sessions: [session({ agent: "antigravity", live: false })] });
+    expect(container.querySelector(".tv-skind")!.textContent).toBe("Antigravity");
+  });
+});
+
 describe("closable notices", () => {
   const view = (tk: Task, asks?: InboxItem[]) => (
     <TaskView task={tk} sessions={[session()]} asks={asks} onOpenSession={noop} onNewSession={async () => {}} onChanged={noop} onViewChanges={noop} />
@@ -350,6 +357,13 @@ describe("closable notices", () => {
     rerender(view(running));
     rerender(view(waiting));
     expect(container.querySelector(".tv-wait")).not.toBeNull();
+  });
+
+  it("waiting-for-user: says the login or timeout notice, not the generic text", () => {
+    const login = { id: "q1", kind: "question", task: "PROJ-1", title: "A task", session: null, text: "Antigravity needs login: run `agy` once in a terminal to sign in", since: null } as InboxItem;
+    const { container } = render(view(waiting, [login]));
+    expect(container.querySelector(".tv-wait")!.textContent).toContain("Antigravity needs you to sign in");
+    expect(container.querySelector(".tv-wait")!.textContent).not.toContain("finished its turn");
   });
 
   it("review: hides on click, shows again after leaving the review", () => {

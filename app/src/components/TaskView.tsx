@@ -11,7 +11,8 @@ import { historyEntry } from "../history";
 import { relativeTime } from "../time";
 import { sessionDot } from "../vocab";
 import { t } from "../i18n";
-import { sessionName } from "../chain";
+import { agentName, sessionName } from "../chain";
+import { agentFailureText, isAgentFailure } from "../agentFailure";
 import "./TaskView.css";
 
 interface Props {
@@ -142,6 +143,8 @@ export function TaskView({ task, sessions, asks = [], onOpenSession, onNewSessio
   const pending = asks.filter((a) => a.ask || a.permission);
   const at = Math.min(askAt, Math.max(0, pending.length - 1));
   const current = pending[at];
+  // The login or timeout notice of an agent: the page says it instead of the generic text.
+  const failure = asks.find(isAgentFailure);
   const showReview = task.phase === "review" && isActive(s) && hasWorkspace;
   const sigs: Record<string, string> = {};
   if (s.type === "paused-by-limit") sigs.limit = `limit:${s.resume_at}`;
@@ -232,7 +235,7 @@ export function TaskView({ task, sessions, asks = [], onOpenSession, onNewSessio
       {s.type === "waiting-for-user" && !current && !hidden("waiting") && (
         <Notice className="tv-notice tv-wait" onClose={() => dismiss("waiting")}>
           <Icon name="wait" className="c-wait" />
-          <span className="tv-grow">{t("El agente terminó su turno y te espera. Contéstale en su pestaña.")}</span>
+          <span className="tv-grow">{failure ? agentFailureText(failure) : t("El agente terminó su turno y te espera. Contéstale en su pestaña.")}</span>
           <Button variant="primary" size={28} onClick={() => onOpenSession()}>
             {t("Contestar")}
           </Button>
@@ -281,7 +284,7 @@ export function TaskView({ task, sessions, asks = [], onOpenSession, onNewSessio
               <div className="tv-srow" key={x.id}>
                 <span className={`tv-dot tv-dot-${sessionDot(x)}`} aria-hidden="true" />
                 <span className="tv-sname">{sessionName(x)}</span>
-                <span className="tv-skind">{kindLabel(x)}</span>
+                <span className="tv-skind">{kindLabel(x, agentName(x.agent))}</span>
                 {x.live ? (
                   <Button variant="ghost" size={28} onClick={() => onOpenSession(x.id)}>{t("Abrir")}</Button>
                 ) : (
@@ -308,7 +311,7 @@ export function TaskView({ task, sessions, asks = [], onOpenSession, onNewSessio
           {events === null && <Skeleton lines={3} />}
           {events?.length === 0 && <div className="tv-empty">{t("Sin eventos todavía.")}</div>}
           {[...(events ?? [])].reverse().map((e, i) => {
-            const h = historyEntry(e);
+            const h = historyEntry(e, Date.now(), task.agent);
             return (
               <div className="tv-ev" key={i}>
                 <span className="tv-when">{h.when}</span>

@@ -66,7 +66,7 @@ fi
 [[ -n "${DELILAH_GH_BIN:-}" && "$DELILAH_GH_BIN" != /* ]] && DELILAH_GH_BIN="$PWD/$DELILAH_GH_BIN"
 [[ -n "${FAKE_GH_DIR:-}" && "$FAKE_GH_DIR" != /* ]] && FAKE_GH_DIR="$PWD/$FAKE_GH_DIR"
 KEEP=()
-for var in HTTPS_PROXY HTTP_PROXY NO_PROXY ALL_PROXY https_proxy http_proxy no_proxy all_proxy SSL_CERT_FILE NODE_EXTRA_CA_CERTS DELILAH_GH_BIN FAKE_GH_DIR; do
+for var in HTTPS_PROXY HTTP_PROXY NO_PROXY ALL_PROXY https_proxy http_proxy no_proxy all_proxy SSL_CERT_FILE NODE_EXTRA_CA_CERTS DELILAH_GH_BIN FAKE_GH_DIR DELILAH_AGY_BIN; do
   [[ -n "${!var:-}" ]] && KEEP+=("$var=${!var}")
 done
 LOG="$HOME_DIR/delilahd.log"

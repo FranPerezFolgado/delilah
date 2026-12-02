@@ -15,7 +15,6 @@ export const EN: Record<string, string> = {
   "La sesión actual guarda sus notas y termina; {agent} continúa desde ellas en una sesión nueva.":
     "The current session saves its notes and ends; {agent} continues from them in a new session.",
   "Está trabajando: espera a que termine el turno": "It is working: wait for the turn to end",
-  "Espera una respuesta tuya": "It is waiting for your answer",
   "Está pasando a la sesión siguiente": "It is moving to the next session",
   "No disponible: {reason}": "Unavailable: {reason}",
   "no se encontró": "not found",

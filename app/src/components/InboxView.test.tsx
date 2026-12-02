@@ -522,6 +522,15 @@ describe("InboxView agent failure states", () => {
     expect(screen.getAllByText(/turno de Antigravity superó el tiempo límite/).length).toBeGreaterThan(0);
   });
 
+  it("localises the question and error items the daemon raises for login and timeout", () => {
+    setLanguage("es");
+    show({ ...waiting("Antigravity needs login: run `agy` once in a terminal to sign in"), kind: "question" });
+    expect(screen.getAllByText(/Antigravity necesita que inicies sesión/).length).toBeGreaterThan(0);
+    cleanup();
+    show({ ...waiting("Antigravity: the turn timed out"), kind: "error" });
+    expect(screen.getAllByText(/turno de Antigravity superó el tiempo límite/).length).toBeGreaterThan(0);
+  });
+
   it("leaves other waiting texts as the daemon sent them", () => {
     show(waiting("Pick a color"));
     expect(screen.getAllByText("Pick a color").length).toBeGreaterThan(0);

@@ -120,6 +120,14 @@ fn agy_chat_task_shows_text_and_tool_steps_then_stops() {
         env.api().sessions()
     );
     let session_id = sessions[0]["id"].as_str().expect("session id").to_string();
+    // An Antigravity session is a chat, never a terminal (D5), also while it is live.
+    assert_eq!(sessions[0]["agent"], "antigravity", "{}", sessions[0]);
+    assert_eq!(sessions[0]["runtime"], "stream", "{}", sessions[0]);
+    assert_eq!(
+        sessions[0]["effective_runtime"], "stream",
+        "{}",
+        sessions[0]
+    );
     let conv = env.api().conversation(&session_id);
     let entries = items(&conv["entries"]);
     let has_text = entries.iter().any(|e| e["kind"] == "claude");

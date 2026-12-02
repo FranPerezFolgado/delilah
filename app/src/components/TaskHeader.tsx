@@ -115,7 +115,6 @@ export function TaskHeader(p: TaskHeaderProps) {
   // Why the task cannot change agent now (the daemon refuses these too), else null.
   const busyReason =
     task.status.type === "running" ? t("Está trabajando: espera a que termine el turno")
-    : task.status.type === "waiting-for-user" ? t("Espera una respuesta tuya")
     : task.handoff && (task.handoff.stage === "saving" || task.handoff.stage === "starting") ? t("Está pasando a la sesión siguiente")
     : null;
   const setPhaseAgents = (next: PhaseAgents) => api.updateTask(owner, { phase_agents: next }).then(p.onChanged).catch(fail);

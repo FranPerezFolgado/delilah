@@ -380,7 +380,8 @@ pub(crate) async fn runtime_name(
     live: Option<&crate::sessions::Live>,
 ) -> RuntimeKind {
     match live.filter(|l| !l.runtime.has_exited()) {
-        Some(l) if l.runtime.as_stream().is_some() => RuntimeKind::Stream,
+        // Only a terminal is a pty: a stream and an agent's turns (Antigravity) are chats.
+        Some(l) if l.runtime.as_pty().is_none() => RuntimeKind::Stream,
         Some(_) => RuntimeKind::Pty,
         None => crate::run::runtime_kind(app, record)
             .await

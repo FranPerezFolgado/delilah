@@ -1,6 +1,6 @@
 // The Historial of a task: every event the daemon records, as a human sentence (R22).
-import { hhmm, type EventRecord } from "./api";
-import { stepLabel } from "./chain";
+import { hhmm, type AgentKind, type EventRecord } from "./api";
+import { agentName, stepLabel } from "./chain";
 import { t } from "./i18n";
 import { phaseLabel } from "./phases";
 import { relativeTime } from "./time";
@@ -33,12 +33,13 @@ function expired(outcome: string): string {
 
 /** One sentence for an event. An event this app does not know gets a generic sentence,
  *  never its slug. */
-export function historyLine(ev: Ev): string {
+export function historyLine(ev: Ev, agentKind?: AgentKind): string {
+  const agent = agentName(agentKind);
   switch (ev.type) {
     case "start": return t("Tarea creada");
     case "workspace-ready": return t("Workspace listo");
     case "phase-reached": return t("Pasó a la fase {phase}", { phase: phaseLabel(str(ev.phase) as never) });
-    case "agent-asked": return t("Claude te espera");
+    case "agent-asked": return t("{agent} te espera", { agent });
     case "user-answered": return t("Respondiste");
     case "limit-reached":
       return str(ev.resume_at)
@@ -46,7 +47,7 @@ export function historyLine(ev: Ev): string {
         : t("Límite de uso alcanzado");
     case "reset-due": return t("Reanudada tras el reset");
     case "manual-resume": return t("Reanudada a mano");
-    case "agent-finished": return t("Claude terminó");
+    case "agent-finished": return t("{agent} terminó", { agent });
     case "mark-done": return t("Marcada como hecha");
     case "reopened": return t("Reabriste la tarea");
     case "fail": return str(ev.reason) ? t("Falló: {reason}", { reason: short(str(ev.reason)) }) : t("Falló");
@@ -63,7 +64,7 @@ export function historyLine(ev: Ev): string {
     case "autopilot-finished": return t("Autopiloto terminó");
     case "runtime-switched":
       return str(ev.mode) === "chat" || str(ev.mode) === "stream" ? t("La sesión pasó a chat") : t("La sesión pasó a la terminal");
-    case "permission-asked": return t("Claude pidió permiso para {tool}: {summary}", { tool: str(ev.tool), summary: short(str(ev.summary)) });
+    case "permission-asked": return t("{agent} pidió permiso para {tool}: {summary}", { agent, tool: str(ev.tool), summary: short(str(ev.summary)) });
     case "permission-expired": return t("Caducó el permiso de {tool} · {outcome}", { tool: str(ev.tool), outcome: expired(str(ev.outcome)) });
     case "autofix-sent": {
       const attempt = t("Autofix de CI: intento {n} de {limit}", { n: Number(ev.attempt) || 1, limit: AUTOFIX_LIMIT });
@@ -78,7 +79,7 @@ export function historyLine(ev: Ev): string {
     }
     case "autofix-cancelled": return inRepo(t("Autofix de CI cancelado"), ev);
     case "agent-resumed":
-      return str(ev.reason) === "background-done" ? t("Claude continúa: tarea en segundo plano terminada") : t("Claude continúa");
+      return str(ev.reason) === "background-done" ? t("{agent} continúa: tarea en segundo plano terminada", { agent }) : t("{agent} continúa", { agent });
     default: return t("Pasó algo en la tarea");
   }
 }
@@ -86,6 +87,6 @@ export function historyLine(ev: Ev): string {
 export interface HistoryEntry { when: string; text: string }
 
 /** A row of the Historial: relative time plus the sentence. */
-export function historyEntry(e: EventRecord, now: Date | number = Date.now()): HistoryEntry {
-  return { when: relativeTime(e.at, now), text: historyLine(e.event) };
+export function historyEntry(e: EventRecord, now: Date | number = Date.now(), agent?: AgentKind): HistoryEntry {
+  return { when: relativeTime(e.at, now), text: historyLine(e.event, agent) };
 }
