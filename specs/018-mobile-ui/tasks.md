@@ -42,9 +42,9 @@ need no token (quickstart §2).
 
 ### Tests first (must fail)
 
-- [ ] T004 [P] [US0a] Migration test: `NNNN_devices.sql` creates `devices` with the columns of data-model.md; existing DB opens and migrates (test in `crates/delilah-daemon/src/auth/devices.rs`)
-- [ ] T005 [P] [US0a] Device store tests in `crates/delilah-daemon/src/auth/devices.rs`: create returns a `dlh_` token once and stores only its SHA-256; lookup by token; expired (30 days sliding) and revoked tokens are invalid; `last_seen_at` written at most once a minute; list hides revoked
-- [ ] T006 [P] [US0a] Pairing tests in `crates/delilah-daemon/src/auth/pairing.rs`: 6-digit code + secret, expires after 5 min, single use, dies after 5 wrong tries, a new pairing replaces the open one, per-source rate limit (5/min per `Tailscale-User-Login`/`X-Forwarded-For`, 20/min global) → 429
+- [X] T004 [P] [US0a] Migration test: `NNNN_devices.sql` creates `devices` with the columns of data-model.md; existing DB opens and migrates (test in `crates/delilah-daemon/src/auth/devices.rs`)
+- [X] T005 [P] [US0a] Device store tests in `crates/delilah-daemon/src/auth/devices.rs`: create returns a `dlh_` token once and stores only its SHA-256; lookup by token; expired (30 days sliding) and revoked tokens are invalid; `last_seen_at` written at most once a minute; list hides revoked
+- [X] T006 [P] [US0a] Pairing tests in `crates/delilah-daemon/src/auth/pairing.rs`: 6-digit code + secret, expires after 5 min, single use, dies after 5 wrong tries, a new pairing replaces the open one, per-source rate limit (5/min per `Tailscale-User-Login`/`X-Forwarded-For`, 20/min global) → 429
 - [ ] T007 [P] [US0a] Classifier tests in `crates/delilah-daemon/src/api.rs` (tests module): with mobile off every existing `refusal()` case keeps its result (golden test, SC-002); `Host: 127.0.0.1` + each proxy marker (`X-Forwarded-For`, `X-Forwarded-Host`, `Forwarded`, `Tailscale-User-Login`) is never local; tailnet `Host` with mobile on and no/invalid/revoked token → 401; foreign `Origin` with tailnet `Host` → 403; `Origin` whose host is the tailnet name → allowed with token
 - [ ] T008 [P] [US0a] Class table tests in `crates/delilah-daemon/src/auth/class.rs`: router-walk test fails if any `(method, path)` of `api::router` has no row or a row matches no route; fixed assertions for the 008 R6 table (e.g. `DELETE /api/v1/tasks/{key}` destructive, `POST /api/v1/asks/{id}/answer` answer, `POST /api/v1/tasks` launch, `GET /api/v1/tasks` read, `/hooks/claude*` destructive); a device on a destructive or unmatched path → 403
 - [ ] T009 [P] [US0a] Socket tests: device token in `Sec-WebSocket-Protocol: delilah.v1, <token>` upgrades the events socket and the server selects `delilah.v1`; no token → 401 before upgrade; events (`events.rs`) and live (`live.rs`) sockets ignore inbound text/binary from a device; the terminal socket (`terminal.rs`) ignores device input and `resize` but still streams output
@@ -52,17 +52,17 @@ need no token (quickstart §2).
 
 ### Implementation
 
-- [ ] T011 [US0a] Write `crates/delilah-daemon/migrations/NNNN_devices.sql` (data-model.md `devices`)
-- [ ] T012 [US0a] Implement the device store in `crates/delilah-daemon/src/auth/devices.rs` (create/find/touch/revoke/list, sliding expiry, in-memory touch throttle)
-- [ ] T013 [P] [US0a] Implement in-memory pairing + per-source rate limit in `crates/delilah-daemon/src/auth/pairing.rs`
+- [X] T011 [US0a] Write `crates/delilah-daemon/migrations/NNNN_devices.sql` (data-model.md `devices`)
+- [X] T012 [US0a] Implement the device store in `crates/delilah-daemon/src/auth/devices.rs` (create/find/touch/revoke/list, sliding expiry, in-memory touch throttle)
+- [X] T013 [P] [US0a] Implement in-memory pairing + per-source rate limit in `crates/delilah-daemon/src/auth/pairing.rs`
 - [ ] T014 [US0a] Implement `Caller` (`Local` | `Device {id, name}`) as a request extension and a `DeviceCaller` extractor (404 for local) in `crates/delilah-daemon/src/auth/caller.rs`
 - [ ] T015 [US0a] Turn the guard in `crates/delilah-daemon/src/api.rs` into a stateful classifier (`from_fn_with_state`): proxy markers → never local; loopback → `Caller::Local` with today's rules; tailnet host + mobile on → token from `Authorization` or WS subprotocol → `Caller::Device`; else 403. Mobile config read from a `watch` snapshot in `AppState` (`crates/delilah-daemon/src/state.rs`), defaulting to off; Tailscale identity headers only logged
 - [ ] T016 [US0a] Implement the class data table and the enforcing layer in `crates/delilah-daemon/src/auth/class.rs` (one row per method, `MatchedPath` lookup, unmatched → refused to devices, `/m` exempt), wired in `api::router`
 - [ ] T017 [US0a] Echo the `delilah.v1` subprotocol on the events, live and terminal upgrades (`crates/delilah-daemon/src/events.rs`, `live.rs`, `terminal.rs`); in `terminal.rs` drop input and `resize` for `Caller::Device` (fixes `terminal.rs:96-98`)
 - [ ] T018 [US0a] Implement the devices routes in `crates/delilah-daemon/src/auth/api.rs` and register them in `api::router` with their classes (pair exempt from token)
-- [ ] T019 [P] [US0a] Add types and client calls (`Device`, `Pairing`, `startPairing`, `listDevices`, `revokeDevice`) to `app/src/api.ts`
-- [ ] T020 [P] [US0a] Add a small QR encoder (no network; a vetted npm package pinned, or a vendored encoder) for the desktop pairing dialog, in `app/package.json` / `app/src/settings/qr.ts`
-- [ ] T021 [US0a] Write test-first and build `app/src/settings/Devices.tsx` (+ `Devices.test.tsx`): list (name, paired at, last seen), revoke with confirm, "Pair a phone" dialog with QR, 6-digit code and 5-minute countdown; mount it in the settings screen; strings in `app/src/i18n/en/devices.ts`
+- [X] T019 [P] [US0a] Add types and client calls (`Device`, `Pairing`, `startPairing`, `listDevices`, `revokeDevice`) to `app/src/api.ts`
+- [X] T020 [P] [US0a] Add a small QR encoder (no network; a vetted npm package pinned, or a vendored encoder) for the desktop pairing dialog, in `app/package.json` / `app/src/settings/qr.ts`
+- [X] T021 [US0a] Write test-first and build `app/src/settings/Devices.tsx` (+ `Devices.test.tsx`): list (name, paired at, last seen), revoke with confirm, "Pair a phone" dialog with QR, 6-digit code and 5-minute countdown; mount it in the settings screen; strings in `app/src/i18n/en/devices.ts`
 - [ ] T022 [US0a] Record decision "Device auth: tokens, pairing, local/remote rule with proxy markers, permission classes" in `docs/decisions.md`; update `docs/architecture.md` (auth layer) and `docs/status.md`
 
 **Checkpoint**: all daemon tests green; with mobile off nothing observable changed (golden test). Run the security + architecture review on the diff (high risk).
