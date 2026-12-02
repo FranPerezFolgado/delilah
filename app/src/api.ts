@@ -129,6 +129,20 @@ export interface SubtaskSummary {
 
 export type TaskView = "chat" | "terminal";
 
+/** One line of a task's history (`GET …/history`), newest first. */
+export interface HistoryEvent {
+  id: number;
+  at: string;
+  kind: string;
+  summary: string;
+}
+
+/** A page of history; `next` is the `before` of the following page, null at the end. */
+export interface HistoryPage {
+  events: HistoryEvent[];
+  next: number | null;
+}
+
 export interface EventRecord {
   at: string;
   event: { type: string; [field: string]: unknown };
@@ -1040,6 +1054,10 @@ export const api = {
   projectSkills: (name: string) =>
     request<Skill[]>(`/api/v1/projects/${encodeURIComponent(name)}/skills`),
   events: (key: string) => request<EventRecord[]>(`/api/v1/tasks/${key}/events`),
+  history: (key: string, before?: number, limit = 30) =>
+    request<HistoryPage>(
+      `/api/v1/tasks/${key}/history?${new URLSearchParams({ limit: String(limit), ...(before === undefined ? {} : { before: String(before) }) })}`,
+    ),
   projects: () => request<Project[]>("/api/v1/projects"),
   /** `all` includes the `never` submodules (the settings screen edits the rules). */
   submodules: (project: string, opts: { all?: boolean } = {}) =>

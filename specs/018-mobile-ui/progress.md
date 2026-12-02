@@ -14,8 +14,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-07 | 3 | 3A | done | 1 | 892ed86 | T023 unverified (tailscale stopped); mobile_dir in AppState | |
 | WP-08 | 3 | 3B | done | 1 | aa24704 | fix 08F d4cc718 | |
 | WP-09 | 4 | 4A | done | 1 | 50e8a0d | fix 09F 3794928 | |
-| WP-10 | 5 | 5A | verified | 1 | 6910bcc | |
-| WP-11 | 6 | 6A | pending | 0 | | |
+| WP-10 | 5 | 5A | done | 1 | 6910bcc | CSS 10F f6c23ef | |
+| WP-11 | 6 | 6A | implementing | 0 | | |
 | WP-12 | 7 | 7A | pending | 0 | | |
 | WP-13 | 8 | 8A | pending | 0 | | |
 | WP-14 | 9 | 9A | pending | 0 | | |

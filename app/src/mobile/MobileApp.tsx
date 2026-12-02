@@ -6,6 +6,8 @@ import { currentToken, takePairSecret } from "./auth";
 import { useLive } from "./live";
 import { Inbox } from "./screens/Inbox";
 import { Pair } from "./screens/Pair";
+import { Task } from "./screens/Task";
+import { Tasks } from "./screens/Tasks";
 import { navigate, useRoute } from "./router";
 import { Shell } from "./Shell";
 
@@ -19,6 +21,10 @@ function Paired() {
     <Shell route={route} live={state}>
       {route.name === "inbox" ? (
         <Inbox live={live} />
+      ) : route.name === "tasks" ? (
+        <Tasks live={live} />
+      ) : route.name === "task" ? (
+        <Task key={route.key} taskKey={route.key} live={live} />
       ) : (
         <p className="m-empty">{t("Próximamente")}</p>
       )}

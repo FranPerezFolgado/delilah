@@ -278,6 +278,15 @@ describe("configureApi (phone base URL and auth)", () => {
     expect(f.mock.calls[0][1]?.method).toBe("POST");
   });
 
+  it("history pages by `before` and `limit`", async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"events":[],"next":null}', { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    expect(await api.history("K-1", 40, 10)).toEqual({ events: [], next: null });
+    expect(f.mock.calls[0][0]).toBe(`${DAEMON_URL}/api/v1/tasks/K-1/history?limit=10&before=40`);
+    await api.history("K-1");
+    expect(f.mock.calls[1][0]).toBe(`${DAEMON_URL}/api/v1/tasks/K-1/history?limit=30`);
+  });
+
   it("uses the configured base and adds the auth header", async () => {
     const f = stub();
     configureApi({ baseUrl: "", authHeaders: () => ({ Authorization: "Bearer dlh_x" }) });

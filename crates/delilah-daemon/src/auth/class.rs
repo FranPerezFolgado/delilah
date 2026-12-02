@@ -47,6 +47,7 @@ pub const CLASSES: &[(&str, &str, Class)] = &[
     ("DELETE", "/api/v1/tasks/{key}", Dest),
     ("GET", "/api/v1/tasks/{key}/events", Read),
     ("POST", "/api/v1/tasks/{key}/events", Dest),
+    ("GET", "/api/v1/tasks/{key}/history", Read),
     ("GET", "/api/v1/tasks/{key}/terminal", Read),
     ("POST", "/api/v1/tasks/{key}/runtime", Dest),
     ("GET", "/api/v1/tasks/{key}/sessions", Read),

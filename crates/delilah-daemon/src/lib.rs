@@ -20,6 +20,7 @@ pub mod events;
 mod files;
 pub mod gh;
 mod handoff;
+mod history;
 mod hooks;
 mod idea;
 pub mod inbox;

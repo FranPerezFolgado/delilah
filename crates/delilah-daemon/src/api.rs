@@ -52,6 +52,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/tasks/{key}/events",
             get(list_events).post(post_event),
         )
+        .route("/api/v1/tasks/{key}/history", get(crate::history::history))
         .route("/api/v1/tasks/{key}/terminal", get(terminal::task_terminal))
         .route(
             "/api/v1/tasks/{key}/runtime",

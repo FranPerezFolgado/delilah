@@ -131,14 +131,14 @@ served, API needs a token.
 
 **Independent Test**: open a running task on the phone, send a message (toast "Mensaje enviado a Delilah"), see the reply; stop the agent after confirming.
 
-- [ ] T046 [P] [US2] Tests then `GET /api/v1/tasks/{key}/history?before=&limit=` (read) reading `task_events` in a new `crates/delilah-daemon/src/history.rs`; add to `app/src/api.ts`
-- [ ] T047 [P] [US2] Tests then `app/src/mobile/screens/Tasks.tsx`: phase filter, live status, expandable parent with subtasks, phase change sheet with confirm
-- [ ] T048 [US2] Tests then `app/src/mobile/screens/Task.tsx` shell with tabs (Conversación default; Terminal only if the session has one)
-- [ ] T049 [P] [US2] Tests then `app/src/mobile/components/Conversation.tsx` (agent content as text/markdown without raw HTML; links open in Safari, never act on the Mac), quick-reply chips, composer using `sessions/{id}/reply` with the localized "Mensaje enviado a Delilah" toast
-- [ ] T050 [P] [US2] Tests then `app/src/mobile/components/TerminalTab.tsx`: lazy-loaded xterm, no input, never sends `resize`
-- [ ] T051 [P] [US2] Tests then `app/src/mobile/components/ChangesTab.tsx` (changes list + read-only diff) and `HistoryTab.tsx` (paged history)
-- [ ] T052 [US2] Tests then `app/src/mobile/components/Details.tsx`: PR and CI, Autopilot, saving mode (`tasks/{key}/saving-mode`), Jira ticket read-only, mark done / reopen with Undo toast, "Parar el agente" with confirm sheet
-- [ ] T053 [US2] Strings in `app/src/i18n/en/mobile.ts`; coverage test green
+- [X] T046 [P] [US2] Tests then `GET /api/v1/tasks/{key}/history?before=&limit=` (read) reading `task_events` in a new `crates/delilah-daemon/src/history.rs`; add to `app/src/api.ts`
+- [X] T047 [P] [US2] Tests then `app/src/mobile/screens/Tasks.tsx`: phase filter, live status, expandable parent with subtasks, phase change sheet with confirm
+- [X] T048 [US2] Tests then `app/src/mobile/screens/Task.tsx` shell with tabs (Conversación default; Terminal only if the session has one)
+- [X] T049 [P] [US2] Tests then `app/src/mobile/components/Conversation.tsx` (agent content as text/markdown without raw HTML; links open in Safari, never act on the Mac), quick-reply chips, composer using `sessions/{id}/reply` with the localized "Mensaje enviado a Delilah" toast
+- [X] T050 [P] [US2] Tests then `app/src/mobile/components/TerminalTab.tsx`: lazy-loaded xterm, no input, never sends `resize`
+- [X] T051 [P] [US2] Tests then `app/src/mobile/components/ChangesTab.tsx` (changes list + read-only diff) and `HistoryTab.tsx` (paged history)
+- [X] T052 [US2] Tests then `app/src/mobile/components/Details.tsx`: PR and CI, Autopilot, saving mode (`tasks/{key}/saving-mode`), Jira ticket read-only, mark done / reopen with Undo toast, "Parar el agente" with confirm sheet
+- [X] T053 [US2] Strings in `app/src/i18n/en/mobile.ts`; coverage test green
 
 ---
 
