@@ -893,18 +893,33 @@ export function onRequestResult(cb: RequestObserver): () => void {
 }
 const notify = (ok: boolean) => observers.forEach((cb) => cb(ok, Date.now()));
 
+/** Where `request` goes and how it authenticates. The desktop keeps the defaults; the phone UI
+ *  sets a same-origin base, the bearer header and what to do on a 401 (see `src/mobile/auth.ts`). */
+export interface ApiConfig {
+  baseUrl: string;
+  authHeaders: () => Record<string, string>;
+  onUnauthorized: (() => void) | null;
+}
+const apiConfig: ApiConfig = { baseUrl: DAEMON_URL, authHeaders: () => ({}), onUnauthorized: null };
+
+export function configureApi(c: Partial<ApiConfig>) {
+  Object.assign(apiConfig, c);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(DAEMON_URL + path, {
+    const headers = { ...(init?.body ? { "content-type": "application/json" } : {}), ...apiConfig.authHeaders() };
+    res = await fetch(apiConfig.baseUrl + path, {
       ...init,
-      headers: init?.body ? { "content-type": "application/json" } : undefined,
+      headers: Object.keys(headers).length ? headers : undefined,
     });
   } catch {
     notify(false);
     throw new ApiError(t("No se puede conectar con delilahd. ¿Está arrancado?"));
   }
   notify(true);
+  if (res.status === 401) apiConfig.onUnauthorized?.();
   const body = await res.text();
   const data = body ? JSON.parse(body) : null;
   if (!res.ok)
@@ -945,7 +960,15 @@ export interface Pairing {
 
 const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
 
+/** Redeems a pairing (`code` typed or `secret` from the QR) for this phone's token. No token yet. */
+export interface PairResult {
+  device_id: string;
+  token: string;
+}
+
 export const api = {
+  pair: (body: { code?: string; secret?: string; name: string; lang: string }) =>
+    post<PairResult>("/api/v1/devices/pair", body),
   health: () => request<Health>("/api/v1/health"),
   reopen: (key: string) => post<Task>(`/api/v1/tasks/${key}/reopen`),
   /** Merges a task's PR; `method` omitted: the daemon picks. */

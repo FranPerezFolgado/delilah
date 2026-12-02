@@ -94,14 +94,14 @@ served, API needs a token.
 
 **Goal**: `/m` loads the phone app: pairing screen, tab bar, connection indicator, empty Bandeja.
 
-- [ ] T031 [P] Make `app/src/api.ts` accept a base URL and an auth-header provider (default unchanged for the desktop); test that desktop calls are unchanged in `app/src/api.test.ts`
-- [ ] T032 [P] Tests then `app/src/mobile/router.ts` (hash routes `#/inbox`, `#/tasks`, `#/task/:key`, `#/new`, `#/more`, `#/pair`, `#/inbox/:id`)
-- [ ] T033 [P] Tests then `app/src/mobile/auth.ts`: token in `localStorage` (wrapped in try/catch), `#pair=<secret>` read from the fragment and cleared from the URL, any 401 → clear token and go to `#/pair`
-- [ ] T034 Tests then `app/src/mobile/live.ts`: events socket with `delilah.v1` subprotocol token, backoff reconnect, after ≥ 10 min hidden refetch before enabling actions; exposes `connected | stale(lastSeen)`
-- [ ] T035 Build `app/src/mobile/screens/Pair.tsx` (+ test): 6-digit input or QR secret, device name, redeem, errors (wrong, expired, rate limited)
-- [ ] T036 Build `app/src/mobile/Shell.tsx` (+ test): tab bar (Bandeja, Tareas, Nueva, Más), header connection indicator on every screen, stale context that disables actions (FR-015); `app/src/mobile/mobile.css` reusing the tokens of `app/src/styles.css`, light/dark by system
-- [ ] T037 Wire `app/src/mobile/main.tsx` (i18n language from the phone, router, Shell, empty Bandeja); add mobile strings to `app/src/i18n/en/mobile.ts`; `npx vitest run app/src/i18n/coverage.test.ts` passes
-- [ ] T038 Add a bundle-size check (mobile entry < 250 KB gzip, no xterm/CodeMirror in the initial chunk) as a vitest or script in `app/scripts/check-mobile-size.mjs`
+- [X] T031 [P] Make `app/src/api.ts` accept a base URL and an auth-header provider (default unchanged for the desktop); test that desktop calls are unchanged in `app/src/api.test.ts`
+- [X] T032 [P] Tests then `app/src/mobile/router.ts` (hash routes `#/inbox`, `#/tasks`, `#/task/:key`, `#/new`, `#/more`, `#/pair`, `#/inbox/:id`)
+- [X] T033 [P] Tests then `app/src/mobile/auth.ts`: token in `localStorage` (wrapped in try/catch), `#pair=<secret>` read from the fragment and cleared from the URL, any 401 → clear token and go to `#/pair`
+- [X] T034 Tests then `app/src/mobile/live.ts`: events socket with `delilah.v1` subprotocol token, backoff reconnect, after ≥ 10 min hidden refetch before enabling actions; exposes `connected | stale(lastSeen)`
+- [X] T035 Build `app/src/mobile/screens/Pair.tsx` (+ test): 6-digit input or QR secret, device name, redeem, errors (wrong, expired, rate limited)
+- [X] T036 Build `app/src/mobile/Shell.tsx` (+ test): tab bar (Bandeja, Tareas, Nueva, Más), header connection indicator on every screen, stale context that disables actions (FR-015); `app/src/mobile/mobile.css` reusing the tokens of `app/src/styles.css`, light/dark by system
+- [X] T037 Wire `app/src/mobile/main.tsx` (i18n language from the phone, router, Shell, empty Bandeja); add mobile strings to `app/src/i18n/en/mobile.ts`; `npx vitest run app/src/i18n/coverage.test.ts` passes
+- [X] T038 Add a bundle-size check (mobile entry < 250 KB gzip, no xterm/CodeMirror in the initial chunk) as a vitest or script in `app/scripts/check-mobile-size.mjs`
 
 **Checkpoint**: quickstart §4: pair in a browser at phone size and see the empty Bandeja.
 

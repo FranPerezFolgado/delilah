@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  ApiError, DAEMON_URL, DEFAULT_PROJECT_SETTINGS, api, taskKind, baseStaleNotices, isCheckoutDirty, onRequestResult,
+  ApiError, DAEMON_URL, configureApi, DEFAULT_PROJECT_SETTINGS, api, taskKind, baseStaleNotices, isCheckoutDirty, onRequestResult,
   type Health, type HistoryEntry, type InboxItem, type InboxKind, type JiraIssue, type MergeMethod, type PermissionCardEntry,
   type PrCheck, type PrSnapshot, type ReviewComment, type Session, type SetupInfo, type Task,
 } from "./api";
@@ -247,5 +247,42 @@ describe("request() error shapes", () => {
     expect([a.message, a.reason]).toEqual(["boom", undefined]);
     failWith(409, { error: "x", reason: "has-pr" });
     expect((await api.tasks().catch((x) => x)).reason).toBe("has-pr");
+  });
+});
+
+describe("configureApi (phone base URL and auth)", () => {
+  afterEach(() => {
+    configureApi({ baseUrl: DAEMON_URL, authHeaders: () => ({}), onUnauthorized: null });
+    vi.unstubAllGlobals();
+  });
+  const stub = (status = 200) => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response("[]", { status }));
+    vi.stubGlobal("fetch", f);
+    return f;
+  };
+
+  it("desktop defaults: daemon URL and no headers on a GET, only content-type on a POST", async () => {
+    const f = stub();
+    await api.tasks();
+    expect(f.mock.calls[0][0]).toBe(`${DAEMON_URL}/api/v1/tasks`);
+    expect(f.mock.calls[0][1]?.headers).toBeUndefined();
+    await api.stopSession("s1");
+    expect(f.mock.calls[1][1]?.headers).toEqual({ "content-type": "application/json" });
+  });
+
+  it("uses the configured base and adds the auth header", async () => {
+    const f = stub();
+    configureApi({ baseUrl: "", authHeaders: () => ({ Authorization: "Bearer dlh_x" }) });
+    await api.tasks();
+    expect(f.mock.calls[0][0]).toBe("/api/v1/tasks");
+    expect(f.mock.calls[0][1]?.headers).toEqual({ Authorization: "Bearer dlh_x" });
+  });
+
+  it("calls onUnauthorized on a 401", async () => {
+    stub(401);
+    const cb = vi.fn();
+    configureApi({ onUnauthorized: cb });
+    await api.tasks().catch(() => {});
+    expect(cb).toHaveBeenCalledOnce();
   });
 });

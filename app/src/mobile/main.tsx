@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import "./mobile.css";
+import { MobileApp } from "./MobileApp";
 
-// Placeholder: the mobile UI lands in a later work package.
-createRoot(document.getElementById("root")!).render(<p>Delilah</p>);
+createRoot(document.getElementById("root")!).render(<MobileApp />);
