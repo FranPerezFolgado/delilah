@@ -51,6 +51,24 @@ describe("Mobile", () => {
     expect(getByRole("button", { name: /Mobile access/ }).getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("renders with a null tailnet name and sends it trimmed when turning on", async () => {
+    vi.spyOn(api, "mobile").mockResolvedValue({ ...off, tailnet_host: null });
+    const put = vi.spyOn(api, "setMobile").mockResolvedValue({ ...on, last_remote_at: null });
+    const { findByLabelText, getByRole } = render(<Mobile />);
+    const input = (await findByLabelText("Tailnet name")) as HTMLInputElement;
+    expect(input.value).toBe("");
+    fireEvent.click(getByRole("button", { name: /Mobile access/ }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith({ enabled: true, tailnet_host: "" }));
+  });
+
+  it("does not resave on blur when the name is null and the field is empty", async () => {
+    vi.spyOn(api, "mobile").mockResolvedValue({ ...off, enabled: true, tailnet_host: null });
+    const put = vi.spyOn(api, "setMobile").mockResolvedValue(on);
+    const { findByLabelText } = render(<Mobile />);
+    fireEvent.blur(await findByLabelText("Tailnet name"));
+    expect(put).not.toHaveBeenCalled();
+  });
+
   it("copies the serve command", async () => {
     vi.spyOn(api, "mobile").mockResolvedValue(on);
     const writeText = vi.fn().mockResolvedValue(undefined);

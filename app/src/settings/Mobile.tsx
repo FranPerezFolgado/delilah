@@ -21,7 +21,7 @@ export function Mobile() {
         const c = await api.mobile();
         if (!live) return;
         setCfg(c);
-        setHost(c.tailnet_host);
+        setHost(c.tailnet_host ?? "");
       } catch (e) {
         if (live) setError((e as Error).message);
       }
@@ -37,7 +37,7 @@ export function Mobile() {
     try {
       const c = await api.setMobile({ enabled, tailnet_host: host.trim() });
       setCfg(c);
-      setHost(c.tailnet_host);
+      setHost(c.tailnet_host ?? "");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -68,7 +68,7 @@ export function Mobile() {
             placeholder="mac.tailnet.ts.net"
             value={host}
             onChange={(e) => setHost(e.target.value)}
-            onBlur={() => cfg.enabled && host.trim() !== cfg.tailnet_host && void save(true)}
+            onBlur={() => cfg.enabled && host.trim() !== (cfg.tailnet_host ?? "") && void save(true)}
           />
         </label>
       </div>

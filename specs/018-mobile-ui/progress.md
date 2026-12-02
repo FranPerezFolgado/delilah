@@ -11,8 +11,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-04 | 2 | 2A | done | 1 | 2590243 | |
 | WP-05 | 2 | 2B | done | 1 | 2d248df | |
 | WP-06 | 2 | 2C | done | 1 | f0ee9f6 | decision 112 may clash with 016's at merge | |
-| WP-07 | 3 | 3A | verified | 1 | 892ed86 | T023 unverified (tailscale stopped); mobile_dir in AppState | |
-| WP-08 | 3 | 3B | implementing | 0 | | |
+| WP-07 | 3 | 3A | done | 1 | 892ed86 | T023 unverified (tailscale stopped); mobile_dir in AppState | |
+| WP-08 | 3 | 3B | verified | 1 | aa24704 | |
 | WP-09 | 4 | 4A | pending | 0 | | |
 | WP-10 | 5 | 5A | pending | 0 | | |
 | WP-11 | 6 | 6A | pending | 0 | | |
@@ -34,3 +34,6 @@ Mode: format=markdown commits=yes autonomy=auto
 | 2 | architecture | MEDIUM | guard lives in api.rs (api<->auth cycle on ApiError); route completeness test scrapes api.rs; class table apart from routes; socket read-only decided per handler | api.rs, auth/class.rs, sockets |
 | 2 | architecture | LOW | AppState field visibility, duplicated exempt list, `auth::api` name, store error → 401 | various |
 | 2 | contract/spec | LOW | device name max 80 vs 60 in data-model; lang default en vs column 'es'; GET /devices/me in contract has no route; no test for "redeem body never logged" | auth/api.rs |
+| 3 | spec | MEDIUM | FR-072: last_remote_at only reflects paired devices' last_seen, so "No remote request yet" shows during setup before pairing | mobile.rs:100, Mobile.tsx:83 |
+| 3 | spec | LOW | extra /m 301 redirect; preview.sh passthrough untested | mobile.rs:150 |
+| 3 | security | LOW | /m responses lack nosniff, CSP, frame-ancestors, Referrer-Policy; mobile dir not canonicalised (symlinks) | mobile.rs:189, :160 |

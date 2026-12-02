@@ -29,7 +29,7 @@ destructive-config or unclassified route → **403**. Exempt from the token: `GE
 
 | Method | Path | Class | Body → Response |
 |---|---|---|---|
-| GET | `/api/v1/mobile` | destructive-config | → `{enabled, tailnet_host, serve_command, last_remote_at}` |
+| GET | `/api/v1/mobile` | destructive-config | → `{enabled, tailnet_host (string or null when unset), serve_command, last_remote_at}` |
 | PUT | `/api/v1/mobile` | destructive-config | `{enabled, tailnet_host}` → same as GET; 400 if invalid |
 | GET | `/m/`, `/m/*` | exempt | static mobile app; SPA fallback; 404 when mobile off; 503 when not built |
 

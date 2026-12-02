@@ -931,7 +931,7 @@ export interface Device {
 /** The phone-access switch (`/api/v1/mobile`). */
 export interface MobileSettings {
   enabled: boolean;
-  tailnet_host: string;
+  tailnet_host: string | null;
   serve_command: string;
   last_remote_at: string | null;
 }
