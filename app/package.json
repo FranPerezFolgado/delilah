@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && tsc --noEmit -p e2e && vite build",
+    "build": "tsc --noEmit && tsc --noEmit -p e2e && vite build && vite build -c vite.mobile.config.ts",
+    "build:mobile": "vite build -c vite.mobile.config.ts",
     "test": "vitest run",
     "e2e": "playwright test",
     "sidecar": "bash ../scripts/build-sidecar.sh release",

@@ -8,6 +8,7 @@ mod api_hierarchy;
 mod archive;
 pub mod asks;
 mod autofix;
+pub mod auth;
 mod autopilot;
 pub mod base_update;
 mod branch_name;
