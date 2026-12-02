@@ -25,7 +25,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-18 | 8 | 8A | pending | 0 | | |
 | WP-19 | 9 | 9A | pending | 0 | | |
 | WP-20 | 10 | 10A | pending | 0 | | |
-| WP-21 | 10 | 10B | done | 1 | | final checks and T065 reviews; fix packages WP-11F, WP-11G, WP-13F, WP-21F |
+| WP-21 | 10 | 10B | done | 1 | | final checks and T065 reviews; fix packages WP-11F, WP-11G, WP-13F, WP-21F, WP-22F (8b18665), WP-23F (5ebc9f8); T064 UI check passed after two fix rounds |
 
 ## Open findings
 

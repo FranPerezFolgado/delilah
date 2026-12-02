@@ -155,8 +155,8 @@ Implementation:
 
 - [X] T062 [P] Update `docs/architecture.md` (the agent seam, the `Turns` runtime, `agent_events`, stored conversation, migration 0028), `docs/status.md` (Antigravity provider, the opt-in), `docs/usage.md` (choosing and changing the agent, the Antigravity settings and states) and `docs/vision.md` (what is now built) (FR-023)
 - [X] T063 [P] Update `docs/development.md`: `fake-agy`, `DELILAH_AGY_BIN`, and trying Antigravity in a preview
-- [ ] T064 Run the quickstart in a preview (`scripts/preview.sh --fresh`), steps 1 to 6, with `ui-verifier` for the UI steps. Then run the full suite again (`cargo test --workspace`, the e2e crate, `cargo test --manifest-path app/src-tauri/Cargo.toml`, and `cd app && npx tsc --noEmit && npx vitest run`) and compare it with T008's baseline (SC-001)
-- [ ] T065 High-risk review (migration, contract, process spawning, permissions): save the diff and run `security-reviewer`, `architecture-reviewer`, `contract-reviewer` and `migration-reviewer` on it, then do one round of fixes
+- [x] T064 Run the quickstart in a preview (`scripts/preview.sh --fresh`), steps 1 to 6, with `ui-verifier` for the UI steps. Then run the full suite again (`cargo test --workspace`, the e2e crate, `cargo test --manifest-path app/src-tauri/Cargo.toml`, and `cd app && npx tsc --noEmit && npx vitest run`) and compare it with T008's baseline (SC-001)
+- [x] T065 High-risk review (migration, contract, process spawning, permissions): save the diff and run `security-reviewer`, `architecture-reviewer`, `contract-reviewer` and `migration-reviewer` on it, then do one round of fixes
 
 ---
 
