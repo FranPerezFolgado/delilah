@@ -17,7 +17,7 @@ PR per submodule, linked to each other and to the ticket.
 
 ## Planned, not built
 
-**More agents.** Built so far (spec 016, [decision 111](decisions.md)): Antigravity beside Claude Code, chosen per task or phase, chat only, without a `Provider` trait (the seam is `AgentKind`, `AgentEvent` and the `Turns` runtime; see [architecture.md](architecture.md)). Still planned: one `AgentAdapter` trait, with the methods `launch`, `send`,
+**More agents.** Built so far (spec 016, [decision 112](decisions.md)): Antigravity beside Claude Code, chosen per task or phase, chat only, without a `Provider` trait (the seam is `AgentKind`, `AgentEvent` and the `Turns` runtime; see [architecture.md](architecture.md)). Still planned: one `AgentAdapter` trait, with the methods `launch`, `send`,
 `resume`, `install_hooks`, `sync_context` and `read_usage`, and implementations
 for Claude Code and other coding agents.
 - **Connecting:** a structured protocol where the agent offers one (ACP, Claude's `stream-json`, other agents' JSON streams), with the PTY as the universal fallback.
