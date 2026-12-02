@@ -110,6 +110,7 @@ pub fn router(state: AppState) -> Router {
             get(terminal::session_terminal),
         )
         .route("/api/v1/sessions/{id}/live", get(live::session_live))
+        .route("/api/v1/sessions/stop-all", post(actions::stop_all))
         .route("/api/v1/sessions/{id}/close", post(session_api::close))
         .route("/api/v1/sessions/{id}/reopen", post(session_api::reopen))
         .route(

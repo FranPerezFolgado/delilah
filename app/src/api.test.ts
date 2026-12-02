@@ -270,6 +270,14 @@ describe("configureApi (phone base URL and auth)", () => {
     expect(f.mock.calls[1][1]?.headers).toEqual({ "content-type": "application/json" });
   });
 
+  it("stopAll posts to stop-all and returns the count", async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"stopped":2}', { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    expect(await api.stopAll()).toEqual({ stopped: 2 });
+    expect(f.mock.calls[0][0]).toBe(`${DAEMON_URL}/api/v1/sessions/stop-all`);
+    expect(f.mock.calls[0][1]?.method).toBe("POST");
+  });
+
   it("uses the configured base and adds the auth header", async () => {
     const f = stub();
     configureApi({ baseUrl: "", authHeaders: () => ({ Authorization: "Bearer dlh_x" }) });

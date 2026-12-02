@@ -4,6 +4,7 @@ import { useState } from "react";
 import { t } from "../i18n";
 import { currentToken, takePairSecret } from "./auth";
 import { useLive } from "./live";
+import { Inbox } from "./screens/Inbox";
 import { Pair } from "./screens/Pair";
 import { navigate, useRoute } from "./router";
 import { Shell } from "./Shell";
@@ -13,11 +14,11 @@ const pairSecret = takePairSecret();
 
 function Paired() {
   const route = useRoute();
-  const { state } = useLive({ token: currentToken });
+  const { state, live } = useLive({ token: currentToken });
   return (
     <Shell route={route} live={state}>
       {route.name === "inbox" ? (
-        <p className="m-empty">{t("Nada espera tu respuesta.")}</p>
+        <Inbox live={live} />
       ) : (
         <p className="m-empty">{t("Próximamente")}</p>
       )}

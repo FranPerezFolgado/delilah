@@ -1157,6 +1157,8 @@ export const api = {
   removeMessage: (id: string, entry: string) =>
     request<null>(`/api/v1/sessions/${id}/messages/${entry}`, { method: "DELETE" }),
   stopSession: (id: string) => post<null>(`/api/v1/sessions/${id}/stop`),
+  /** Stops the turn of every working Claude session; `stopped` is how many it stopped. */
+  stopAll: () => post<{ stopped: number }>("/api/v1/sessions/stop-all"),
   releaseAsk: (id: string) => post<null>(`/api/v1/asks/${id}/release`),
   changes: (key: string) => request<RepoChanges[]>(`/api/v1/tasks/${key}/changes`),
   files: (key: string) => request<string[]>(`/api/v1/tasks/${key}/files`),

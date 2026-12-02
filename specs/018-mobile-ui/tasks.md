@@ -113,13 +113,13 @@ served, API needs a token.
 
 **Independent Test**: with a fake agent asking a permission in a preview, approve it in one tap from the phone; the agent continues.
 
-- [ ] T039 [P] [US1] Tests then `POST /api/v1/sessions/stop-all` (answer class) in `crates/delilah-daemon/src/actions.rs`: stops every running session through the existing stop path, returns `{stopped}`; add to `app/src/api.ts`
-- [ ] T040 [P] [US1] Tests then `app/src/mobile/components/cards/PermissionCard.tsx` (Approve/Deny in one tap via `asks/{id}/answer` or the permissions route; pending, done and error states with the reason, US1.2–1.3)
-- [ ] T041 [P] [US1] Tests then `app/src/mobile/components/cards/QuestionCard.tsx` (options, free text)
-- [ ] T042 [P] [US1] Tests then `app/src/mobile/components/cards/PlanCard.tsx` (Approve plan / Ask changes via `tasks/{key}/handoff`)
-- [ ] T043 [P] [US1] Tests then `app/src/mobile/components/cards/DoneCard.tsx`
-- [ ] T044 [US1] Tests then `app/src/mobile/screens/Inbox.tsx`: filter Esperan/Todo from `GET /inbox` + live events, dismiss, "+ Idea" sheet (title only → backlog, no agent), "Parar todo" row with a confirm sheet naming the count; an ask answered elsewhere disappears
-- [ ] T045 [US1] Strings for the Bandeja and cards in `app/src/i18n/en/mobile.ts`; coverage test green
+- [X] T039 [P] [US1] Tests then `POST /api/v1/sessions/stop-all` (answer class) in `crates/delilah-daemon/src/actions.rs`: stops every running session through the existing stop path, returns `{stopped}`; add to `app/src/api.ts`
+- [X] T040 [P] [US1] Tests then `app/src/mobile/components/cards/PermissionCard.tsx` (Approve/Deny in one tap via `asks/{id}/answer` or the permissions route; pending, done and error states with the reason, US1.2–1.3)
+- [X] T041 [P] [US1] Tests then `app/src/mobile/components/cards/QuestionCard.tsx` (options, free text)
+- [X] T042 [P] [US1] Tests then `app/src/mobile/components/cards/PlanCard.tsx` (Approve plan / Ask changes via `tasks/{key}/handoff`)
+- [X] T043 [P] [US1] Tests then `app/src/mobile/components/cards/DoneCard.tsx`
+- [X] T044 [US1] Tests then `app/src/mobile/screens/Inbox.tsx`: filter Esperan/Todo from `GET /inbox` + live events, dismiss, "+ Idea" sheet (title only → backlog, no agent), "Parar todo" row with a confirm sheet naming the count; an ask answered elsewhere disappears
+- [X] T045 [US1] Strings for the Bandeja and cards in `app/src/i18n/en/mobile.ts`; coverage test green
 
 **Checkpoint**: first useful release; PR.
 
