@@ -129,6 +129,21 @@ describe("setTray (desktop)", () => {
   });
 });
 
+describe("the icon's bytes", () => {
+  it("reads a data: URL without fetch, which the app's CSP blocks (Vite inlines small images)", async () => {
+    const { trayIconBytes } = await load();
+    const fetchMock = vi.mocked(fetch);
+    const bytes = await trayIconBytes("data:image/png;base64,iVBORw0KGgo=");
+    expect([...bytes]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("fetches an ordinary URL (the dev server)", async () => {
+    const { trayIconBytes } = await load();
+    expect((await trayIconBytes("/src/assets/tray/idle.png")).byteLength).toBe(4);
+  });
+});
+
 const click = (button: string, buttonState: string) => ({
   type: "Click",
   button,
