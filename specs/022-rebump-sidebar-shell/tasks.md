@@ -12,8 +12,8 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Read `app/src/components/TreeResizer.tsx`, `app/src/components/ui/Resizer.tsx`, `app/src/components/ui/storedWidth.ts` and `app/src/components/Sidebar.tsx` (nav head, rail branch, `.sb-foot`) and note in the package brief the exact props/behaviour to reuse (no file changes).
-- [ ] T002 [P] Capture the **Before** state: with `scripts/preview.sh` (own slot, never port 7420), add a `DELILAH_SCREENS` capture of the rail at 1100 px to `app/e2e/screens.spec.ts` and save the new Before images (rail 1100 px, light/dark) under `specs/022-rebump-sidebar-shell/captures/before/`; the existing `Tablero-*`/`Tarea-chat-*` images are only referenced from the main checkout's untracked `docs/redesign/despues/` (read-only, never copied or committed).
+- [X] T001 Read `app/src/components/TreeResizer.tsx`, `app/src/components/ui/Resizer.tsx`, `app/src/components/ui/storedWidth.ts` and `app/src/components/Sidebar.tsx` (nav head, rail branch, `.sb-foot`) and note in the package brief the exact props/behaviour to reuse (no file changes).
+- [X] T002 [P] Capture the **Before** state: with `scripts/preview.sh` (own slot, never port 7420), add a `DELILAH_SCREENS` capture of the rail at 1100 px to `app/e2e/screens.spec.ts` and save the new Before images (rail 1100 px, light/dark) under `specs/022-rebump-sidebar-shell/captures/before/`; the existing `Tablero-*`/`Tarea-chat-*` images are only referenced from the main checkout's untracked `docs/redesign/despues/` (read-only, never copied or committed).
 
 ## Phase 2: Foundational (blocks all stories)
 

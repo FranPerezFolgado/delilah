@@ -320,8 +320,8 @@ test("seed: projects, tasks in every state, PRs, a terminal", async ({ env, scen
   await waitStatus(env, K.running, "running");
   await waitStatus(env, K.paused, "paused-by-limit");
   await waitStatus(env, K.jira, "waiting-for-user");
-  // The Playground capture needs neither the permission card nor the PRs, which don't settle on a fresh daemon any more.
-  const playgroundOnly = ONLY.length === 1 && ONLY[0] === "Playground";
+  // The Playground and rail captures need neither the permission card nor the PRs, which don't settle on a fresh daemon any more.
+  const playgroundOnly = ONLY.length > 0 && ONLY.every((n) => n === "Playground" || n === "Rail1100" || n === "Barra1440");
   if (!playgroundOnly) {
     await expect
       .poll(async () => JSON.stringify(await call(env, "GET", "/api/v1/inbox")), { message: "the permission card in the inbox", timeout: 30_000 })
@@ -375,7 +375,7 @@ test("Jira-conectar", async ({ browser, env }) => {
 
 for (const theme of THEMES) {
   test(`pantallas (${theme.suffix})`, async ({ browser, env }) => {
-    test.skip(ONLY.length === 1 && ONLY[0] === "Playground", "only the Playground was asked for");
+    test.skip(ONLY.length > 0 && ONLY.every((n) => n === "Playground" || n === "Rail1100" || n === "Barra1440"), "only the Playground or the rail was asked for");
     test.setTimeout(240_000);
     const { ctx, page } = await open(browser, env, theme);
 
@@ -560,6 +560,26 @@ for (const theme of THEMES) {
     await page.keyboard.press("Escape");
     await expect(palette).toBeHidden();
     await ctx.close();
+  });
+}
+
+// ---------- Sidebar rail (spec 022): the 56 px rail at 1100 px, and the wide default ----------
+
+for (const theme of THEMES) {
+  test(`rail (${theme.suffix})`, async ({ browser, env }) => {
+    test.skip(ONLY.length > 0 && !ONLY.some((n) => n === "Rail1100" || n === "Barra1440"), "not in DELILAH_SCREENS_ONLY");
+    {
+      const { ctx, page } = await open(browser, env, theme, 1100, 760);
+      await board(page);
+      await shot(page, "Rail1100", theme);
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await open(browser, env, theme);
+      await board(page);
+      await shot(page, "Barra1440", theme);
+      await ctx.close();
+    }
   });
 }
 

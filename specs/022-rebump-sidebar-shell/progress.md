@@ -1,0 +1,21 @@
+# Progress — 022-rebump-sidebar-shell
+
+Branch: 022-rebump-sidebar-shell · Base: ea54fea · Started: 2026-12-03
+Mode: format=html commits=yes autonomy=auto
+
+| WP | Phase | Group | Status | Attempts | Commit | Notes |
+|----|-------|-------|--------|----------|--------|-------|
+| WP-01 | 1 | 1A | pending | 0 | | |
+| WP-02 | 2 | 2A | pending | 0 | | |
+| WP-03 | 3 | 3A | pending | 0 | | |
+| WP-04 | 4 | 4A | pending | 0 | | |
+| WP-05 | 5 | 5A | pending | 0 | | |
+| WP-06 | 6 | 6A | pending | 0 | | |
+| WP-07 | 7 | 7A | pending | 0 | | |
+| WP-08 | 7 | 7A | pending | 0 | | |
+| WP-09 | 7 | 7B | pending | 0 | | |
+
+## Open findings
+
+| Phase | Reviewer | Severity | Finding | File |
+|-------|----------|----------|---------|------|
