@@ -66,13 +66,15 @@ pub async fn merge(
     )
     .await?;
 
+    // A person merged it by hand: whatever was armed is done.
+    app.store.set_merge_when_green(id, None).await?;
     // Read the PR again: archive-on-merge runs from that check, as for any merge.
     refresh(&app, &key).await;
     app.emit(Topic::Prs);
     app.emit(Topic::Tasks);
     let row = app.store.pr(id).await?.unwrap_or(row);
     let ctx = TaskContext::of(&app, &key).await?;
-    Ok(Json(PrView::with(&row, &ctx)))
+    Ok(Json(PrView::of(&app, &row, &ctx).await?))
 }
 
 /// What a merge went through with: the method `gh` was asked to use.
@@ -91,49 +93,10 @@ pub(crate) async fn merge_now(
     requested_method: Option<MergeMethod>,
     confirm_live_subtasks: bool,
 ) -> Result<Merged, ApiError> {
-    if !confirm_live_subtasks
-        && let Some(task) = app.store.get_task(key).await?
-        && task.kind == TaskKind::ParentTask
-    {
-        let live = integration::live_subtasks(&app.store, key)
-            .await
-            .map_err(|e| integration::api_error(app.lang(), &task, e))?;
-        if !live.is_empty() {
-            let keys: Vec<String> = live.iter().map(|k| k.to_string()).collect();
-            return Err(ApiError::refused(
-                app.lang(),
-                Refusal::LiveSubtasks,
-                serde_json::json!({ "subtasks": keys }),
-            ));
-        }
+    if !confirm_live_subtasks {
+        guard_live_subtasks(app, key).await?;
     }
-
-    // The account first: nothing else is worth saying with the wrong credentials.
-    let shown = app.gh.cached_user(&row.host);
-    match app.gh.user_fresh(&row.host).await {
-        Ok(now) => match shown {
-            None => {
-                return Err(refuse(
-                    format!(
-                        "the gh account on {} is not known yet (now {now}): check the PR tab and try again",
-                        row.host
-                    ),
-                    "account-unknown",
-                ));
-            }
-            Some(shown) if shown != now => {
-                return Err(refuse(
-                    format!(
-                        "the gh account on {} changed to {now}: check the PR tab and try again",
-                        row.host
-                    ),
-                    "account-changed",
-                ));
-            }
-            Some(_) => {}
-        },
-        Err(e) => return Err(refuse(e.to_string(), classify(&e).kind())),
-    }
+    guard_account(app, row).await?;
 
     let snapshot = row
         .snapshot
@@ -151,25 +114,7 @@ pub(crate) async fn merge_now(
     ) {
         return Err(refuse("the checks of the PR are not passing", "checks"));
     }
-    let ctx = TaskContext::of(app, key).await?;
-    let method = match requested_method {
-        _ if snapshot.merge_methods.is_empty() => {
-            return Err(refuse(
-                "the merge methods the repository allows are unknown",
-                "merge-methods-unknown",
-            ));
-        }
-        Some(m) if snapshot.merge_methods.contains(&m) => m,
-        Some(m) => {
-            return Err(refuse(
-                format!("the repository does not allow the {m:?} method"),
-                "method-not-allowed",
-            ));
-        }
-        None => ctx
-            .method(&snapshot.merge_methods)
-            .unwrap_or(snapshot.merge_methods[0]),
-    };
+    let method = pick_method(app, key, snapshot, requested_method).await?;
 
     if let Err(e) = app.gh.pr_merge(&row.url, method).await {
         let problem = classify(&e);
@@ -184,6 +129,77 @@ pub(crate) async fn merge_now(
         });
     }
     Ok(Merged { method })
+}
+
+/// A parent task with live subtasks is not merged unattended or without a say-so.
+pub(crate) async fn guard_live_subtasks(app: &AppState, key: &TaskKey) -> Result<(), ApiError> {
+    if let Some(task) = app.store.get_task(key).await?
+        && task.kind == TaskKind::ParentTask
+    {
+        let live = integration::live_subtasks(&app.store, key)
+            .await
+            .map_err(|e| integration::api_error(app.lang(), &task, e))?;
+        if !live.is_empty() {
+            let keys: Vec<String> = live.iter().map(|k| k.to_string()).collect();
+            return Err(ApiError::refused(
+                app.lang(),
+                Refusal::LiveSubtasks,
+                serde_json::json!({ "subtasks": keys }),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The account first: nothing else is worth saying with the wrong credentials. The `gh`
+/// account signed in on the PR's host must be the one the PR tab showed.
+pub(crate) async fn guard_account(app: &AppState, row: &PrRow) -> Result<(), ApiError> {
+    let shown = app.gh.cached_user(&row.host);
+    match app.gh.user_fresh(&row.host).await {
+        Ok(now) => match shown {
+            None => Err(refuse(
+                format!(
+                    "the gh account on {} is not known yet (now {now}): check the PR tab and try again",
+                    row.host
+                ),
+                "account-unknown",
+            )),
+            Some(shown) if shown != now => Err(refuse(
+                format!(
+                    "the gh account on {} changed to {now}: check the PR tab and try again",
+                    row.host
+                ),
+                "account-changed",
+            )),
+            Some(_) => Ok(()),
+        },
+        Err(e) => Err(refuse(e.to_string(), classify(&e).kind())),
+    }
+}
+
+/// The merge method: the requested one if the repository allows it, else the task's
+/// default.
+pub(crate) async fn pick_method(
+    app: &AppState,
+    key: &TaskKey,
+    snapshot: &crate::pr_types::Snapshot,
+    requested_method: Option<MergeMethod>,
+) -> Result<MergeMethod, ApiError> {
+    let ctx = TaskContext::of(app, key).await?;
+    match requested_method {
+        _ if snapshot.merge_methods.is_empty() => Err(refuse(
+            "the merge methods the repository allows are unknown",
+            "merge-methods-unknown",
+        )),
+        Some(m) if snapshot.merge_methods.contains(&m) => Ok(m),
+        Some(m) => Err(refuse(
+            format!("the repository does not allow the {m:?} method"),
+            "method-not-allowed",
+        )),
+        None => Ok(ctx
+            .method(&snapshot.merge_methods)
+            .unwrap_or(snapshot.merge_methods[0])),
+    }
 }
 
 async fn refresh(app: &AppState, key: &TaskKey) {

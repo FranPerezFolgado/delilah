@@ -326,7 +326,6 @@ impl Store {
 
     /// Arms, rewrites or clears (`None`) the PR's merge-when-green. Touches only that
     /// column; `false` when the PR is gone.
-    #[allow(dead_code)] // used by the arm routes and the watcher
     pub(crate) async fn set_merge_when_green(
         &self,
         pr_id: i64,
@@ -362,7 +361,6 @@ impl Store {
 
     /// Compare-and-set `waiting` to `merging` (stamping `merging_at`), so two ticks never
     /// both merge. Trusted only through `rows_affected`: `true` for the one writer that won.
-    #[allow(dead_code)] // used by the watcher
     pub(crate) async fn cas_merge_when_green_waiting_to_merging(
         &self,
         pr_id: i64,
