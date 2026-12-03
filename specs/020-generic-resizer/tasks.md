@@ -41,10 +41,10 @@
 **Goal**: keyed lists keep focus/scroll; time-boxed: fix only what a test shows failing.
 **Independent test**: new list-focus tests pass.
 
-- [ ] T015 [P] [US3] Write focus-survival tests (RED or already GREEN) for the Sidebar task list in `app/src/components/Sidebar.test.tsx`: focus and scroll stay on the same key across a refresh with reordered rows; when the focused row disappears, focus moves to next, else previous, else container.
-- [ ] T016 [P] [US3] Same tests for the inbox list in `app/src/components/InboxView.test.tsx`.
-- [ ] T017 [P] [US3] Test in `app/src/components/TaskScreen.test.tsx` that hiding the tree with the resizer focused leaves focus on the tree toggle (not the body).
-- [ ] T018 [US3] Fix only failing cases from T015–T017 in `app/src/components/Sidebar.tsx`, `app/src/components/InboxView.tsx`, `app/src/components/TaskScreen.tsx`; note in progress.md which lists needed no change.
+- [X] T015 [P] [US3] Write focus-survival tests (RED or already GREEN) for the Sidebar task list in `app/src/components/Sidebar.test.tsx`: focus and scroll stay on the same key across a refresh with reordered rows; when the focused row disappears, focus moves to next, else previous, else container.
+- [X] T016 [P] [US3] Same tests for the inbox list in `app/src/components/InboxView.test.tsx`.
+- [X] T017 [P] [US3] Test in `app/src/components/TaskScreen.test.tsx` that hiding the tree with the resizer focused leaves focus on the tree toggle (not the body).
+- [X] T018 [US3] Fix only failing cases from T015–T017 in `app/src/components/Sidebar.tsx`, `app/src/components/InboxView.tsx`, `app/src/components/TaskScreen.tsx`; note in progress.md which lists needed no change.
 
 ## Phase 6: User Story 4 — ⌘K palette (P3, separable; lands after spec 019)
 

@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type RefObject } from "react";
 import { api, ApiError, hhmm, type Handoff, type InboxItem, type Project, projectOfKey } from "../api";
 import { HandoffActions } from "./HandoffActions";
 import { Button, Count, Icon, InboxKind, pushToast, Row, Skeleton } from "./ui";
+import { focusProgrammatically } from "./ui/focus";
 import { AskCard } from "./AskCard";
 import { locale, t } from "../i18n";
 import { isSendKey } from "../keys";
@@ -57,6 +58,37 @@ interface Group {
   items: InboxItem[];
 }
 
+/** Keeps focus inside a keyed list across refreshes: if the focused `[data-key]` row goes away, focus moves to the next row, else the previous, else `root`. */
+function useKeptFocus(root: RefObject<HTMLElement | null>) {
+  const seen = useRef<{ keys: string[]; focused: string | null }>({ keys: [], focused: null });
+  useLayoutEffect(() => {
+    const el = root.current;
+    const rows = [...(el?.querySelectorAll<HTMLElement>("[data-key]") ?? [])];
+    const keys = rows.map((r) => r.dataset.key!);
+    const s = seen.current;
+    const lost = s.focused !== null && !keys.includes(s.focused);
+    if (lost && (!document.activeElement || document.activeElement === document.body)) {
+      const at = s.keys.indexOf(s.focused!);
+      const near = s.keys.slice(at + 1).find((k) => keys.includes(k)) ?? s.keys.slice(0, at).reverse().find((k) => keys.includes(k));
+      // The list itself is gone when the last row went (empty state): `main` is what is left.
+      const target = rows.find((r) => r.dataset.key === near) ?? el ?? document.querySelector<HTMLElement>("main");
+      if (target) focusProgrammatically(target);
+    }
+    if (lost) s.focused = null;
+    s.keys = keys;
+  });
+  return {
+    onFocus: (e: FocusEvent<HTMLElement>) => {
+      const key = (e.target as HTMLElement).closest<HTMLElement>("[data-key]")?.dataset.key;
+      if (key) seen.current.focused = key;
+    },
+    // A real blur (focus went elsewhere) forgets the row; a removed row fires none.
+    onBlur: (e: FocusEvent<HTMLElement>) => {
+      if ((e.target as HTMLElement).isConnected && e.relatedTarget) seen.current.focused = null;
+    },
+  };
+}
+
 const isTextTarget = (el: EventTarget | null) => {
   const e = el as HTMLElement | null;
   return !!e && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) || e.isContentEditable);
@@ -64,6 +96,8 @@ const isTextTarget = (el: EventTarget | null) => {
 
 /** Everything that waits on you, from every task: a list grouped by task and the detail of one. */
 export function InboxView({ items, projects = [], loading, onOpenTask, onOpenChanges, onChanged }: Props) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const keptFocus = useKeptFocus(listRef);
   const [selected, setSelected] = useState<string | null>(null);
   // Below 1200 px the detail is an overlay that only opens when a row is chosen.
   const { overlays } = useBreakpoints();
@@ -156,7 +190,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
         <Empty />
       ) : (
         <div className={`ib-root ${overlays ? "ib-narrow" : ""}`}>
-          <div className="ib-list" role="listbox" aria-label={t("Bandeja")}>
+          <div className="ib-list" role="listbox" aria-label={t("Bandeja")} ref={listRef} {...keptFocus}>
             {groups.map((g) => (
               <div key={g.task} className="ib-group" role="group" aria-label={g.task}>
                 <div className="ib-ghead">
@@ -167,6 +201,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                 {g.items.map((i) => (
                   <Row
                     key={idOf(i)}
+                    data-key={idOf(i)}
                     role="option"
                     selected={idOf(i) === currentId}
                     title={<InboxKind kind={i.kind} />}

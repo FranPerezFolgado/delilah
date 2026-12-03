@@ -713,6 +713,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
             title={t("Árbol de archivos ({key})", { key: keyOf("toggle-tree") })}
             icon="sidebar"
             pressed={treeVisible}
+            aria-controls={treeId}
             onClick={toggleTree}
           />
         </div>
