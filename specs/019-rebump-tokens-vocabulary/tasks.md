@@ -31,14 +31,14 @@ Format: `- [ ] ID [P?] [Story] description with file path` — `[P]` = no shared
 
 **Goal**: Auto/Light/Dark selector, persisted, live for UI, editor, terminal and the tray popover, no flash. **Independent test**: change the theme in Settings, everything follows without reload; reload keeps it.
 
-- [ ] T009 [US2] RED: in `src/theme.test.ts` (mocks matchMedia) test `parseTheme` (unknown/corrupt → `auto`), `setTheme` sets/removes `data-theme` on `<html>` BEFORE notifying subscribers, writes the `localStorage["delilah.theme"]` mirror (and survives a throwing `localStorage`), `isDark()` honours the attribute over matchMedia, `onSchemeChange` keeps `(dark:boolean)` + unsubscribe, ignores matchMedia changes while overridden, reacts to a `storage` event on the mirror key, `applyStoredTheme()` reads the mirror.
-- [ ] T010 [US2] GREEN: implement `ThemeSetting`, `parseTheme`, `getTheme`, `setTheme`, `applyStoredTheme`, the `storage` listener and the extended `isDark`/`onSchemeChange` in `src/theme.ts` (style of `LangSetting`/`parseSetting`).
-- [ ] T011 [US2] Call `applyStoredTheme()` before `createRoot` in `src/main.tsx` (runs for app, `#tray` and `#playground` windows).
-- [ ] T012 [US2] RED: component test in `src/components/SettingsView.test.tsx` (or the existing test file) for the "Tema" `Segmented mode="radio"` under "Idioma" with "Automático / Claro / Oscuro", props `theme`/`onTheme`, keyboard arrows.
-- [ ] T013 [US2] GREEN: add the control and help text in `src/components/SettingsView.tsx` (near l.267-279), English pairs in `src/i18n/en/*.ts` (settings file); `src/i18n/coverage.test.ts` stays green.
-- [ ] T014 [US2] In `src/App.tsx` load the `theme` preference next to the language effect (l.167-178) and save it on change (pattern l.517-520); daemon value wins and reconciles the mirror via `setTheme`.
-- [ ] T015 [US2] Verify the editor and terminal follow: add tests that `codemirror.ts` (l.56) and `TerminalPane.tsx` (l.66) callbacks fire on `setTheme`; check in `scripts/preview.sh --fresh` (delegate screenshots to `ui-verifier`).
-- [ ] T016 [US2] Check that the Tauri tray webview shares the origin of the main window (read `app/src-tauri` config); if not, send the theme through a Tauri event instead and record it in T020's decision.
+- [X] T009 [US2] RED: in `src/theme.test.ts` (mocks matchMedia) test `parseTheme` (unknown/corrupt → `auto`), `setTheme` sets/removes `data-theme` on `<html>` BEFORE notifying subscribers, writes the `localStorage["delilah.theme"]` mirror (and survives a throwing `localStorage`), `isDark()` honours the attribute over matchMedia, `onSchemeChange` keeps `(dark:boolean)` + unsubscribe, ignores matchMedia changes while overridden, reacts to a `storage` event on the mirror key, `applyStoredTheme()` reads the mirror.
+- [X] T010 [US2] GREEN: implement `ThemeSetting`, `parseTheme`, `getTheme`, `setTheme`, `applyStoredTheme`, the `storage` listener and the extended `isDark`/`onSchemeChange` in `src/theme.ts` (style of `LangSetting`/`parseSetting`).
+- [X] T011 [US2] Call `applyStoredTheme()` before `createRoot` in `src/main.tsx` (runs for app, `#tray` and `#playground` windows).
+- [X] T012 [US2] RED: component test in `src/components/SettingsView.test.tsx` (or the existing test file) for the "Tema" `Segmented mode="radio"` under "Idioma" with "Automático / Claro / Oscuro", props `theme`/`onTheme`, keyboard arrows.
+- [X] T013 [US2] GREEN: add the control and help text in `src/components/SettingsView.tsx` (near l.267-279), English pairs in `src/i18n/en/*.ts` (settings file); `src/i18n/coverage.test.ts` stays green.
+- [X] T014 [US2] In `src/App.tsx` load the `theme` preference next to the language effect (l.167-178) and save it on change (pattern l.517-520); daemon value wins and reconciles the mirror via `setTheme`.
+- [X] T015 [US2] Verify the editor and terminal follow: add tests that `codemirror.ts` (l.56) and `TerminalPane.tsx` (l.66) callbacks fire on `setTheme`; check in `scripts/preview.sh --fresh` (delegate screenshots to `ui-verifier`).
+- [X] T016 [US2] Check that the Tauri tray webview shares the origin of the main window (read `app/src-tauri` config); if not, send the theme through a Tauri event instead and record it in T020's decision.
 
 **Checkpoint**: related vitest green, tsc green, manual preview ok. Commit: `feat: add a theme selector (auto, light, dark) (spec 019)`.
 

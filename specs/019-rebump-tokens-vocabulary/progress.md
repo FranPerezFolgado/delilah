@@ -8,10 +8,10 @@ Mode: format=html commits=yes autonomy=auto
 | WP-01 | 1 | 1A | done | 1 | 99fd1f6 | phase 1 reviewed |
 | WP-02 | 2 | 2A | verified | 1 | c6f9644 | files extended: ui/Toggle|Segmented|Button|OptionCard.css, TaskTabs.css, playground/FlowView.css ; --wait-on light = #140c00 (white 4.20:1), record in T020 |
 | WP-02F | 2 | 2F | done | 1 | fix-phase2 | fix: .md-img-ask, .toast-more/.toast-clear to --ctl, guard self-test |
-| WP-03 | 3 | 3A | implementing | 0 | | |
-| WP-04 | 3 | 3B | pending | 0 | | |
+| WP-03 | 3 | 3A | verified | 1 | phase3 | tray shares origin: inferred from config, not run |; T009 no separate RED run |
+| WP-04 | 3 | 3B | verified | 1 | phase3 | T014 no App test (tsc only) |
 | WP-05 | 4 | 4A | pending | 0 | | |
-| WP-06 | 5 | 5A | pending | 0 | | |
+| WP-06 | 5 | 5A | done | 1 | phase5 | tests not seen RED separately |
 | WP-07 | 6 | 6A | pending | 0 | | |
 
 Commits: one per phase (tasks.md). Uncommitted user files (docs/status.md, docs/handoff/, docs/redesign/*, specs/018-mobile-ui/) must never be staged.
@@ -27,3 +27,4 @@ Commits: one per phase (tasks.md). Uncommitted user files (docs/status.md, docs/
 | 2 | test-reviewer | HIGH | .md-img-ask is a button exempted as placeholder | styles.test.ts:158 | -> WP-02F
 | 2 | test-reviewer | MEDIUM | guard ignores outline/background-color; no self-test | styles.test.ts:161 | -> WP-02F
 | 2 | test-reviewer | LOW | LIGHT_FORCED_RE unanchored in tokens.test.ts; duplicate primary-tx pair; .btn-p .kbd only via token pair | tokens.test.ts | -> WP-02F partly
+| 2 | test-reviewer (recheck) | MEDIUM | --bd2 guard: background-color only checked on `.toggle .sw`, box-shadow not covered | app/src/styles.test.ts |

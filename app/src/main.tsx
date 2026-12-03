@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { PlaygroundWindow } from "./playground/PlaygroundWindow";
 import { TrayWindow } from "./tray/TrayWindow";
+import { applyStoredTheme } from "./theme";
 import "./styles.css";
 
 // A native app has no "Inspect Element": no context menu, except where it is useful
@@ -14,6 +15,9 @@ window.addEventListener("contextmenu", (e) => {
   if (target?.closest("input, textarea, [contenteditable='true'], .cm-editor, .xterm")) return;
   e.preventDefault();
 });
+
+// The mirrored theme goes on <html> before the first paint (app, tray and playground).
+applyStoredTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
