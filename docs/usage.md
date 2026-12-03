@@ -191,7 +191,7 @@ cd app && npm run dist
 `npm run dev` alone serves the same UI at http://localhost:1420 for a browser.
 
 **The interface (UI v2).** Dark and light follow the Mac, and the terminal and the editor
-change theme with it. The window has the sidebar, the main area and, at the bottom, a
+change theme with it. In Settings, "Theme" ("Tema") picks Auto (follows the Mac, the default), Light or Dark; the choice is kept by the daemon and applies to the app, the menu bar pop-up and the terminal and editor. The window has the sidebar, the main area and, at the bottom, a
 statusbar: "Connected" (or "No connection to delilahd · retrying…"), "N working · N waiting for you · N paused · N failed", "N with autopilot paused" (opens the Inbox), the Claude usage
 (red at 100 % with "back at HH:MM"), the update pill when there is one, and "Logs" (opens the log view; Help ›
 View logs and ⌘⇧L do too). No notice bars sit over the views. With the daemon away the app keeps the last data under a banner
@@ -584,7 +584,7 @@ Whatever is not set keeps its default, which `show` marks.
   command, an unknown placeholder or a lone brace is refused next to the field. A new
   project has no workflow of its own and uses the built-in prompt. The `workflow` string of
   `delilah project add --workflow` is deprecated and ignored (it warns).
-- **Where it works** (workspace mode): checkout or worktree, for new tasks. Unset by
+- **Where it works** (workspace mode): "In my folder" (checkout) or "Isolated copy" (worktree), for new tasks. Unset by
   default, and then tasks run in your checkout. A task started
   without saying where follows it (CLI, ideas, the autopilot idea option); the
   new task form preselects it, and a
@@ -629,11 +629,11 @@ Errors in the form appear next to the field (and as `field: message` in the CLI)
 
 **New tasks.** From a Jira ticket or **free** (no ticket: Delilah names it `LIBRE-n`
 and starts it with the project's workflow, e.g. `/feature <what you want to do>` on the
-`/feature` preset or the built-in prompt otherwise). The agent works either **in your
-checkout** (default: a branch in your folder, or in the chosen submodules of a
+`/feature` preset or the built-in prompt otherwise). The agent works either **in my
+folder** (default: a branch in your folder, or in the chosen submodules of a
 parent; one task at a time, with the checkout clean; archiving goes back to the
 branch you were on and keeps the task's branch; files left uncommitted stay in your
-folder and never block it) or **isolated in a worktree**
+folder and never block it) or **in an isolated copy** (a worktree)
 (several tasks in parallel without touching your folder).
 The task's branch starts from `origin`'s default branch as Delilah has just fetched it
 (for a parent, each chosen submodule from its own), not from what your folder had

@@ -5,6 +5,7 @@ import { LogsView } from "./components/LogsView";
 import { connect, on, type Topic } from "./live";
 import { useDesktopAlerts } from "./alerts";
 import { onOpenTask } from "./platform";
+import { getTheme, parseTheme, setTheme, type ThemeSetting } from "./theme";
 import { parseSetting, setLanguage, t, type LangSetting } from "./i18n";
 import { CHANGES, OFFICE, persist, sessionFor, sessionOf, sessionTab } from "./editor/session";
 import { ideaToOpen } from "./components/ideas";
@@ -174,6 +175,19 @@ export function App() {
     api
       .preference<unknown>("language")
       .then((l) => l != null && applyLanguage(parseSetting(l)))
+      .catch(() => {});
+  }, []);
+
+  // The theme: "auto" follows the Mac. The daemon value wins and reconciles the local mirror.
+  const [theme, setThemeState] = useState<ThemeSetting>(getTheme());
+  const applyTheme = (v: ThemeSetting) => {
+    setTheme(v);
+    setThemeState(v);
+  };
+  useEffect(() => {
+    api
+      .preference<unknown>("theme")
+      .then((v) => v != null && applyTheme(parseTheme(v)))
       .catch(() => {});
   }, []);
 
@@ -514,6 +528,11 @@ export function App() {
               }}
               onChange={applyBindings}
               updates={{ meta: updates.meta, canUpdate, check: updates.check }}
+              theme={theme}
+              onTheme={(v) => {
+                applyTheme(v);
+                api.setPreference("theme", v).catch((e) => setToast((e as Error).message));
+              }}
               language={language}
               onLanguage={(l) => {
                 applyLanguage(l);

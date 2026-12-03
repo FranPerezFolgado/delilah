@@ -553,7 +553,7 @@ describe("NewTaskDialog layout and errors", () => {
     await waitFor(() => expect(run).toHaveBeenCalled());
   });
 
-  it("a dirty checkout refusal reads as one human error and offers «Iniciar en un worktree», which retries outside the checkout", async () => {
+  it("a dirty checkout refusal reads as one human error and offers «Iniciar en copia aislada», which retries outside the checkout", async () => {
     vi.spyOn(api, "preference").mockResolvedValue(null);
     const run = vi
       .spyOn(api, "run")
@@ -561,10 +561,10 @@ describe("NewTaskDialog layout and errors", () => {
       .mockResolvedValueOnce(started);
     const { container, getByText, queryByText } = mount();
     fireEvent.submit(container.querySelector("form")!);
-    await waitFor(() => getByText(/Tu checkout tiene cambios sin guardar/));
+    await waitFor(() => getByText(/Tu carpeta tiene cambios sin guardar/));
     expect(queryByText(/uncommitted/)).toBeNull();
     expect(run.mock.calls[0][0].in_checkout).toBe(true);
-    fireEvent.click(getByText("Iniciar en un worktree"));
+    fireEvent.click(getByText("Iniciar en copia aislada"));
     await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
     expect(run.mock.calls[1][0].in_checkout).toBe(false);
   });
@@ -574,7 +574,7 @@ describe("NewTaskDialog layout and errors", () => {
     vi.spyOn(api, "run").mockRejectedValueOnce(new Error("/p/web has uncommitted changes; the checkout must be clean"));
     const { container, getByText } = mount();
     fireEvent.submit(container.querySelector("form")!);
-    await waitFor(() => getByText(/Tu checkout tiene cambios sin guardar/));
+    await waitFor(() => getByText(/Tu carpeta tiene cambios sin guardar/));
   });
 
   it("another 409 reason is not shown as a dirty checkout even if its message says so", async () => {
@@ -583,7 +583,7 @@ describe("NewTaskDialog layout and errors", () => {
     const { container, queryByText, findByText } = mount();
     fireEvent.submit(container.querySelector("form")!);
     await findByText(/has uncommitted changes/);
-    expect(queryByText(/Tu checkout tiene cambios sin guardar/)).toBeNull();
+    expect(queryByText(/Tu carpeta tiene cambios sin guardar/)).toBeNull();
   });
 
   it("«Abrir una terminal» opens a shell session in the project", async () => {
@@ -605,7 +605,7 @@ describe("NewTaskDialog layout and errors", () => {
     const { container, getByText, queryByText } = mount();
     fireEvent.submit(container.querySelector("form")!);
     await waitFor(() => getByText("boom"));
-    expect(queryByText("Iniciar en un worktree")).toBeNull();
+    expect(queryByText("Iniciar en copia aislada")).toBeNull();
   });
 });
 

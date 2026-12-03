@@ -65,7 +65,7 @@ test("a free task with no workspace choice runs in the project's checkout", asyn
   const dialog = page.getByRole("dialog", { name: "New task" });
   await dialog.getByRole("radio", { name: "Free task" }).click();
   // The checkout is the labelled default.
-  await expect(dialog.getByRole("radio", { name: /In your checkout.*default/ })).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByRole("radio", { name: /In my folder.*default/ })).toHaveAttribute("aria-checked", "true");
   await dialog.getByPlaceholder("Try a rates cache in svc-billing").fill(title);
   await dialog.getByRole("combobox", { name: /^Project/ }).selectOption({ label: `${p.name} · repo` });
   await dialog.getByRole("button", { name: "Start", exact: true }).click();
@@ -77,10 +77,10 @@ test("a free task with no workspace choice runs in the project's checkout", asyn
   expect(existsSync(path.join(env.home, "workspaces", task.key))).toBe(false);
 });
 
-test("a dirty checkout refuses «Start» and «Start in a worktree» starts it isolated", async ({ page, project, api, env }) => {
+test("a dirty checkout refuses «Start» and «Start in an isolated copy» starts it isolated", async ({ page, project, api, env }) => {
   const p = await project("repo");
   writeFileSync(path.join(p.path, "uncommitted.txt"), "not committed\n");
-  const title = `Dirty checkout ${Date.now()}`;
+  const title = `Dirty folder ${Date.now()}`;
   await page.goto("/");
   await page.getByRole("button", { name: "New task", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "New task" });
@@ -91,7 +91,7 @@ test("a dirty checkout refuses «Start» and «Start in a worktree» starts it i
 
   const alert = dialog.getByRole("alert").filter({ hasText: "unsaved changes" });
   await expect(alert).toBeVisible();
-  await alert.getByRole("button", { name: "Start in a worktree" }).click();
+  await alert.getByRole("button", { name: "Start in an isolated copy" }).click();
   await expect(dialog).toBeHidden();
 
   const task = await pollTask(api, title);

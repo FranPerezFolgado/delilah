@@ -69,7 +69,7 @@ describe("BacklogTaskView", () => {
     expect(onOpen).toHaveBeenCalledWith("LIBRE-9");
   });
 
-  it("a dirty checkout shows one human error with «Iniciar en un worktree»", async () => {
+  it("a dirty checkout shows one human error with «Iniciar en copia aislada»", async () => {
     const run = vi
       .spyOn(api, "run")
       .mockRejectedValueOnce(new ApiError("anything the daemon words", 409, false, "checkout-dirty"))
@@ -77,8 +77,8 @@ describe("BacklogTaskView", () => {
     const { container } = mount(task);
     fireEvent.click(btn(container, "Iniciar"));
     await waitFor(() => expect(container.querySelector(".bt-refused")).not.toBeNull());
-    expect(container.querySelector(".bt-refused")?.textContent).toContain("Tu checkout tiene cambios sin guardar");
-    fireEvent.click(btn(container, "Iniciar en un worktree"));
+    expect(container.querySelector(".bt-refused")?.textContent).toContain("Tu carpeta tiene cambios sin guardar");
+    fireEvent.click(btn(container, "Iniciar en copia aislada"));
     await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
     expect(run.mock.calls[1][0].in_checkout).toBe(false);
   });

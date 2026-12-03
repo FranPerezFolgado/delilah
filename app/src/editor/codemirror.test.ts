@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
+import { setTheme } from "../theme";
 import { createState, themeSlot, themeFor } from "./codemirror";
 
 type Listener = (e: { matches: boolean }) => void;
@@ -15,7 +16,11 @@ function mockMatchMedia(matches: boolean) {
   return (m: boolean) => listeners.forEach((l) => l({ matches: m }));
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setTheme("auto");
+  localStorage.clear();
+});
 
 it("reconfigures the theme compartment when the scheme changes", () => {
   const fire = mockMatchMedia(true);
@@ -34,4 +39,18 @@ it("reconfigures the theme compartment when the scheme changes", () => {
   view.destroy();
   fire(false);
   expect(themeSlot.get(view.state)).toBe(themeFor(true));
+});
+
+it("follows setTheme, not only the OS", () => {
+  mockMatchMedia(false);
+  const view = new EditorView({
+    state: createState("x", { onSave() {}, onChange() {} }),
+    parent: document.body,
+  });
+  expect(themeSlot.get(view.state)).toBe(themeFor(false));
+  setTheme("dark");
+  expect(themeSlot.get(view.state)).toBe(themeFor(true));
+  setTheme("light");
+  expect(themeSlot.get(view.state)).toBe(themeFor(false));
+  view.destroy();
 });

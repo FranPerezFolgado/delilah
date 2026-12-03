@@ -250,7 +250,7 @@ export const EN: Record<string, string> = {
   "Probar caché de tarifas en svc-billing": "Try a rates cache in svc-billing",
   "Delilah le pone una clave LIBRE-n. Se inicia con /feature y esta descripción.": "Delilah gives it a LIBRE-n key. It starts with /feature and this description.",
   "Dónde trabaja el agente": "Where the agent works",
-  "En tu checkout": "In your checkout",
+  "En mi carpeta": "In my folder",
   "Crea la rama en {path}": "Creates the branch in {path}",
   "tu carpeta": "your folder",
   " (en los submódulos elegidos)": " (in the chosen submodules)",

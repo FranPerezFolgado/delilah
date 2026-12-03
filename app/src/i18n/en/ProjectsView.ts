@@ -1,7 +1,7 @@
 export const EN: Record<string, string> = {
   "Todavía no hay proyectos.": "There are no projects yet.",
   "Dónde trabaja": "Where it works",
-  "Tu checkout": "Your checkout",
+  "En mi carpeta": "In my folder",
   "Por defecto": "Default",
   "{n} tarea activa": "{n} active task",
   "{n} tareas activas": "{n} active tasks",

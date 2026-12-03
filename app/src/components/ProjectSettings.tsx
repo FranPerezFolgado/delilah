@@ -111,14 +111,14 @@ export function ProjectSettings({ project, onClose, onSaved }: { project: Projec
               name="where"
               checked={inCheckout}
               onClick={() => !inCheckout && setS({ ...s, workspace: null })}
-              title={t("En tu checkout") + t(" · por defecto")}
+              title={t("En mi carpeta") + t(" · por defecto")}
               description={t("Crea la rama en {path} y trabaja ahí. Una tarea a la vez, con el checkout limpio.", { path: project.path })}
             />
             <OptionCard
               name="where"
               checked={!inCheckout}
               onClick={() => setS({ ...s, workspace: "worktree" })}
-              title={t("Aislado (worktree)")}
+              title={t("Copia aislada")}
               description={t("Copia aparte. Varias tareas en paralelo sin tocar tu carpeta.")}
             />
           </div>
