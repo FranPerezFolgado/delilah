@@ -85,8 +85,18 @@ async function register() {
 }
 
 /** A fresh assertion with this device's passkey, checked by the daemon. */
+class NoPasskey extends Error {}
+
 async function verify() {
-  const options = decodeOptions(await api.passkeyVerifyStart());
+  let start;
+  try {
+    start = await api.passkeyVerifyStart();
+  } catch (e) {
+    // Only the start says "no passkey" with a 409; a 409 on finish is a lost ceremony.
+    if (e instanceof ApiError && e.status === 409) throw new NoPasskey(e.message);
+    throw e;
+  }
+  const options = decodeOptions(start);
   const cred = (await navigator.credentials.get({ publicKey: options as unknown as PublicKeyCredentialRequestOptions })) as PublicKeyCredential | null;
   if (!cred) throw new Error(t("No se pudo comprobar la passkey."));
   await api.passkeyVerifyFinish(assertion(cred));
@@ -161,7 +171,7 @@ export function LockGate({ children }: { children: ReactNode }) {
       await verify();
       setLocked(false);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
+      if (e instanceof NoPasskey) {
         // The Mac has no passkey for this phone: there is nothing to unlock with.
         setFaceId(false);
         setLocked(false);

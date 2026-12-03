@@ -70,8 +70,9 @@ export function Notices() {
       endpoint: json.endpoint ?? s.endpoint,
       keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" },
       kinds: p.kinds,
-      quiet_from: p.quiet_from,
-      quiet_to: p.quiet_to,
+      // The daemon refuses half a pair: send both ends or neither.
+      quiet_from: p.quiet_from && p.quiet_to ? p.quiet_from : null,
+      quiet_to: p.quiet_from && p.quiet_to ? p.quiet_to : null,
     };
     await api.putPushSubscription(body);
   }, []);
@@ -156,11 +157,11 @@ export function Notices() {
             <h2>{t("Horas de silencio")}</h2>
             <label>
               {t("Silencio desde")}
-              <input type="time" value={prefs.quiet_from ?? ""} onChange={(e) => quiet("quiet_from", e.target.value)} />
+              <input type="time" disabled={busy} value={prefs.quiet_from ?? ""} onChange={(e) => quiet("quiet_from", e.target.value)} />
             </label>
             <label>
               {t("Silencio hasta")}
-              <input type="time" value={prefs.quiet_to ?? ""} onChange={(e) => quiet("quiet_to", e.target.value)} />
+              <input type="time" disabled={busy} value={prefs.quiet_to ?? ""} onChange={(e) => quiet("quiet_to", e.target.value)} />
             </label>
           </div>
           <button type="button" className="btn" disabled={busy} onClick={test}>

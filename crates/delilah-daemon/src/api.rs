@@ -395,8 +395,9 @@ async fn guard(
             ApiError::new(StatusCode::UNAUTHORIZED, "a device token is required").into_response()
         }
         Err(e) => {
+            // Not a 401: the phone would drop its token and need pairing again.
             tracing::error!("device lookup failed: {e}");
-            ApiError::new(StatusCode::UNAUTHORIZED, "a device token is required").into_response()
+            ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "device lookup failed").into_response()
         }
     }
 }
@@ -666,8 +667,8 @@ struct CreateTask {
     /// `workflow`, it implies `prompt`.
     #[serde(default)]
     prompt: Option<String>,
-    /// The branch the task will start from, one of the project's `/branches`; absent,
-    /// the default as always.
+    /// A branch to check against the project's `/branches` (422 when unknown). The task is
+    /// not stored with it: the base is chosen when the task is launched.
     #[serde(default)]
     base_branch: Option<String>,
 }

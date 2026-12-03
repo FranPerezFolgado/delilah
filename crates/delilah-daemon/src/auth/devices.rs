@@ -126,9 +126,8 @@ impl DeviceStore {
                     return Ok(false);
                 }
             }
-            map.insert(id.to_string(), now);
         }
-        sqlx::query(
+        let r = sqlx::query(
             "UPDATE devices SET last_seen_at = ?, expires_at = ? \
              WHERE id = ? AND revoked_at IS NULL",
         )
@@ -137,7 +136,10 @@ impl DeviceStore {
         .bind(id)
         .execute(&self.pool)
         .await?;
-        Ok(true)
+        if r.rows_affected() > 0 {
+            self.touched.lock().unwrap().insert(id.to_string(), now);
+        }
+        Ok(r.rows_affected() > 0)
     }
 
     /// Soft delete. Returns whether a live device was revoked.
@@ -247,6 +249,19 @@ mod tests {
         let seen = store.get(&d.id).await.unwrap().unwrap().last_seen_at.unwrap();
         assert_eq!(seen, now.to_rfc3339());
         assert!(store.touch_at(&d.id, now + Duration::seconds(61)).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn touch_does_not_extend_a_revoked_device() {
+        let store = DeviceStore::new(pool().await);
+        let now = Utc::now();
+        let (d, _) = store.create_at("Phone", "es", now).await.unwrap();
+        let before = store.get(&d.id).await.unwrap().unwrap().expires_at;
+        store.revoke(&d.id).await.unwrap();
+        assert!(!store.touch_at(&d.id, now + Duration::days(5)).await.unwrap());
+        let after = store.get(&d.id).await.unwrap().unwrap();
+        assert_eq!(after.expires_at, before);
+        assert!(after.last_seen_at.is_none());
     }
 
     #[tokio::test]

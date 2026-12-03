@@ -151,5 +151,7 @@ export const EN: Record<string, string> = {
   "Mientras no estabas": "While you were away",
   Entendido: "Got it",
   "falló": "failed",
+  "espera respuesta": "waiting for an answer",
+  "en curso": "in progress",
   terminada: "finished",
 };

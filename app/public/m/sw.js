@@ -4,7 +4,7 @@ const SHELL = "delilah-shell-v1";
 const API = "delilah-api-v1";
 
 /** Answers that hold file contents or terminal/conversation text: never kept in the cache. */
-const SENSITIVE = /\/(file|terminal|conversation)(\/|$)/;
+const SENSITIVE = /\/(file|files|tree|image|changes|history|spec|terminal|conversation)(\/|$)/;
 
 // The page tells the worker the token is gone (unpair, 401): drop every cached API answer.
 self.addEventListener("message", (event) => {

@@ -123,7 +123,7 @@ export function Inbox({ live }: { live: Live | null }) {
           <ul>
             {digest.items.map((d, n) => (
               <li key={`${d.task}:${d.at}:${n}`}>
-                {d.task} · {d.title} · {t(d.outcome === "failed" ? "falló" : "terminada")}
+                {d.task} · {d.title} · {t(d.outcome === "failed" ? "falló" : d.outcome === "waiting" ? "espera respuesta" : d.outcome === "progress" ? "en curso" : "terminada")}
               </li>
             ))}
           </ul>

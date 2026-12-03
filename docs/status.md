@@ -165,6 +165,7 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
   - Face ID and web push need a manual check on an iPhone over HTTPS: the passkey success path and a real push are not covered by tests. The VAPID subject is `mailto:delilah@example.com`, which Apple may reject.
   - Face ID is a UI lock only (decision 115); registering a new passkey replaces the old one without an assertion, and any 409 while unlocking drops the lock. The phone refuses to re-register because the options exclude the existing credential.
   - open sockets keep streaming after a device is revoked or expires (the token is checked when the socket opens); push subscriptions saved before the host allowlist are not re-validated on send.
+  - saving a push subscription marks the current inbox as seen, so an item that arrived just before it is never pushed; a phone left on a screen with no HTTP calls keeps retrying its live feed after a revoke instead of returning to pairing.
   - the phone can answer permissions and questions, so a leaked phone can approve what an agent runs (by design: revoke it); any paired device can keep the Mac awake and upload images (no per-task cap).
   - `/m` has no CSP, `nosniff`, `Referrer-Policy` or `no-store` headers while the token sits in `localStorage`.
   - the phone cannot attach images from the conversation box (only in New); the phase sheet is not offered for queued or done tasks; stop-all answers 200 even if a stop failed.
