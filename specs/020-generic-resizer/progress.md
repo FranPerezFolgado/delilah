@@ -10,7 +10,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-03 | 3 | 3A | done | 1 | 4d5cf0f | MVP |
 | WP-04 | 4 | 4A | done | 2 | ced0869, fd5cb22 | |
 | WP-05 | 5 | 5A | done | 1 | bc113a5 | Sidebar+Inbox: reorder already GREEN, disappear-fix needed (useKeptFocus, duplicated in both; extract to ui/focus.ts later); TaskScreen: aria-controls on tree toggle. Scroll not testable in jsdom. |
-| WP-06 | 6 | 6A | pending | 0 | | separable; after spec 019 |
+| WP-06 | 6 | 6A | implementing | 0 | | split a (T019,T020,T023-T025,T028) then b (T021,T022,T026,T027,T029); spec 019 not merged yet, overlap only App.tsx (+19 lines in 019), resolve at merge |
 | WP-07 | 7 | 7A | pending | 0 | | |
 
 ## Baseline (T001)
