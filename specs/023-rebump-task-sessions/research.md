@@ -12,7 +12,7 @@ Decisions taken in autopilot (spec Q1–Q5 defaults apply). Each: Decision / Why
 **Decision**: keep all session panes mounted as today (`tterm … off`); Dividir only changes CSS layout and which two are visible, with the generic `Resizer` setting a CSS variable. **Why**: terminals lose scrollback and the PTY attach cost if re-mounted. **Alternatives**: render two fresh `TerminalPane`s (simpler, loses state).
 
 ## R4 Read-only finished session tab
-**Decision**: a tab entry with `readOnly: true` created from the phase popover; it renders the session transcript through the existing pane with input disabled and a banner. "Reabrir fase" = existing `api.reopenSession(id)`. **Why**: no contract change. **Alternatives**: a modal transcript (loses the "tab" mental model in the mock).
+**Decision**: a tab entry with `ended: true` created from the phase popover; it renders the session transcript through the existing pane with input disabled and a banner. "Reabrir fase" = existing `api.reopenSession(id)`. **Why**: no contract change. **Alternatives**: a modal transcript (loses the "tab" mental model in the mock).
 
 ## R5 Chat "Detalle"
 **Decision**: a persisted two-level preference (resumen | completo) in the context panel; the conversation renderer hides tool-call and thinking rows at "resumen" (default). If the renderer exposes no such rows to hide, the switch is implemented over what exists (tool-call blocks) and the rest is left as is, noted in the PR. **Why**: FR-015 asks for the move and the default, not a new renderer. **Alternatives**: new renderer (out of scope).
