@@ -30,9 +30,9 @@
 
 **Independent test**: click the top button wide → rail, same corner → wide; ⌘\ and reload behave as before.
 
-- [ ] T007 [US1] Update `app/src/components/Sidebar.test.tsx` and add tests (RED): first focusable element of the wide nav and of the rail nav is the fold button (label "Plegar barra lateral" / "Desplegar barra lateral", tooltip with ⌘\ hint); no fold button/row in `.sb-foot` in either mode; "Ajustes" still in `.sb-foot`; clicking calls `onToggleRail`; after the flip the new top button has focus if the old one had it (and if the focus was on the resizer separator, once T012 exists).
-- [ ] T008 [US1] In `app/src/components/Sidebar.tsx` add a `.sb-top` row as first child of both navs (wide and rail) holding the existing `toggleBtn`; remove the bottom "Plegar barra lateral" `Row` and the rail's `toggleBtn` in `.sb-foot` (keep Ajustes); add the small effect keyed on `rail` that re-focuses the new top button when the previous one had focus. Separate commit from the title edits (merge with spec D).
-- [ ] T009 [US1] In `app/src/components/Sidebar.css` add `.sb-top` so the button centre is at x = 28 px in both modes (rail: centred in 56 px; wide: left padding computed to match) and the row height does not push the nav content in a way that changes the look otherwise.
+- [X] T007 [US1] Update `app/src/components/Sidebar.test.tsx` and add tests (RED): first focusable element of the wide nav and of the rail nav is the fold button (label "Plegar barra lateral" / "Desplegar barra lateral", tooltip with ⌘\ hint); no fold button/row in `.sb-foot` in either mode; "Ajustes" still in `.sb-foot`; clicking calls `onToggleRail`; after the flip the new top button has focus if the old one had it (and if the focus was on the resizer separator, once T012 exists).
+- [X] T008 [US1] In `app/src/components/Sidebar.tsx` add a `.sb-top` row as first child of both navs (wide and rail) holding the existing `toggleBtn`; remove the bottom "Plegar barra lateral" `Row` and the rail's `toggleBtn` in `.sb-foot` (keep Ajustes); add the small effect keyed on `rail` that re-focuses the new top button when the previous one had focus. Separate commit from the title edits (merge with spec D).
+- [X] T009 [US1] In `app/src/components/Sidebar.css` add `.sb-top` so the button centre is at x = 28 px in both modes (rail: centred in 56 px; wide: left padding computed to match) and the row height does not push the nav content in a way that changes the look otherwise.
 
 **Checkpoint**: US1 deliverable on its own.
 

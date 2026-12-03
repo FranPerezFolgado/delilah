@@ -39,6 +39,9 @@ nav.sidebar.rail { width: 56px; align-items: center; padding: 10px 6px; }
 .sb-fold.open .i { transform: rotate(90deg); }
 .sb-done { padding: 2px 8px 4px 30px; font-size: 12px; color: var(--tx3); }
 .sb-empty { padding: 4px 8px; font-size: 12px; color: var(--tx3); }
+/* The fold button: its centre sits at x = 28 px in both modes (rail 56 px; wide 8 px padding + 4 + 16). */
+.sb-top { display: flex; padding-left: 4px; }
+nav.sidebar.rail .sb-top { padding-left: 0; }
 .sb-foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 8px; }
 
 .sb-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--neutral); }

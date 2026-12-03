@@ -111,6 +111,35 @@ describe("Sidebar nav", () => {
     expect(container.querySelector('[title^="Plegar barra lateral ("]')).not.toBeNull();
     expect(getByRole("button", { name: /^Ajustes/ })).toBeTruthy();
   });
+
+  it("puts the fold button first and keeps it out of the foot, wide and rail", () => {
+    for (const rail of [false, true]) {
+      const { container, getByRole, onToggleRail, unmount } = setup([], [], { rail });
+      const label = rail ? "Desplegar barra lateral" : "Plegar barra lateral";
+      const first = container.querySelector<HTMLElement>("nav button, nav [tabindex]");
+      expect(first?.getAttribute("aria-label")).toBe(label);
+      expect(first?.closest(".sb-top")).not.toBeNull();
+      expect(first?.getAttribute("title")).toMatch(new RegExp(`^${label} \\(`));
+      expect(container.querySelector(".sb-foot")?.textContent).not.toContain("barra lateral");
+      expect(container.querySelector(`.sb-foot [aria-label="${label}"]`)).toBeNull();
+      expect(within(container.querySelector<HTMLElement>(".sb-foot")!).getByRole("button", { name: /^Ajustes/ })).toBeTruthy();
+      fireEvent.click(getByRole("button", { name: label }));
+      expect(onToggleRail).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
+  it("keeps the focus on the fold button across the flip", () => {
+    const base = {
+      view: "tasks" as const, onView: () => {}, tasks: [], projects: [web], sessions: [], selected: null,
+      onSelect: () => {}, onOpenSession: () => {}, onAsk: () => {}, onIdea: () => {}, onOpenIdeas: () => {},
+      onDelete: () => {}, onDone: () => {}, onToggleRail: () => {}, waiting: 0,
+    };
+    const { getByRole, rerender } = render(<Sidebar {...base} />);
+    getByRole("button", { name: "Plegar barra lateral" }).focus();
+    rerender(<Sidebar {...base} rail />);
+    expect(document.activeElement).toBe(getByRole("button", { name: "Desplegar barra lateral" }));
+  });
 });
 
 describe("Sidebar project and task rows", () => {

@@ -119,6 +119,16 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
   const [foldedSubtasks, toggleSubtasks] = useRememberedSet(FOLDED_SUBTASKS_KEY);
   const navRef = useRef<HTMLElement>(null);
   const keptFocus = useKeptFocus(navRef);
+  const topRef = useRef<HTMLDivElement>(null);
+  const topFocused = useRef(false);
+  const lastRail = useRef(rail);
+  // After the flip, the new top button takes the focus the old one had.
+  useLayoutEffect(() => {
+    if (lastRail.current === rail) return;
+    lastRail.current = rail;
+    const active = document.activeElement;
+    if (topFocused.current && (!active || active === document.body)) topRef.current?.querySelector("button")?.focus();
+  }, [rail]);
   const [filter, setFilter] = useState("");
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const q = filter.trim().toLowerCase();
@@ -259,6 +269,12 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
       onClick={() => onToggleRail?.()}
     />
   );
+  // The fold button heads both navs, at the same x, so it does not move when the bar flips.
+  const top = (
+    <div className="sb-top" ref={topRef} onFocus={() => (topFocused.current = true)} onBlur={(e) => e.relatedTarget && (topFocused.current = false)}>
+      {toggleBtn}
+    </div>
+  );
   const confirm = deleting && (
     <ConfirmDialog
       title={t("¿Eliminar {key}?", { key: deleting.key })}
@@ -276,6 +292,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
   if (rail) {
     return (
       <nav className="sidebar rail" aria-label={t("Navegación")}>
+        {top}
         {navItems.map((n) => (
           <IconButton
             key={n.view}
@@ -309,7 +326,6 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
         })}
         <div className="sb-foot">
           <IconButton label={t("Ajustes")} icon="settings" title={t("Ajustes")} aria-current={view === "settings" ? "true" : undefined} onClick={() => onView("settings")} />
-          {toggleBtn}
         </div>
       </nav>
     );
@@ -317,6 +333,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
 
   return (
     <nav className="sidebar" aria-label={t("Navegación")} ref={navRef} {...keptFocus}>
+      {top}
       {navItems.map((n) => (
         <Row
           key={n.view}
@@ -473,12 +490,6 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
           title={t("Ajustes")}
           onClick={() => onView("settings")}
           leading={<Icon name="settings" />}
-        />
-        <Row
-          className="sb-nav"
-          title={<span className="sb-title" title={tip(t("Plegar barra lateral"), "toggle-sidebar")}>{t("Plegar barra lateral")}</span>}
-          onClick={() => onToggleRail?.()}
-          leading={<Icon name="rail" />}
         />
       </div>
       {confirm}
