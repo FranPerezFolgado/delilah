@@ -101,7 +101,7 @@ A person presses ⌘K and gets a list of actions and tasks they can filter by ty
 
 **Generic resizer (story 1)**
 
-- **FR-001**: The system MUST provide one reusable resizer component, in the shared UI folder (`app/src/components/ui/`, exported from its index), that works for any panel given its limits (minimum, maximum, default), the edge it sits on (which side grows when dragging), the control it labels, a label and a storage key.
+- **FR-001**: The system MUST provide one reusable resizer component, in the shared UI folder (`app/src/components/ui/`, exported from its index), that works for any panel given its limits (minimum, maximum, default), the edge it sits on (which side grows when dragging), the control it labels and a label; the width is remembered through a shared storage helper keyed per panel (the caller persists on change).
 - **FR-002**: The resizer MUST support dragging with the pointer, with the new width applied live while dragging and committed (and stored) once on release.
 - **FR-003**: The resizer MUST be reachable with Tab and support ←/→ (16 px), Shift+←/→ (48 px), Home (minimum) and End (maximum), with the direction following the edge, and MUST be exposed as a vertical separator with label, current/min/max values and the controlled panel.
 - **FR-004**: Double-click MUST restore the default width and store it.
