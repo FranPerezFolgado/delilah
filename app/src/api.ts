@@ -761,9 +761,22 @@ export interface PrCheck {
   url: string | null;
   started_at?: string | null;
   finished_at?: string | null;
+  /** Whether the check can be re-run from the UI. */
+  rerunnable?: boolean;
+  /** Extra text the check reports (its summary), when any. */
+  detail?: string | null;
 }
 export type MergeMethod = "merge" | "squash" | "rebase";
 export interface ReviewComment { author: string; path: string | null; line: number | null; body: string; at: string }
+/** A line comment of a review, as sent to the agent (`POST …/review-comments`). */
+export interface ReviewDraftComment { file: string; line: number; side: "old" | "new"; text: string }
+/** An armed "merge when green"; `dropped` says why it stopped, until the next arm. */
+export interface MergeWhenGreen {
+  method: MergeMethod;
+  armed_at: string;
+  state: "waiting" | "merging";
+  dropped: { reason: string; at: string } | null;
+}
 export interface PrSnapshot {
   state: "open" | "merged" | "closed";
   draft: boolean;
@@ -778,6 +791,9 @@ export interface PrSnapshot {
   review_comments: ReviewComment[];
   /** What the repository allows; [] when unknown. */
   merge_methods: MergeMethod[];
+  /** How many checks the PR has, and how many the list shows. */
+  checks_total?: number;
+  checks_shown?: number;
 }
 /** Where CI autofix stands on one PR. */
 export interface PrAutofix {
@@ -810,6 +826,8 @@ export interface PullRequest {
   expected_base?: string | null;
   /** What Merge will use. */
   method?: MergeMethod;
+  /** The armed merge-when-green; null/absent when never armed. */
+  merge_when_green?: MergeWhenGreen | null;
 }
 export interface TaskPrs { account: string | null; problem: { kind: string; message: string } | null; prs: PullRequest[] }
 /** What `Abrir PR` starts from: the branch's last commit as title and body. */
@@ -930,6 +948,20 @@ export const api = {
       ...(method ? { method } : {}),
       ...(confirmLiveSubtasks ? { confirm_live_subtasks: true } : {}),
     }),
+  /** Sends the review's line comments to the task's agent. */
+  sendReviewComments: (key: string, comments: ReviewDraftComment[]) =>
+    post<null>(`/api/v1/tasks/${key}/review-comments`, { comments }),
+  /** Re-runs one failed check of a PR. */
+  rerunCheck: (key: string, id: number, name: string) =>
+    post<PullRequest>(`/api/v1/tasks/${key}/prs/${id}/checks/rerun`, { name }),
+  /** Arms merge-when-green; `method` omitted: the daemon picks. */
+  armMergeWhenGreen: (key: string, id: number, method?: MergeMethod) =>
+    request<PullRequest>(`/api/v1/tasks/${key}/prs/${id}/merge-when-green`, {
+      method: "PUT",
+      body: JSON.stringify(method ? { method } : {}),
+    }),
+  disarmMergeWhenGreen: (key: string, id: number) =>
+    request<PullRequest>(`/api/v1/tasks/${key}/prs/${id}/merge-when-green`, { method: "DELETE" }),
   /** A parent task's subtasks; 404 when the task is not a parent task. */
   subtasks: (key: string) => request<SubtaskSummary[]>(`/api/v1/tasks/${key}/subtasks`),
   makeParentTask: (key: string) => post<Task>(`/api/v1/tasks/${key}/make-parent-task`),

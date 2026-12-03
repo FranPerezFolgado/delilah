@@ -1498,4 +1498,17 @@ mod tests {
                 .unwrap()
         );
     }
+
+    #[tokio::test]
+    async fn merge_when_green_column_exists_and_is_null_for_existing_rows() {
+        let store = store_with(&["PROJ-1"]).await;
+        let pr = link(&store, "PROJ-1", ".", 1).await;
+        let arm: Option<String> =
+            sqlx::query_scalar("SELECT merge_when_green FROM pull_requests WHERE id = ?")
+                .bind(pr.id)
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+        assert_eq!(arm, None);
+    }
 }

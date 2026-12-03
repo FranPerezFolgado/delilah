@@ -7,8 +7,8 @@ Daemon crate path shorthand: `D=crates/delilah-daemon`; UI shorthand: `A=app/src
 
 ## Phase 1: Setup
 
-- [ ] T001 Add migration `D/migrations/0028_pr_merge_when_green.sql` (`ALTER TABLE pull_requests ADD COLUMN merge_when_green TEXT;`), and a store test in `D/src/store_prs.rs` that the column exists and is NULL for existing rows.
-- [ ] T002 [P] Add contract types to `A/api.ts`: `MergeWhenGreen {method, armed_at, state: "waiting"|"merging", dropped: {reason, at}|null}`, optional `PrView.merge_when_green`, check fields `rerunnable?`/`detail?`, snapshot `checks_total?`/`checks_shown?`, `ReviewComment`, and client functions `sendReviewComments`, `rerunCheck`, `armMergeWhenGreen`, `disarmMergeWhenGreen` (routes in `contracts/pr-review.md`).
+- [X] T001 Add migration `D/migrations/0028_pr_merge_when_green.sql` (`ALTER TABLE pull_requests ADD COLUMN merge_when_green TEXT;`), and a store test in `D/src/store_prs.rs` that the column exists and is NULL for existing rows.
+- [X] T002 [P] Add contract types to `A/api.ts`: `MergeWhenGreen {method, armed_at, state: "waiting"|"merging", dropped: {reason, at}|null}`, optional `PrView.merge_when_green`, check fields `rerunnable?`/`detail?`, snapshot `checks_total?`/`checks_shown?`, `ReviewComment`, and client functions `sendReviewComments`, `rerunCheck`, `armMergeWhenGreen`, `disarmMergeWhenGreen` (routes in `contracts/pr-review.md`).
 
 ## Phase 2: Foundational (blocks all stories)
 
