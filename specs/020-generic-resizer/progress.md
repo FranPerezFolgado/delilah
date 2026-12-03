@@ -8,8 +8,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-01 | 1 | 1A | done | 1 | 8d7cea7 | baseline, run with WP-02 |
 | WP-02 | 2 | 2A | done | 1 | 8d7cea7 | |
 | WP-03 | 3 | 3A | done | 1 | 4d5cf0f | MVP |
-| WP-04 | 4 | 4A | verified | 1 | | |
-| WP-05 | 5 | 5A | pending | 0 | | |
+| WP-04 | 4 | 4A | done | 2 | ced0869, fd5cb22 | |
+| WP-05 | 5 | 5A | implementing | 0 | | |
 | WP-06 | 6 | 6A | pending | 0 | | separable; after spec 019 |
 | WP-07 | 7 | 7A | pending | 0 | | |
 
@@ -30,3 +30,7 @@ Users found by grep in `app/src`:
 | US1 | architecture | MEDIUM | Resizer focus-rescue bakes in aria-controls toggle then "main"; document it or make injectable | app/src/components/ui/Resizer.tsx |
 | US1 | architecture | LOW | className prop speculative; "tresize" now has no CSS; barrel re-exports storage helpers; parent must be positioned (undocumented); screen−320 formula duplicated | ui/Resizer.tsx, ui/index.ts |
 | US1 | spec-compliance | LOW | className prop not documented in contracts/ui-components.md | specs/020-generic-resizer/contracts/ui-components.md |
+| US2 | spec-compliance | MEDIUM | SC-003 audit is a regex on role="dialog"; custom overlays without a role (InboxView, JiraView, Menu) not checked | ui/dialogs.audit.test.ts |
+| US2 | architecture | LOW | Audit grep is brittle (role: "dialog", .ts/.jsx, createElement, alertdialog); prefer an ESLint rule as well | ui/dialogs.audit.test.ts |
+| US2 | architecture | LOW | UpdateNotice group: no aria-controls; label repeats button name. Dialog "focus elsewhere" guard is implicit; focus.ts regex ignores disabled/hidden/contenteditable | UpdateNotice.tsx, ui/Dialog.tsx, ui/focus.ts |
+| US2 | spec-compliance | LOW | Focus return not tested for pill-toggle/outside-click close | UpdateNotice.test.tsx |
