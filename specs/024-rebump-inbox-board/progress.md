@@ -6,7 +6,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP | Phase | Group | Status | Attempts | Commit | Notes |
 |----|-------|-------|--------|----------|--------|-------|
 | WP-01 | 2 | 2A | verified | 1 | 8bc3407 | |
-| WP-02 | 2 | 2B | pending | 0 | | |
+| WP-02 | 2 | 2B | verified | 1 | c765965 | |
 | WP-03 | 3 | 3A | pending | 0 | | |
 | WP-04 | 3 | 3A | pending | 0 | | |
 | WP-05 | 4 | 4A | pending | 0 | | |
