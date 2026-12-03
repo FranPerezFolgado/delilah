@@ -1,0 +1,309 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Spec 023 · Task screen</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{font:15px/1.55 system-ui,sans-serif;max-width:920px;margin:32px auto;padding:0 20px;color:#1c1e22;background:#fff}
+@media(prefers-color-scheme:dark){body{background:#16181c;color:#e4e6ea}th,td{border-color:#3a3d44!important}code{background:#262a30!important}}
+h1{font-size:26px}h2{margin-top:34px;border-bottom:1px solid #8884;padding-bottom:4px}h3{margin-top:24px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{border:1px solid #ccd;padding:5px 8px;text-align:left;vertical-align:top}
+code{background:#eef;padding:1px 4px;border-radius:3px;font-size:90%}</style></head><body><h1>Feature Specification: Task screen — sessions and terminal (Spec B of the 2026-12 rebump)</h1>
+<p><strong>Feature Branch</strong>: <code>023-rebump-task-sessions</code></p>
+<p><strong>Created</strong>: 2026-12-03</p>
+<p><strong>Status</strong>: Draft</p>
+<p><strong>Input</strong>: Row &quot;B · Tarea: sesiones y terminal&quot; of <code>docs/redesign/specs-plan.md</code> plus its section &quot;Fidelidad al aspecto actual&quot; (both kept outside the repo, untracked in the main checkout, read-only at <code>/Users/franpf/dev/projects/delilah/docs/redesign/</code>), the structure mock <code>rebump-2026-12.html</code>, and the task-screen findings of <code>usability-independent.md</code> (P0-3, P1-11) and <code>audit-findings.md</code> (P0-2, P0-3, P1-3, P1-6). Language: English, Spanish UI strings quoted.</p>
+<p><strong>Fidelity rule</strong>: the mock is a structure-and-flow mock, not a pixel guide. Wherever it differs from the current app on something this spec does not ask to change, <strong>the current app wins</strong>. In particular <strong>the Office look does not change</strong>: one floor per task, one character per session, the pixel-art room (wooden floor, windows, board, shelf, coffee machine, sofa, seated characters with the text under each desk), the tool colours (Edit, Read, Command, Delegation, Other), the legend, the animations and the Office | Flow selector stay as they are today. The mock draws block figures only to show <em>where</em> things go.</p>
+<p><strong>Boundaries</strong>: Zone is <code>TaskScreen.tsx</code>, <code>TaskTabs.tsx</code>, <code>SessionChain.tsx</code>, <code>SessionViewSwitch.tsx</code>, plus the wiring they need in <code>TaskHeader.tsx</code>, <code>AutopilotControls.tsx</code>, <code>AskCard.tsx</code>, <code>PreviewControl.tsx</code>, <code>playground/OfficeTab.tsx</code> (entry point only, not its art), <code>app/src/editor/session.ts</code> (tab model), <code>app/src/phases.ts</code> (read-only helpers) and the matching <code>app/src/i18n/*/</code> files. Out of scope: sidebar and shell (spec A), inbox and board (spec D), PR review contents (spec E), parent tasks and subtasks (spec I, later), the Office art, the daemon. Depends on spec 0 (#59: tokens, vocabulary) and spec C (#60: generic resizer in <code>ui/</code>, ⌘K palette), both already in this branch. The PR targets <code>rebump-2026-12</code>. No version bump.</p>
+<h2>Screenshots: Before / Target / Result <em>(mandatory for this spec)</em></h2>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Before (today)</th>
+<th>Target (structure only, from the mock)</th>
+<th>Result (after implementing)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Task, chat, dark and light</td>
+<td><code>docs/redesign/despues/Tarea-chat-{oscuro,claro}.png</code></td>
+<td><code>docs/redesign/objetivo/B-chat-{oscuro,claro}.png</code></td>
+<td><code>app/e2e</code> screens run with <code>DELILAH_SCREENS</code></td>
+</tr>
+<tr>
+<td>Task, terminal</td>
+<td><code>despues/Tarea-zsh-*.png</code></td>
+<td><code>objetivo/B-terminal-*.png</code></td>
+<td>idem</td>
+</tr>
+<tr>
+<td>Split (Dividir), 1360 and 1100 px</td>
+<td>none (does not exist)</td>
+<td><code>objetivo/B-dividir-*.png</code></td>
+<td>idem</td>
+</tr>
+<tr>
+<td>Phase popover and Autopilot chip</td>
+<td><code>despues/Tarea-tarea-*.png</code></td>
+<td><code>objetivo/B-fases.png</code>, <code>objetivo/B-autopiloto.png</code></td>
+<td>idem</td>
+</tr>
+<tr>
+<td>Menu ⋯ (running and done), with Undo toast</td>
+<td>none</td>
+<td><code>objetivo/B-menu-*.png</code></td>
+<td>idem</td>
+</tr>
+<tr>
+<td>Files with icons and editor</td>
+<td><code>despues/Tarea-cambios-*.png</code> (nearest)</td>
+<td><code>objetivo/B-archivos-*.png</code></td>
+<td>idem</td>
+</tr>
+<tr>
+<td>Preview tab (stopped / running)</td>
+<td>none</td>
+<td><code>objetivo/B-vista-previa-*.png</code></td>
+<td>idem</td>
+</tr>
+<tr>
+<td>Finished session, read-only</td>
+<td>none</td>
+<td><code>objetivo/B-solo-lectura.png</code></td>
+<td>idem</td>
+</tr>
+<tr>
+<td>Task done, &quot;Reabrir&quot; banner</td>
+<td>none</td>
+<td><code>objetivo/B-hecha.png</code></td>
+<td>idem</td>
+</tr>
+<tr>
+<td>Office (unchanged look) and task Office with Office | Flow</td>
+<td><code>docs/images/playground-{dark,light}.png</code></td>
+<td><code>objetivo/B-oficina-tarea.png</code> (placement only)</td>
+<td>Office pane must match <code>playground-*</code> pixel-for-pixel in art</td>
+</tr>
+</tbody>
+</table>
+<p>Target crops are cut from the mock with Playwright and saved under <code>docs/redesign/objetivo/</code> (that folder is committed with this spec; the rest of <code>docs/redesign/</code> stays untracked). A difference between Result and Target is accepted only if it is written next to the Result with its reason; a difference in the Office art is never accepted.</p>
+<h2>User Scenarios &amp; Testing <em>(mandatory)</em></h2>
+<h3>User Story 1 - Two-row header with a calm, stable layout (Priority: P1)</h3>
+<p>A person opens a task and sees a header in two rows. Row 1 holds the key, a one-line title (full title in a tooltip), the status, the agent, the compact phase indicator, the Autopilot chip when active, and the ⋯ menu. Row 2 holds the tabs: the open sessions first, then Changes, PR, Files and (only when running) Preview, with Chat | Terminal | Dividir and the context-panel toggle fixed on the right. Nothing jumps between tabs, and the session switch is never pushed out of view when there are many sessions.</p>
+<p><strong>Why this priority</strong>: it is the frame every other story hangs on, and it fixes the audited overload (P1-3) and the overflowing session bar (usability P0-3).</p>
+<p><strong>Independent Test</strong>: open a task with 1, 3 and 8 sessions at 1360 and 1100 px; the switch stays visible, sessions scroll or fold into a &quot;▾&quot; menu, and no control changes position between the Task, a session, Changes and PR tabs.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> a task with a very long title, <strong>When</strong> the screen renders, <strong>Then</strong> the title takes one line with ellipsis and the full title is available in a tooltip.</li>
+<li><strong>Given</strong> 8 open sessions at 1100 px, <strong>When</strong> the bar overflows, <strong>Then</strong> the Chat | Terminal | Dividir switch and the context toggle remain visible at the right and the sessions scroll (or fold into a menu) on their left.</li>
+<li><strong>Given</strong> I switch between the Task, a session and Changes, <strong>When</strong> the tab changes, <strong>Then</strong> the status, agent, phase indicator and ⋯ stay in the same place.</li>
+<li><strong>Given</strong> the daemon reports a task in error, <strong>When</strong> I read the header, <strong>Then</strong> the status is a single control (not a raw git error); the technical detail is behind a &quot;Detalles&quot; disclosure.</li>
+</ol>
+<hr />
+<h3>User Story 2 - Phases as one compact indicator; only live sessions have tabs (Priority: P1)</h3>
+<p>The phase bars become one indicator &quot;Fase · n/5&quot; (for example &quot;Implementar · 3/5&quot;) that opens a popover listing the five phases with their state (terminada, en curso, pendiente) and, for phases that have a session, &quot;Abrir&quot; or &quot;Ver sesión&quot;. Only live sessions are tabs. When a session ends it closes, stays in the popover, and is reopened as a <strong>read-only</strong> tab (&quot;Sesión terminada: solo lectura&quot;, with &quot;Reabrir fase&quot; that creates a new session carrying the context).</p>
+<p><strong>Why this priority</strong>: the audit shows a header with too many controls and tabs for sessions that are over; this is the core &quot;sessions&quot; behaviour of the spec.</p>
+<p><strong>Independent Test</strong>: end a session; its tab disappears, the popover shows it as terminada with &quot;Ver sesión&quot;; opening it shows a read-only tab; &quot;Reabrir fase&quot; starts a new live session.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> the task is in Implementar, <strong>When</strong> I open the indicator, <strong>Then</strong> I see five rows with Especificar and Planificar terminada, Implementar en curso, Revisión pendiente, Hecho pendiente.</li>
+<li><strong>Given</strong> a finished session, <strong>When</strong> I choose &quot;Ver sesión&quot;, <strong>Then</strong> a read-only tab opens with the transcript and no input; closing it removes the tab but not the entry in the popover.</li>
+<li><strong>Given</strong> a live session, <strong>When</strong> I close it, <strong>Then</strong> the existing confirmation for live Claude sessions still applies, and the primary session cannot be closed.</li>
+<li><strong>Given</strong> saving mode is off (a single session), <strong>When</strong> the screen renders, <strong>Then</strong> there is one session tab and the indicator still shows the five phases.</li>
+</ol>
+<hr />
+<h3>User Story 3 - Chat | Terminal | Dividir with two different sessions, no side panel (Priority: P1)</h3>
+<p>The switch gains <strong>Dividir</strong>: two different sessions side by side, with a draggable divider (arrows, Home/End, double-click to reset, width remembered, using the generic resizer of spec C). By default the left pane is the chat of the current session and the right pane is the terminal of another session chosen from a &quot;Junto a …&quot; selector. Dividir hides the context side panel so each pane keeps a usable width. &quot;Detalle&quot; of the chat (what today shows inline) moves to the context side panel.</p>
+<p><strong>Why this priority</strong>: it is one of the two big bets of the rebump and the audit measured the old proposal leaving the chat at 402 px.</p>
+<p><strong>Independent Test</strong>: at 1360 and 1100 px, enable Dividir with two sessions; both panes are at least 360 px wide and neither shows clipped controls; the divider works with mouse and keyboard and survives a reload.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> a task with two or more sessions, <strong>When</strong> I choose Dividir, <strong>Then</strong> I see session A's chat and session B's terminal, and the context panel is not shown.</li>
+<li><strong>Given</strong> only one session exists, <strong>When</strong> I look at the switch, <strong>Then</strong> Dividir is disabled with the reason in its tooltip (&quot;Necesitas dos sesiones&quot;).</li>
+<li><strong>Given</strong> I drag the divider or press ArrowLeft/ArrowRight, <strong>When</strong> I reload, <strong>Then</strong> the proportion is restored; double-click resets it to 50/50.</li>
+<li><strong>Given</strong> a turn is running in the chat, <strong>When</strong> I switch Chat to Terminal, <strong>Then</strong> the existing confirmation still appears.</li>
+<li><strong>Given</strong> I open the context panel from Chat view, <strong>When</strong> I look for &quot;Detalle&quot;, <strong>Then</strong> it is there, not inline in the conversation.</li>
+</ol>
+<hr />
+<h3>User Story 4 - Office as a navigation level, out of the tab row (Priority: P2)</h3>
+<p>The &quot;Oficina&quot; tab leaves the tab row. The task's Office is reached from ⋯ → &quot;Oficina de la tarea&quot; and from the global Office (a floor per task; click a floor to open that task's Office; click a character to open that session's terminal). The task's Office keeps today's Office | Flow selector. <strong>The art, animations, colours and legend do not change.</strong></p>
+<p><strong>Why this priority</strong>: it removes a tab that duplicated the global &quot;Playground&quot; view (audit P1-6) while preserving the Office the user likes.</p>
+<p><strong>Independent Test</strong>: the tab row has no Oficina tab; ⋯ → &quot;Oficina de la tarea&quot; shows the same pixel-art room as today with the Office | Flow selector; a visual comparison of the room against <code>docs/images/playground-*.png</code> finds no change in the art.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> any task, <strong>When</strong> I open ⋯, <strong>Then</strong> &quot;Oficina de la tarea&quot; is listed and opens that task's Office in the content area.</li>
+<li><strong>Given</strong> the global Office, <strong>When</strong> I click a task's floor, <strong>Then</strong> I land on that task's Office with Office | Flow.</li>
+<li><strong>Given</strong> the task's Office, <strong>When</strong> I click a character, <strong>Then</strong> that session opens in its terminal.</li>
+<li><strong>Given</strong> the existing Office tests, <strong>When</strong> they run, <strong>Then</strong> they pass unchanged.</li>
+</ol>
+<hr />
+<h3>User Story 5 - Autopilot chip with a trail and Pause (Priority: P2)</h3>
+<p>When Autopilot is on, a chip &quot;Autopiloto · n/4&quot; appears in the header. It opens a popover with the trail of what it did on its own (&quot;Spec aprobada sola 14:02&quot;, &quot;Plan aprobado solo 14:10&quot;, &quot;Implementando&quot;, &quot;Abrirá el PR al terminar&quot;) and a &quot;Pausar autopiloto&quot; button. It states when it will stop (&quot;Se detiene y te avisa si hay un permiso, una pregunta o un error&quot;).</p>
+<p><strong>Why this priority</strong>: today the controls are two toggles in a button; the trail makes Autopilot trustworthy.</p>
+<p><strong>Independent Test</strong>: with Autopilot on, the chip shows the correct n/4; Pausar turns it off through the existing action and the chip disappears; with it off, no chip.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> Autopilot on and two steps done, <strong>When</strong> I open the chip, <strong>Then</strong> two steps are checked with their times, one is in progress, one pending.</li>
+<li><strong>Given</strong> the popover is open, <strong>When</strong> I press &quot;Pausar autopiloto&quot;, <strong>Then</strong> Autopilot is turned off and a toast says I decide the next step.</li>
+<li><strong>Given</strong> Autopilot is off, <strong>When</strong> I open ⋯, <strong>Then</strong> I can turn it on (the &quot;Ahorro&quot; switch lives there too, under one name, per the vocabulary of spec 0).</li>
+</ol>
+<hr />
+<h3>User Story 6 - Files with extension icons and a clear editor (Priority: P2)</h3>
+<p>The Files tab shows the tree with an icon per file extension and the open files as editor tabs with the same icon, unsaved marker and &quot;Guardar ⌘S&quot;. The set of icons is an open question (see Questions).</p>
+<p><strong>Why this priority</strong>: it is in the plan row, but it is cosmetic, so it follows the structural stories.</p>
+<p><strong>Independent Test</strong>: open files of types ts, tsx, rs, json, md, css, toml, html, sh, sql, lock, png; each shows its icon in the tree and in its tab; an unknown extension shows the neutral icon; icons never rely on colour alone (the label inside the badge differs).</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> the Files tab, <strong>When</strong> I view the tree, <strong>Then</strong> each file row has an icon by extension and folders keep their folder icon.</li>
+<li><strong>Given</strong> an unsaved file, <strong>When</strong> I look at its tab, <strong>Then</strong> it shows the unsaved marker instead of ×; the save button is enabled.</li>
+<li><strong>Given</strong> the file changed on disk while editing, <strong>When</strong> it is detected, <strong>Then</strong> the existing banner offers &quot;Recargar&quot; and &quot;Conservar la mía&quot; (behaviour as today).</li>
+</ol>
+<hr />
+<h3>User Story 7 - Preview tab only when it runs (Priority: P2)</h3>
+<p>&quot;Vista previa&quot; is a tab only while the preview is running. It is started from the side panel or from ⌘K (&quot;Iniciar vista previa&quot;) and stopped from its own tab or the side panel. A stopped preview has no tab.</p>
+<p><strong>Why this priority</strong>: removes a permanent tab for a feature used occasionally.</p>
+<p><strong>Independent Test</strong>: with the preview stopped there is no Vista previa tab; start it from the side panel and ⌘K: the tab appears with the URL and Parar/&quot;Abrir en el navegador&quot;; stop it and the tab closes.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> no preview command is configured, <strong>When</strong> I look at the side panel and ⌘K, <strong>Then</strong> the action is disabled or hidden with the reason.</li>
+<li><strong>Given</strong> a preview starts, <strong>When</strong> it is running, <strong>Then</strong> its tab shows the address and the app embedded or an &quot;Abrir en el navegador&quot; action.</li>
+<li><strong>Given</strong> a preview fails to start, <strong>When</strong> the daemon answers an error, <strong>Then</strong> the message is shown near the action, not as a raw error.</li>
+</ol>
+<hr />
+<h3>User Story 8 - ⋯ menu: reopen, mark as done with Undo, open Office (Priority: P2)</h3>
+<p>A real ⋯ menu (with an accessible name, not a loading-looking &quot;···&quot;) offers: &quot;Marcar como hecha&quot; (with an Undo toast), &quot;Reabrir tarea en Implementar&quot; and &quot;…en Revisión&quot; (only when the task is done or in Revisión/Implementar as the plan states), &quot;Oficina de la tarea&quot;, &quot;Copiar nombre de rama&quot;, &quot;Archivar&quot; and the destructive &quot;Eliminar tarea…&quot; (kept from today). &quot;Marcar como hecha&quot; is no longer the permanent primary button of the header.</p>
+<p><strong>Why this priority</strong>: removes the always-visible destructive-ish primary action (usability P1-11) and gives a reversible path.</p>
+<p><strong>Independent Test</strong>: mark a task done: toast with &quot;Deshacer&quot; for a few seconds; Undo restores phase and status. Reopen a done task into Implementar: the task is in Implementar and an agent session resumes.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> a task in Revisión, <strong>When</strong> I choose &quot;Marcar como hecha&quot;, <strong>Then</strong> it is done and an Undo toast restores the previous phase and status.</li>
+<li><strong>Given</strong> a done task, <strong>When</strong> I choose &quot;Reabrir tarea en Revisión&quot;, <strong>Then</strong> the task returns to Revisión and the banner &quot;Tarea hecha&quot; disappears.</li>
+<li><strong>Given</strong> the menu is open, <strong>When</strong> I press Escape, <strong>Then</strong> it closes and focus returns to the ⋯ button.</li>
+</ol>
+<hr />
+<h3>User Story 9 - Questions answered in the chat (Priority: P3)</h3>
+<p>When the agent asks a question with options, the question card appears in the chat itself with the options as buttons (and free text), not only next to the terminal; answering from either place has the same effect, and the card is gone from both.</p>
+<p><strong>Why this priority</strong>: removes the need to switch to the terminal to answer.</p>
+<p><strong>Independent Test</strong>: with a pending question, the card shows in Chat view with the options; choosing one answers it; the Terminal view shows no leftover card.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> a pending question with three options, <strong>When</strong> I am in Chat view, <strong>Then</strong> I see the card with three option buttons and a free-text field.</li>
+<li><strong>Given</strong> I answer, <strong>When</strong> the answer is sent, <strong>Then</strong> the card disappears in all views.</li>
+</ol>
+<hr />
+<h3>Edge Cases</h3>
+<ul>
+<li>Task with no sessions yet (setup running, &quot;starting&quot; placeholder): header and tabs render; no phase popover entries with sessions.</li>
+<li>A parent task (spec I) uses this screen differently; this spec must not break it: its tabs and header stay as today until spec I.</li>
+<li>A project session (not a task session) keeps opening in terminal and is unaffected by Chat | Terminal | Dividir except for the Dividir pairing.</li>
+<li>Window below 900 px: the session bar scrolls; the switch stays visible; Dividir is hidden below 900 px (single column), with the reason in a tooltip.</li>
+<li>Deep links and persisted UI state from the old tab model (a saved &quot;Oficina&quot; tab) must open a valid tab (Task) instead of an empty screen.</li>
+<li>Keyboard: every new control (phase popover, Autopilot chip, ⋯ menu, switch, divider) is reachable and operable by keyboard; popovers close with Escape and return focus.</li>
+<li>Existing end-to-end tests match tab names by text; renamed or removed tabs update those tests in the same change (the known permission-card failure of <code>screens.spec.ts</code> is not part of this spec).</li>
+</ul>
+<h2>Requirements <em>(mandatory)</em></h2>
+<h3>Functional Requirements</h3>
+<p><strong>Header and tabs</strong></p>
+<ul>
+<li><strong>FR-001</strong>: The header MUST have two rows: row 1 = key, one-line title with ellipsis and full-title tooltip, status, agent, phase indicator, Autopilot chip (when on), ⋯ menu; row 2 = tabs (open sessions, Changes, PR, Files, Preview when running) and, fixed to the right, Chat | Terminal | Dividir plus the context-panel toggle.</li>
+<li><strong>FR-002</strong>: Controls in row 1 and the right group of row 2 MUST keep their position when switching tabs.</li>
+<li><strong>FR-003</strong>: When sessions overflow the bar, the switch and context toggle MUST stay visible; sessions scroll or fold into a menu with a count.</li>
+<li><strong>FR-004</strong>: Status MUST be one control; technical errors (git paths etc.) MUST be summarised in a sentence with the detail behind a disclosure (audit P0-3).</li>
+<li><strong>FR-005</strong>: Existing tab semantics MUST be kept (roles, labels, closable rules, attention marks, dirty marks, overflow menu) for the tabs that remain.</li>
+</ul>
+<p><strong>Phases and sessions</strong></p>
+<ul>
+<li><strong>FR-006</strong>: The five phase bars MUST be replaced by one compact indicator &quot;Fase · n/5&quot; that opens a popover listing the phases and their state, with &quot;Abrir&quot; or &quot;Ver sesión&quot; where a session exists.</li>
+<li><strong>FR-007</strong>: Only live sessions MUST have a tab. A session that ends MUST close its tab and remain reachable from the popover.</li>
+<li><strong>FR-008</strong>: A finished session MUST open as a read-only tab with a visible &quot;solo lectura&quot; notice and &quot;Reabrir fase&quot; (new session with the previous context, via the existing session-reopen action).</li>
+<li><strong>FR-009</strong>: The existing confirmations (close a live Claude session, switch Chat/Terminal during a turn) and the rule that the primary session cannot be closed MUST be kept.</li>
+<li><strong>FR-010</strong>: <code>SessionChain</code> MUST keep working for saving mode (one session per step) and MUST show the same information as the popover rows or be folded into them without losing Abrir/Reabrir.</li>
+</ul>
+<p><strong>Chat | Terminal | Dividir</strong></p>
+<ul>
+<li><strong>FR-011</strong>: The session view switch MUST offer Chat, Terminal and Dividir; Dividir MUST show two <em>different</em> sessions (default: current chat + another session's terminal chosen in a selector) and MUST NOT show the context side panel.</li>
+<li><strong>FR-012</strong>: The Dividir divider MUST use the generic resizer of spec C (drag, arrows, Home/End, double-click reset, remembered) with limits 25–75 %.</li>
+<li><strong>FR-013</strong>: Each pane in Dividir MUST be at least 360 px wide at a 1100 px window and MUST NOT clip its own controls; below 900 px Dividir is unavailable.</li>
+<li><strong>FR-014</strong>: Dividir MUST be disabled with a reason when fewer than two sessions exist.</li>
+<li><strong>FR-015</strong>: The chat's &quot;Detalle&quot; (tool and thinking detail) MUST move to the context side panel and the conversation MUST show the summary level by default.</li>
+<li><strong>FR-016</strong>: The terminal MUST show an explicit connecting state, an error state with &quot;Reintentar&quot; and &quot;Ver logs&quot;, and use the theme terminal background also on its container and padding (audit P0-2).</li>
+</ul>
+<p><strong>Office</strong></p>
+<ul>
+<li><strong>FR-017</strong>: The &quot;Oficina&quot; tab MUST be removed from the tab row; the task's Office MUST open from ⋯ → &quot;Oficina de la tarea&quot; and from the global Office (floor per task).</li>
+<li><strong>FR-018</strong>: The task's Office MUST keep the current Office | Flow selector and <strong>MUST NOT change its art, animations, colours or legend</strong>; the Office components and styles are not edited except for the entry point.</li>
+<li><strong>FR-019</strong>: Clicking a character MUST open that session's terminal (kept as today).</li>
+<li><strong>FR-020</strong>: A persisted tab state pointing to the removed tab MUST fall back to the Task tab.</li>
+</ul>
+<p><strong>Autopilot</strong></p>
+<ul>
+<li><strong>FR-021</strong>: When Autopilot is on, a chip &quot;Autopiloto · n/4&quot; MUST open a popover with the steps already done (with time), the current one and the pending ones, the stop conditions, and &quot;Pausar autopiloto&quot; (existing off action).</li>
+<li><strong>FR-022</strong>: The two toggles in the header (Autopilot, Ahorro) MUST leave the header; both are controlled from the ⋯ menu and the context panel with the vocabulary of spec 0.</li>
+</ul>
+<p><strong>Files and Preview</strong></p>
+<ul>
+<li><strong>FR-023</strong>: The Files tab MUST show an icon by extension in the tree and in file tabs (see Question Q1 for the set); unknown extensions get a neutral icon; icons do not rely on colour alone.</li>
+<li><strong>FR-024</strong>: &quot;Vista previa&quot; MUST be a tab only while the preview runs; it MUST be startable from the context side panel and from ⌘K, and stoppable from its tab and the side panel.</li>
+</ul>
+<p><strong>⋯ menu</strong></p>
+<ul>
+<li><strong>FR-025</strong>: The ⋯ control MUST be a menu button with an accessible name, keyboard operable (arrows, Escape, focus return), listing: Marcar como hecha, Reabrir tarea en Implementar, Reabrir tarea en Revisión, Oficina de la tarea, Copiar nombre de rama, Archivar, Eliminar tarea… (existing).</li>
+<li><strong>FR-026</strong>: &quot;Marcar como hecha&quot; MUST show an Undo toast that restores the previous phase and status; &quot;Reabrir tarea&quot; into Implementar or Revisión MUST be offered when the task is done or in a later phase, and MUST use existing daemon actions only (no contract change).</li>
+<li><strong>FR-027</strong>: A done task MUST show a banner &quot;Tarea hecha&quot; with the two Reabrir actions.</li>
+</ul>
+<p><strong>Question card</strong></p>
+<ul>
+<li><strong>FR-028</strong>: A pending agent question with options MUST be answerable from the chat (option buttons and free text); answering from any place MUST clear it everywhere.</li>
+</ul>
+<p><strong>Quality</strong></p>
+<ul>
+<li><strong>FR-029</strong>: All new strings MUST go through <code>t()</code> with es and en entries and use the glossary of spec 0 (&quot;Fusionar&quot;, &quot;En mi carpeta&quot;, &quot;Copia aislada&quot;).</li>
+<li><strong>FR-030</strong>: Existing tests for the touched components MUST be updated, and new behaviour MUST have tests; the Before / Target / Result screenshots MUST exist (see section above).</li>
+<li><strong>FR-031</strong>: No daemon, API or database contract changes; no version bump.</li>
+</ul>
+<h3>Key Entities</h3>
+<ul>
+<li><strong>Task</strong>: key, title, status, phase (Especificar, Planificar, Implementar, Revisión, Hecho), Autopilot state, preview state.</li>
+<li><strong>Session</strong>: id, name, kind, live or finished, step (phase) it belongs to, whether it has a pending question.</li>
+<li><strong>Tab</strong>: the task tab, a live session, a read-only finished session, Changes, PR, Files, Preview (only when running) and an open file.</li>
+<li><strong>Autopilot trail</strong>: ordered steps with state and time, derived from what the daemon already reports.</li>
+</ul>
+<h2>Clarifications</h2>
+<h3>Session 2026-12-03</h3>
+<p>Autopilot run: the user approved the spec and the defaults below; no questions were asked.</p>
+<ul>
+<li>Q: File icon set (Q1)? → A: A. Coloured rounded badges with a 1–2 letter label per extension, inline, no new dependency.</li>
+<li>Q: Dividir pairing (Q2)? → A: Current session's chat on the left, another session's terminal on the right, chosen from &quot;Junto a …&quot;.</li>
+<li>Q: Undo of &quot;Marcar como hecha&quot; (Q3)? → A: reopen + set the previous phase; not offered if &quot;done&quot; already merged the PR.</li>
+<li>Q: Where do the Autopilot and saving-mode switches live (Q4)? → A: In ⋯ (checked items) and in the context panel.</li>
+<li>Q: &quot;Eliminar tarea…&quot; (Q5)? → A: Stays in ⋯ under a separator, with the same confirmation as today.</li>
+</ul>
+<h2>Questions for the user (open decisions, each with a default)</h2>
+<ul>
+<li><strong>Q1 – File icon set.</strong> The plan says &quot;decidir set de iconos&quot;. Options: (A) coloured rounded badges with a 1–2 letter label per extension, drawn inline as in the mock (no new dependency; works in both themes; not colour-only); (B) the Material icon theme or similar library (richer, adds a dependency and bundle size); (C) monochrome line icons by category (code, text, config, image). <strong>Default: A.</strong></li>
+<li><strong>Q2 – Dividir pairing.</strong> Default: current session's chat on the left, another session's terminal on the right, chosen from &quot;Junto a …&quot;; alternative: any view on either side. <strong>Default: as the mock.</strong></li>
+<li><strong>Q3 – Undo of &quot;Marcar como hecha&quot;.</strong> The daemon has <code>done</code> and <code>reopen</code>, and <code>setPhase</code> (the user can move a task back). Default: Undo = reopen + set the previous phase; if the PR was already merged by &quot;done&quot;, Undo is not offered. <strong>Default: as stated.</strong></li>
+<li><strong>Q4 – Where Autopilot and saving mode switches live after leaving the header.</strong> Default: in ⋯ (menu items with a check) and in the context panel. <strong>Default: as stated.</strong></li>
+<li><strong>Q5 – Open-task menu vs Eliminar.</strong> Keep &quot;Eliminar tarea…&quot; in ⋯ under a separator with confirmation as today. <strong>Default: kept.</strong></li>
+</ul>
+<h2>Success Criteria <em>(mandatory)</em></h2>
+<ul>
+<li><strong>SC-001</strong>: At 1100 px and 1360 px, with 8 open sessions, the Chat | Terminal | Dividir switch is visible without scrolling in 100 % of the tested layouts.</li>
+<li><strong>SC-002</strong>: In Dividir at 1100 px both panes are at least 360 px and show no clipped control.</li>
+<li><strong>SC-003</strong>: The header has at most two rows and the title never wraps; no control changes position when switching among Task, a session, Changes and PR.</li>
+<li><strong>SC-004</strong>: Ending a session removes its tab and it remains reachable from the phase popover in 100 % of cases.</li>
+<li><strong>SC-005</strong>: A person can mark a task as done and undo it within the toast time, and reopen a done task into Implementar or Revisión, each in at most 2 clicks from the task screen.</li>
+<li><strong>SC-006</strong>: The Office room is visually identical to today's (same art, colours and legend); the existing Office tests pass with no edits.</li>
+<li><strong>SC-007</strong>: All new controls are reachable and operable with the keyboard alone, and popovers return focus to their opener when closed.</li>
+<li><strong>SC-008</strong>: Every state in the screenshot table has a Before, a Target and a Result image, with every difference noted.</li>
+<li><strong>SC-009</strong>: <code>cargo test</code> is unaffected and <code>npx tsc --noEmit</code> and <code>npx vitest run</code> pass for the touched components; the e2e failures are only the known pre-existing one.</li>
+</ul>
+<h2>Assumptions</h2>
+<ul>
+<li>Spec 0 and spec C are merged in the parent branch and provide the vocabulary, tokens and the generic resizer used here.</li>
+<li>&quot;Live&quot; and &quot;finished&quot; sessions come from fields the daemon already returns; the saving-mode phase-to-session mapping is derivable from the session list and phase.</li>
+<li>The Autopilot trail can be derived from the task's recorded history; if the daemon does not expose step times, the chip shows the steps without times (no contract change in this spec).</li>
+<li>Reopen into a specific phase uses <code>reopen</code> followed by <code>setPhase</code>.</li>
+<li>Preview, Autopilot, saving mode, session open/close/reopen, done and archive actions already exist in the daemon.</li>
+<li>The parent-task screen (spec I) is not changed here.</li>
+<li>Prior decisions kept: 72 (Chat | Terminal is per session), 77 (reopen after done, &quot;Undo&quot; after &quot;Mark as done&quot;), 104 (project sessions open in terminal). Decision 95 (a floor opens the task's &quot;Oficina&quot; tab) is <strong>superseded</strong> by FR-017: the floor opens the task's Office as a navigation level, no tab; it is recorded in <code>docs/decisions.md</code> when this lands.</li>
+<li>Defaults chosen for Q1–Q5 apply unless the user answers otherwise.</li>
+</ul>
+</body></html>
