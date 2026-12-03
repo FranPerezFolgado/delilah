@@ -100,6 +100,53 @@ describe("Dialog focus and nesting", () => {
     expect(document.activeElement).toBe(screen.getByTestId("main"));
   });
 
+  it("makes a plain main focusable when the opener is gone", () => {
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <main data-testid="main" />
+          {open && (
+            <Dialog title="x" onClose={() => setOpen(false)}>
+              <button>in</button>
+            </Dialog>
+          )}
+        </>
+      );
+    }
+    const gone = document.createElement("button");
+    document.body.appendChild(gone);
+    gone.focus();
+    render(<Host />);
+    gone.remove();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(document.activeElement).toBe(screen.getByTestId("main"));
+  });
+
+  it("an inner dialog closing with its outer does not steal the restored focus", () => {
+    function Host({ show }: { show: boolean }) {
+      return (
+        <>
+          <main />
+          <button>open outer</button>
+          {show && (
+            <Dialog title="outer" onClose={() => {}}>
+              <button>open inner</button>
+              <ConfirmDialog title="inner" body="b" action="Ok" onConfirm={() => {}} onClose={() => {}} />
+            </Dialog>
+          )}
+        </>
+      );
+    }
+    const { rerender } = render(<Host show={false} />);
+    const outerOpener = screen.getByText("open outer");
+    outerOpener.focus();
+    rerender(<Host show />);
+    screen.getByText("open inner").focus();
+    rerender(<Host show={false} />);
+    expect(document.activeElement).toBe(outerOpener);
+  });
+
   function Nested() {
     const [outer, setOuter] = useState(false);
     const [inner, setInner] = useState(false);

@@ -31,7 +31,7 @@ export function UpdateNotice({ state, dispatch, installed }: Props) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || document.querySelector('[aria-modal="true"]')) return;
       setOpen(false);
       pill.current?.focus();
     };

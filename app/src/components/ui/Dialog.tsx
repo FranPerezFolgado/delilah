@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { focusProgrammatically } from "./focus";
 import "./Dialog.css";
 
 export interface DialogProps {
@@ -23,8 +24,16 @@ export function Dialog({ title, onClose, footer, size, children }: DialogProps) 
     const el = box.current;
     if (el && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
     return () => {
-      if (from?.isConnected) from.focus?.();
-      else document.querySelector<HTMLElement>("main")?.focus();
+      if (from?.isConnected) {
+        from.focus?.();
+        return;
+      }
+      // Opener gone: fall back to <main>, unless focus already went somewhere real (an outer
+      // dialog restored its opener first).
+      const at = document.activeElement;
+      if (at && at !== document.body && !el?.contains(at)) return;
+      const main = document.querySelector<HTMLElement>("main");
+      if (main) focusProgrammatically(main);
     };
   }, []);
 

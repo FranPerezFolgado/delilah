@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { clampWidth } from "./storedWidth";
+import { focusProgrammatically } from "./focus";
 import "./Resizer.css";
 
 export interface ResizerProps {
@@ -51,10 +52,7 @@ export function Resizer(props: ResizerProps) {
         document.querySelector<HTMLElement>(`[aria-controls="${id}"]:not([role="separator"])`) ??
         document.querySelector<HTMLElement>(fallbackFocus);
       if (!target) return;
-      if (!target.hasAttribute("tabindex") && !/^(button|a|input|select|textarea)$/i.test(target.tagName)) {
-        target.setAttribute("tabindex", "-1");
-      }
-      target.focus();
+      focusProgrammatically(target);
     };
   }, []);
 

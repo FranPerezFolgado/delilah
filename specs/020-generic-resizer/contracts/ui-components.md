@@ -9,6 +9,7 @@ interface ResizerProps {
   grows: "left" | "right";       // drag/arrow direction that widens the panel
   controls: string;              // id of the panel (aria-controls)
   label: string; title?: string; // Spanish strings, passed through t() by the caller
+  className?: string;           // generic class `.resizer`; TreeResizer passes "tresize"
   fallbackFocus?: string;        // selector for focus if unmounted while focused (default "main")
   scope: string; cssVar: string; // live drag: scope.closest(selector).style.setProperty(cssVar, `${w}px`)
   room?: (scope: HTMLElement) => number | undefined; // largest width the screen allows
@@ -16,6 +17,9 @@ interface ResizerProps {
 }
 ```
 Behaviour: `role="separator"`, `aria-orientation="vertical"`, `aria-valuemin/max/now`, `aria-controls`, `tabIndex=0`. Keys: grows-direction arrow ±16 (Shift ±48), opposite arrow the reverse, Home = min, End = max. Double-click = default. Commit clamps to `[min, min(max, room)]`; no commit if unchanged. On unmount while focused, focus moves to the `aria-controls` toggle, else `main`. The look is the current one (6 px strip, 2 px line shown on hover, focus-visible and while dragging).
+
+## `Dialog` nesting
+A nested dialog must render inside the outer dialog's React subtree (its DOM too): `Dialog` stops `Tab` from bubbling so the outer trap ignores the inner one's keys, which only works if the inner one is a descendant of the outer one.
 
 ## `TreeResizer` (adapter, unchanged public API)
 `{ width, controls, onChange }` with: min 180, default 260, max 640, `grows: "left"`, `scope: ".tscreen"`, `cssVar: "--tree-w"`, `room: screen => screen.clientWidth − 320`, persists to `delilah.tree-width` in its `onChange` via `setTreeWidth`.

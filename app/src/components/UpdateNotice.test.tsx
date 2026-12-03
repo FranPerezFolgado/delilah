@@ -147,6 +147,17 @@ describe("UpdateNotice", () => {
     expect(document.activeElement).toBe(document.querySelector(".un-pill"));
   });
 
+  it("Escape leaves the panel alone while a modal dialog is open", () => {
+    setup({ kind: "available", version: "1.2.0", notes: "" });
+    open();
+    const modal = document.createElement("div");
+    modal.setAttribute("aria-modal", "true");
+    document.body.appendChild(modal);
+    fireEvent.keyDown(document, { key: "Escape" });
+    modal.remove();
+    expect(screen.queryByText("Actualizar")).not.toBeNull();
+  });
+
   it("an outside mousedown still closes the panel", () => {
     setup({ kind: "available", version: "1.2.0", notes: "" });
     open();
