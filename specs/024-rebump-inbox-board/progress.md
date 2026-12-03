@@ -25,3 +25,7 @@ Mode: format=html commits=yes autonomy=auto
 
 | Phase | Reviewer | Severity | Finding | File |
 |-------|----------|----------|---------|------|
+| 2 | architecture | MEDIUM | `ALL` kinds list in inbox_policy.rs is hand-maintained (test hardcodes 20); a new ItemKind could skip the fixture tests | inbox_policy.rs |
+| 2 | architecture | MEDIUM | Stale doc comment on `is_blocking` (inbox.rs ~:203); phase 3 `needsYou.ts` must import `NEEDS_YOU`, not redeclare | inbox.rs |
+| 2 | architecture | LOW | `blocking`/`needs_you` are methods, `life` a free fn: pick one style; plan decision 1 says notice_kind() reads the table but it is unchanged | inbox_policy.rs |
+| 2 | contract | LOW | TS `InboxKind` lacks ParentTaskLive/ParentTaskReady (pre-existing); unknown-kind-as-notice client test still needed | api.ts |

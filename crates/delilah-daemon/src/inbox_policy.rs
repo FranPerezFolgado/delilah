@@ -63,17 +63,16 @@ pub(crate) fn needs_you(kind: ItemKind) -> bool {
         )
 }
 
-/// Not read by `collect()` yet (WP-03 applies it).
+/// How long a notice stays live after it was raised; `None` for every kind that is not a
+/// stored notice (needs-you kinds, `review` and `autopilot` never expire: FR-012).
+// Not read by `collect()` yet (WP-03 applies it).
 #[allow(dead_code)]
-/// How long a notice stays live after it was raised; `None` for kinds that need you.
 pub(crate) fn life(kind: ItemKind) -> Option<Duration> {
-    if needs_you(kind) {
-        return None;
-    }
     let secs = match kind {
         ItemKind::Paused => DAY,
         ItemKind::PrOpened | ItemKind::TurnDone => 2 * DAY,
-        _ => 7 * DAY,
+        ItemKind::ParentTaskLive | ItemKind::ParentTaskReady => 7 * DAY,
+        _ => return None,
     };
     Some(Duration::from_secs(secs))
 }
@@ -116,10 +115,14 @@ mod tests {
     }
 
     #[test]
-    fn life_is_none_exactly_for_needs_you_kinds() {
+    fn needs_you_review_and_autopilot_never_expire() {
         for k in ALL {
-            assert_eq!(life(k).is_none(), needs_you(k), "{}", k.name());
+            if needs_you(k) {
+                assert_eq!(life(k), None, "{}", k.name());
+            }
         }
+        assert_eq!(life(ItemKind::Review), None);
+        assert_eq!(life(ItemKind::Autopilot), None);
     }
 
     #[test]
