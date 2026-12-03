@@ -11,7 +11,7 @@ const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
 // Light lives twice (identical): under the OS preference unless dark is forced, and forced.
 const LIGHT_MEDIA_RE =
   /@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root:not\(\[data-theme="dark"\]\)\s*\{([^}]*)\}\s*\}/;
-const LIGHT_FORCED_RE = /:root\[data-theme="light"\]\s*\{([^}]*)\}/;
+const LIGHT_FORCED_RE = /^:root\[data-theme="light"\]\s*\{([^}]*)\}/m;
 
 function parse(block: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -55,8 +55,6 @@ const PAIRS: [string, string][] = [
   ["--term-tx", "--term-bg"],
   // text of the hot counter (.cnt.hot) on amber
   ["--wait-on", "--wait"],
-  // key hint inside a primary button (`.btn-p .kbd`)
-  ["--primary-tx", "--primary"],
 ];
 
 // Non-text marks (control borders, state dots, focus ring) need 3:1 (WCAG 1.4.11). Excluded on

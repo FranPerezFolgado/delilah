@@ -9,7 +9,7 @@
 .toast-host .toast-text { overflow-wrap: anywhere; }
 .toast-host:not(.toast-expanded) .toast-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .toast-more, .toast-clear { align-self: flex-end; padding: 3px 10px; border-radius: 7px; background: var(--dialog);
-  border: 1px solid var(--bd2); box-shadow: var(--shadow); color: var(--tx); font-size: 12px; cursor: pointer; }
+  border: 1px solid var(--ctl); box-shadow: var(--shadow); color: var(--tx); font-size: 12px; cursor: pointer; }
 .toast-more:hover, .toast-clear:hover { border-color: var(--tx2, var(--tx)); }
 /* Older toasts read as cards drawn behind the newest one. */
 .toast-host.toast-stacked .toast { margin-bottom: 6px;

@@ -155,7 +155,6 @@ const INTENTIONAL_BD2 = new Set([
   ".tag", // read-only label
   ".kbd", // key hint
   ".md blockquote", ".md hr", ".md :is(th, td)", // Markdown quote, rule, table
-  ".md-img-ask", // placeholder box
   ".pr-comments li", // quoted comment rail
   ".conv-user", // message bubble
   ".dialog", ".menu", ".toast", // floating surfaces (their items are the controls)
@@ -165,7 +164,6 @@ const INTENTIONAL_BD2 = new Set([
   ".un-panel", // update notice card
   ".prchip", // read-only PR label
   ".tp", ".tp-card", // tray popover frame and card
-  ".toast-more, .toast-clear", // toast buttons: Toast.css is outside spec 019 WP-02; move to --ctl with the toast work
 ]);
 
 function bd2Borders(css: string): { sel: string; decl: string }[] {
@@ -173,9 +171,9 @@ function bd2Borders(css: string): { sel: string; decl: string }[] {
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const sel = m[1].trim().replace(/\s+/g, " ");
     for (const d of m[2].split(";")) {
-      const mm = d.match(/^\s*(border[\w-]*|background)\s*:\s*(.+?)\s*$/);
+      const mm = d.match(/^\s*(border[\w-]*|outline[\w-]*|background(?:-color)?)\s*:\s*(.+?)\s*$/);
       if (!mm || !mm[2].includes("var(--bd2)")) continue;
-      if (mm[1] === "background" && sel !== ".toggle .sw") continue; // only the switch track
+      if (mm[1].startsWith("background") && sel !== ".toggle .sw") continue; // only the switch track
       out.push({ sel, decl: `${mm[1]}: ${mm[2]}` });
     }
   }
@@ -183,6 +181,19 @@ function bd2Borders(css: string): { sel: string; decl: string }[] {
 }
 
 describe("control borders use --ctl", () => {
+  it("the guard catches border, outline and switch-track background forms", () => {
+    const hits = bd2Borders(`.x { border: 1px solid var(--bd2); } .y { outline: 1px solid var(--bd2); }
+      .z { outline-color: var(--bd2); } .toggle .sw { background-color: var(--bd2); }
+      .toggle .sw { background: var(--bd2); } .w { background: var(--bd2); } .ok { border: 1px solid var(--ctl); }`);
+    expect(hits.map((h) => h.sel)).toEqual([".x", ".y", ".z", ".toggle .sw", ".toggle .sw"]);
+  });
+
+  it(".btn-p .kbd sets color var(--primary-tx)", () => {
+    const all = strip(sheets["./styles.css"]);
+    const m = all.match(/(?:^|[}\s])\.btn-p \.kbd\s*\{([^{}]*)\}/m);
+    expect(m?.[1]).toMatch(/(?:^|[;\s])color:\s*var\(--primary-tx\)/);
+  });
+
   const rules = Object.entries(sheets).flatMap(([f, raw]) =>
     bd2Borders(body(f, raw)).map((r) => ({ ...r, file: rel(f) })));
 

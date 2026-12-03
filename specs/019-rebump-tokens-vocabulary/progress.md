@@ -6,8 +6,9 @@ Mode: format=html commits=yes autonomy=auto
 | WP | Phase | Group | Status | Attempts | Commit | Notes |
 |----|-------|-------|--------|----------|--------|-------|
 | WP-01 | 1 | 1A | done | 1 | 99fd1f6 | phase 1 reviewed |
-| WP-02 | 2 | 2A | verified | 1 | | files extended: ui/Toggle|Segmented|Button|OptionCard.css, TaskTabs.css, playground/FlowView.css ; --wait-on light = #140c00 (white 4.20:1), record in T020 |
-| WP-03 | 3 | 3A | pending | 0 | | |
+| WP-02 | 2 | 2A | verified | 1 | c6f9644 | files extended: ui/Toggle|Segmented|Button|OptionCard.css, TaskTabs.css, playground/FlowView.css ; --wait-on light = #140c00 (white 4.20:1), record in T020 |
+| WP-02F | 2 | 2F | done | 1 | fix-phase2 | fix: .md-img-ask, .toast-more/.toast-clear to --ctl, guard self-test |
+| WP-03 | 3 | 3A | implementing | 0 | | |
 | WP-04 | 3 | 3B | pending | 0 | | |
 | WP-05 | 4 | 4A | pending | 0 | | |
 | WP-06 | 5 | 5A | pending | 0 | | |
@@ -22,3 +23,7 @@ Commits: one per phase (tasks.md). Uncommitted user files (docs/status.md, docs/
 | 1 | test-reviewer | MEDIUM | raw-colour scan misses named colours/oklch/lab/hwb and TSX inline styles | app/src/styles.test.ts:43 |
 | 1 | test-reviewer | MEDIUM | body() strips unanchored `:root[data-theme="light"] {` rules, hiding raw colours there (latent) | app/src/styles.test.ts:23 |
 | 1 | test-reviewer | LOW | contrast runs on media block only; selector text asserted, not behaviour | app/src/tokens.test.ts |
+| 2 | spec-compliance | MEDIUM | .toast-more/.toast-clear on --bd2 (FR-005) | Toast.css | -> WP-02F
+| 2 | test-reviewer | HIGH | .md-img-ask is a button exempted as placeholder | styles.test.ts:158 | -> WP-02F
+| 2 | test-reviewer | MEDIUM | guard ignores outline/background-color; no self-test | styles.test.ts:161 | -> WP-02F
+| 2 | test-reviewer | LOW | LIGHT_FORCED_RE unanchored in tokens.test.ts; duplicate primary-tx pair; .btn-p .kbd only via token pair | tokens.test.ts | -> WP-02F partly
