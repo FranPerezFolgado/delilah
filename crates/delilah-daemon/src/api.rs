@@ -260,7 +260,7 @@ pub fn router(state: AppState) -> Router {
             post(projects::suggest_submodules),
         )
         .route("/api/v1/model-suggestion", post(crate::models::suggest))
-        .route("/api/v1/runs", post(run::start_run))
+        .route("/api/v1/runs", post(run::start_run_http))
         .route(
             "/api/v1/mobile",
             get(crate::mobile::get).put(crate::mobile::put),

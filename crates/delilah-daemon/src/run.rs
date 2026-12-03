@@ -196,6 +196,27 @@ pub struct RunRequest {
     pub base_branch: Option<String>,
 }
 
+/// Logs a launch that came from a paired device, with the device's name (FR-021).
+/// A local caller logs nothing. Returns whether it logged.
+fn log_device_launch(caller: Option<&crate::auth::caller::Caller>, req: &RunRequest) -> bool {
+    if let Some(crate::auth::caller::Caller::Device { name, .. }) = caller {
+        tracing::info!(device = %name, key = %req.key, project = %req.project, "run launched from a device");
+        true
+    } else {
+        false
+    }
+}
+
+/// `POST /runs`: logs a device's launch, then [`start_run`].
+pub async fn start_run_http(
+    State(app): State<AppState>,
+    caller: Option<axum::Extension<crate::auth::caller::Caller>>,
+    Json(req): Json<RunRequest>,
+) -> Result<(StatusCode, Json<Task>), ApiError> {
+    log_device_launch(caller.as_ref().map(|c| &c.0), &req);
+    start_run(State(app), Json(req)).await
+}
+
 pub async fn start_run(
     State(app): State<AppState>,
     Json(req): Json<RunRequest>,
@@ -2039,6 +2060,47 @@ fn effective_submodules(
 mod tests {
     use super::*;
     use crate::state::AgentPermissions::Auto;
+
+    #[derive(Clone, Default)]
+    struct Buf(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Buf {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Buf {
+        type Writer = Buf;
+        fn make_writer(&'a self) -> Buf {
+            self.clone()
+        }
+    }
+
+    #[test]
+    fn a_run_from_a_device_is_logged_with_its_name_and_a_local_one_is_not() {
+        use crate::auth::caller::Caller;
+        let req: RunRequest = serde_json::from_str(r#"{"key":"LIBRE-9","project":"p"}"#).unwrap();
+        let buf = Buf::default();
+        let sub = tracing_subscriber::fmt()
+            .with_writer(buf.clone())
+            .with_ansi(false)
+            .finish();
+        let (device, local) = tracing::subscriber::with_default(sub, || {
+            let device = Caller::Device {
+                id: "d1".into(),
+                name: "Fran's phone".into(),
+            };
+            (log_device_launch(Some(&device), &req), log_device_launch(Some(&Caller::Local), &req))
+        });
+        assert!(device && !local);
+        let out = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
+        assert_eq!(out.matches("run launched from a device").count(), 1, "{out}");
+        assert!(out.contains("Fran's phone"), "{out}");
+        assert!(!log_device_launch(None, &req));
+    }
 
     #[test]
     fn only_a_message_the_user_wrote_goes_without_the_ticket_pointer() {

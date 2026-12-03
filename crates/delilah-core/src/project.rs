@@ -128,6 +128,7 @@ pub struct ProjectSettings {
     pub parent_task_merge: MergePreference,
     /// Starting texts the phone offers as chips when a task is written (at most
     /// [`MAX_TEMPLATES`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub templates: Vec<Template>,
 }
 
@@ -364,6 +365,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn empty_templates_are_not_written_and_non_empty_round_trip() {
+        let s = ProjectSettings::default();
+        let v = serde_json::to_value(&s).unwrap();
+        assert!(v.get("templates").is_none(), "{v}");
+        // An old file without the key still loads.
+        let old: ProjectSettings = serde_json::from_value(v).unwrap();
+        assert_eq!(old, s);
+        let s = ProjectSettings {
+            templates: vec![Template {
+                name: "Bug".into(),
+                text: "Fix it".into(),
+            }],
+            ..ProjectSettings::default()
+        };
+        let back: ProjectSettings =
+            serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
+    }
+
+    #[test]
     fn templates_default_to_none_and_are_validated() {
         let s: ProjectSettings = serde_json::from_str("{}").unwrap();
         assert!(s.templates.is_empty());
@@ -464,7 +485,7 @@ mod tests {
 
     #[test]
     fn full_settings_round_trip() {
-        let json = r#"{"workspace":"worktree","branch":"fix/{ticket}-{slug}","shared":[{"path":".env","mode":"copy"},{"path":"node_modules","mode":null}],"setup":"npm ci","submodules":{"always":["a"],"never":["b"]},"ci_autofix":"always","workflow":null,"parent_task_merge":"merge","templates":[]}"#;
+        let json = r#"{"workspace":"worktree","branch":"fix/{ticket}-{slug}","shared":[{"path":".env","mode":"copy"},{"path":"node_modules","mode":null}],"setup":"npm ci","submodules":{"always":["a"],"never":["b"]},"ci_autofix":"always","workflow":null,"parent_task_merge":"merge"}"#;
         let s: ProjectSettings = serde_json::from_str(json).unwrap();
         assert_eq!(s.workspace, Some(WorkspaceMode::Worktree));
         assert_eq!(s.shared[0].mode, Some(ShareMode::Copy));
@@ -483,7 +504,7 @@ mod tests {
         let json = serde_json::to_string(&ProjectSettings::default()).unwrap();
         assert_eq!(
             json,
-            r#"{"workspace":null,"branch":null,"shared":[],"setup":null,"submodules":{"always":[],"never":[]},"ci_autofix":"autopilot","workflow":null,"parent_task_merge":"merge","templates":[]}"#
+            r#"{"workspace":null,"branch":null,"shared":[],"setup":null,"submodules":{"always":[],"never":[]},"ci_autofix":"autopilot","workflow":null,"parent_task_merge":"merge"}"#
         );
     }
 

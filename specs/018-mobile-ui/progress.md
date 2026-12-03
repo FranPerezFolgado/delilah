@@ -15,9 +15,9 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-08 | 3 | 3B | done | 1 | aa24704 | fix 08F d4cc718 | |
 | WP-09 | 4 | 4A | done | 1 | 50e8a0d | fix 09F 3794928 | |
 | WP-10 | 5 | 5A | done | 1 | 6910bcc | CSS 10F f6c23ef | |
-| WP-11 | 6 | 6A | verified | 1 | 51bd113 | |
-| WP-12 | 7 | 7A | verified | 1 | 6b0c189 | |
-| WP-13 | 8 | 8A | pending | 0 | | |
+| WP-11 | 6 | 6A | done | 1 | 51bd113 | |
+| WP-12 | 7 | 7A | done | 1 | 6b0c189 | |
+| WP-13 | 8 | 8A | verified | 1 | ec38ec6 | |
 | WP-14 | 9 | 9A | pending | 0 | | |
 | WP-15 | 9 | 9B | pending | 0 | | |
 | WP-16 | 9 | 9C | pending | 0 | | |
@@ -44,3 +44,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | 5 | spec | LOW | no route-level test for stop-all; stop-all count can differ client vs server; PermissionCard gives no hint when buttons disabled (stale) | actions.rs, PermissionCard.tsx |
 | 5 | contract | LOW | stop-all always 200 even if some stops fail (no `failed` count); contracts/api.md:51 still says "ships in step 2" | actions.rs:50, contracts/api.md:51 |
 | 6-7 | impl | MEDIUM | Backlog does not persist base_branch (POST /tasks validates only; "Guardar en backlog" doesn't send it); agents list absent on this branch (Claude-only fallback; spec 016 on main) | tasks api, New.tsx |
+| 6-8 | security | LOW | attachments: no per-task upload cap (disk fill by a paired device); symlinked .delilah/attachments in agent-writable workspace is followed; any paired device can set keep-awake indefinitely (confirm intended) | attachments.rs:97,99-104, class.rs:104 |
+| 6-8 | spec | MEDIUM | FR-012 composer has no attach in Conversation.tsx (T049 doesn't list it) | Conversation.tsx |
+| 6-8 | spec | MEDIUM | New.tsx sends `agent` to /runs; RunRequest has no such field (ignored; Claude-only for now) | New.tsx, run.rs |
+| 6-8 | spec | LOW | phase-change sheet only offered for non-queued, non-done tasks | Task.tsx |
