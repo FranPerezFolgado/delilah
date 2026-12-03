@@ -1056,3 +1056,32 @@ behind each other. *Ruled out:* no run at all on `main` (a PR only reads caches 
 branch or on `main`, so each would compile from cold). *Known limits:* two PRs that pass apart
 but break a test together are only caught by the next PR's run; requiring branches to be up to
 date before merging would close that gap (a repository setting, not enabled).
+
+**112. A generic Resizer, with the tree as an adapter (2026-12-03).** `Resizer`
+(`app/src/components/ui`) takes the direction the panel grows (`grows: "left" | "right"`), its
+limits and its strings, and works by drag, arrow keys (16 px, 48 with Shift), Home/End and
+double-click reset, without re-rendering per pointer move (one commit on release). `TreeResizer`
+is the adapter for the project tree: it keeps today's strings and the stored key
+`delilah.tree-width` (value `String(Math.round(width))`, valid only within the limits), so
+widths already saved still load. *Why:* the sidebar (spec A) grows the other way and needs the
+same behaviour. *Ruled out:* separate components per side; deriving the direction from the text
+direction (the app has no RTL). *Known limit:* the sidebar still has its own handle until spec A.
+
+**113. The update notice is a disclosure, not a dialog (2026-12-03).** It holds actions but does
+not block, and the app behind it stays usable, so it is a `role="group"` with Escape returning
+focus to its pill. A test greps `app/src` and allows `role="dialog"` only in `ui/Dialog.tsx`,
+so every dialog gets the focus trap and focus return. *Ruled out:* a modal for a status chip.
+*Known limit:* the grep misses overlays with no role.
+
+**114. A command registry, and ⌘K apart from ⌘P (2026-12-03).** `registerCommand({ id, label,
+hint?, run, keywords? })` returns an unregister function (a duplicate id replaces the previous
+one); `useCommands` reads them, and a React feature registers in an effect so its commands live
+only while it does. ⌘K is a new palette over commands and tasks; ⌘P stays QuickOpen (files).
+The label scorer folds accents. Other open modals block ⌘K. *Known limits:* the built-in
+commands register only while the palette is open; ids are free strings (namespace them); a user
+who bound Mod+K to another action gets a silent clash (first match wins).
+
+**115. ⌘K passes through the terminal pane (2026-12-03).** `TerminalPane` hands the combo back
+to the app, as it does for ⌘P. *Why:* a palette that does not open where the agent runs would
+fail where it is most wanted. *Cost:* terminals that clear the screen with ⌘K lose that key;
+rebind it in Settings → Shortcuts.

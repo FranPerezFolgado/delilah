@@ -153,8 +153,21 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 - The daemon copies the database to `backups/` before migrating after a version change.
 - `make release` / `make release-dry-run` and the tag workflow `.github/workflows/release.yml`.
 - **Close button on every notification** (spec `016-notification-close-button`, decision [#107](decisions.md)): a shared `Notice` and `CloseButton` in the kit and a `useDismissals` hook; every toast, task-screen bar and notice has an X (the global bars it covered were removed by [#108](decisions.md)). Dismissal is client-side, by signature, in memory. Known limits: the `keeps` bar ("not archived") in `TaskView` keeps its own close button; an A to B to A change inside one React batch is not observed, so the bar stays closed.
+- **Generic Resizer, keyboard-safe dialogs and ⌘K palette** (spec `020-generic-resizer`, decisions [#112](decisions.md) to [#115](decisions.md)):
+  - `Resizer` in `app/src/components/ui` (a keyboard-operable separator with drag, arrow keys, double-click reset) and the `TreeResizer` adapter for the project tree, which keeps its stored key `delilah.tree-width`; `storedWidth` holds the read/write of a width.
+  - Dialogs keep Tab inside and return focus to what opened them (`ui/Dialog`); the update notice is a disclosure (`role="group"`), not a dialog.
+  - The Sidebar and Inbox lists keep keyboard focus across refreshes (`useKeptFocus`).
+  - ⌘K command palette over a command registry (`registerCommand` / `useCommands` in `commands.ts`), separate from ⌘P; it lists commands and tasks, and also works inside the terminal pane.
 
 ## Pending and known problems
+
+- **Generic resizer, known limits** (spec 020, open MEDIUM/LOW review findings):
+  - ⌘K: a user who already bound another action to Mod+K gets a silent clash (the first match wins).
+  - The sidebar adopting `Resizer` belongs to spec A; only the tree uses it today.
+  - The built-in palette commands register only while the palette is open and duplicate the `App` action switch; command ids are free strings that can collide with an `ActionId` (namespace new ones, e.g. `resize.*`); the modal guard reads `document.querySelector('[aria-modal]')`.
+  - `session.ts` (editor layer) imports `components/ui/storedWidth`: the layering is inverted; `Resizer`'s focus rescue is hard-wired (the `aria-controls` toggle, then `main`) and needs a positioned parent.
+  - The dialog audit is a regex on `role="dialog"` (overlays without a role, such as InboxView, JiraView and Menu, are not checked); focus return after closing the update notice by its pill or an outside click is untested.
+  - Scroll position kept across a refresh is not asserted (jsdom has no layout); `useKeptFocus` is duplicated in Sidebar and InboxView; the tree toggles in `TaskHeader` have no `aria-controls` (focus falls back to `main`), and when the last Inbox row goes, focus goes to `main`.
 
 - **Multiple PRs, known limits:**
   - the capture of `gh pr create` output works on the Bash call's output as a whole: in a chained command such as `cat f; gh pr create`, the outputs of both parts can mix, and a PR URL printed by the other part would be linked;

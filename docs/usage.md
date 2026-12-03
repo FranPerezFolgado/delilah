@@ -713,6 +713,17 @@ Each task remembers its tabs when you switch tasks or reload the app. ⌘P finds
 file by part of its name (the workspace's files as git sees them, submodules
 included) and opens it in a tab.
 
+**Resizing the tree, dialogs and ⌘K.** The project tree's edge is a handle: drag it,
+or focus it and press ←/→ (16 px per press, 48 with Shift) and Home/End for the
+smallest and largest width; double-click resets it. Delilah remembers the width.
+Dialogs keep Tab inside them and give focus back to what opened them when they close.
+The list in the sidebar and the Inbox keep the keyboard focus when they refresh.
+
+⌘K opens the command palette: type to filter commands and tasks (tasks read
+«KEY · title»), ↑/↓ move, Enter runs, Esc closes. With nothing typed it shows 5
+commands and the 4 latest tasks; it never shows more than 9. It also works while the
+terminal has focus. ⌘P stays the file finder.
+
 - **Sessions** are tabs with their live terminal: the primary Claude, extra Claudes
   and shells. "+ Claude" and "+ Terminal" in the task, or ⌘⇧T and ⌘T, start one
   as a new tab. ⌘W closes the active tab: a terminal closes at once, a working
