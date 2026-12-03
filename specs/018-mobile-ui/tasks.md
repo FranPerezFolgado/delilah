@@ -148,13 +148,13 @@ served, API needs a token.
 
 **Independent Test**: launch with a non-default base branch (and agent, if 016 is merged) from the phone; on the Mac the task starts with those.
 
-- [ ] T054 [P] [US3] Tests then `GET /api/v1/projects/{name}/branches` (read; `git for-each-ref`, ≤ 200, default first) in `crates/delilah-daemon/src/projects.rs`
-- [ ] T055 [P] [US3] Tests then optional `base_branch` on `NewTask` in `crates/delilah-daemon/src/api.rs`, validated against the branch list and used by workspace creation in `crates/delilah-daemon/src/branching.rs`; absent = today's behaviour; a device launch is logged with the device name (FR-021)
-- [ ] T056 [P] [US3] Tests then `POST /api/v1/tasks/{key}/attachments` (launch class) in a new `crates/delilah-daemon/src/attachments.rs`: magic-byte check (png, jpeg, heic, webp), 10 MB `DefaultBodyLimit` (413), 415 otherwise, stored in `<workspace>/.delilah/attachments/` and excluded from git via `info/exclude`
-- [ ] T057 [P] [US3] Tests then project templates (`templates: [{name, text}]`, ≤ 20) in project settings in `crates/delilah-daemon/src/projects.rs`, and the desktop editor in the project settings screen under `app/src/`
-- [ ] T058 [US3] Add the new types/calls (branches, base_branch, attachments, templates, `GET /api/v1/agents` with Claude-only fallback on 404) to `app/src/api.ts`
-- [ ] T059 [US3] Tests then `app/src/mobile/screens/New.tsx` + `components/ConfirmSheet.tsx`: project, agent, base branch, title, instructions, template chips, attach; "Revisar" shows project, agent, base branch and what will run; nothing starts before confirm; "Guardar en backlog"
-- [ ] T060 [US3] Strings in `app/src/i18n/en/mobile.ts`; coverage test green
+- [X] T054 [P] [US3] Tests then `GET /api/v1/projects/{name}/branches` (read; `git for-each-ref`, ≤ 200, default first) in `crates/delilah-daemon/src/projects.rs`
+- [X] T055 [P] [US3] Tests then optional `base_branch` on `NewTask` in `crates/delilah-daemon/src/api.rs`, validated against the branch list and used by workspace creation in `crates/delilah-daemon/src/branching.rs`; absent = today's behaviour; a device launch is logged with the device name (FR-021)
+- [X] T056 [P] [US3] Tests then `POST /api/v1/tasks/{key}/attachments` (launch class) in a new `crates/delilah-daemon/src/attachments.rs`: magic-byte check (png, jpeg, heic, webp), 10 MB `DefaultBodyLimit` (413), 415 otherwise, stored in `<workspace>/.delilah/attachments/` and excluded from git via `info/exclude`
+- [X] T057 [P] [US3] Tests then project templates (`templates: [{name, text}]`, ≤ 20) in project settings in `crates/delilah-daemon/src/projects.rs`, and the desktop editor in the project settings screen under `app/src/`
+- [X] T058 [US3] Add the new types/calls (branches, base_branch, attachments, templates, `GET /api/v1/agents` with Claude-only fallback on 404) to `app/src/api.ts`
+- [X] T059 [US3] Tests then `app/src/mobile/screens/New.tsx` + `components/ConfirmSheet.tsx`: project, agent, base branch, title, instructions, template chips, attach; "Revisar" shows project, agent, base branch and what will run; nothing starts before confirm; "Guardar en backlog"
+- [X] T060 [US3] Strings in `app/src/i18n/en/mobile.ts`; coverage test green
 
 ---
 

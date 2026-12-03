@@ -176,6 +176,8 @@ export interface ProjectSettings {
   ci_autofix?: CiAutofixMode;
   /** How a parent task's PR into the base is merged. Absent (older daemon) reads as "merge". */
   parent_task_merge?: MergeMethod;
+  /** Starting texts (at most 20). Absent (older daemon): none. */
+  templates?: Template[];
 }
 
 /** What a single-session task sends first. */
@@ -268,6 +270,8 @@ export interface NewBacklogTask {
   /** How it starts: `project` (default), `prompt` (with `prompt`, stored as its start message) or `none`. */
   workflow?: string;
   prompt?: string;
+  /** The branch it will start from, one of `api.branches`; absent: the project's default. */
+  base_branch?: string;
 }
 
 /** What can change in a backlog task before it starts. */
@@ -319,6 +323,28 @@ export interface RunRequest {
   from_session?: string;
   /** Full branch name (`feature/...`); empty or absent lets the daemon choose. */
   branch?: string;
+  /** The branch it starts from, one of `api.branches`; absent: the project's default. */
+  base_branch?: string;
+  /** The agent (`api.agents`); absent: Claude. */
+  agent?: string;
+}
+
+/** Where a task of a project can start from (`GET /projects/{name}/branches`). */
+export interface BranchList {
+  default: string;
+  branches: string[];
+}
+
+/** An agent a task can run on (`GET /agents`). */
+export interface AgentProvider {
+  id: string;
+  name: string;
+}
+
+/** A saved starting text of a project, shown as a chip on the phone. */
+export interface Template {
+  name: string;
+  text: string;
 }
 
 export interface BranchProposal {
@@ -878,6 +904,8 @@ export function isCheckoutDirty(e: unknown): boolean {
   return /uncommitted|must be clean|not clean/i.test(message) || (/checkout/i.test(message) && /(cambios|changes|dirty)/i.test(message));
 }
 
+const CLAUDE_ONLY: AgentProvider[] = [{ id: "claude", name: "Claude" }];
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -1059,6 +1087,35 @@ export const api = {
       `/api/v1/tasks/${key}/history?${new URLSearchParams({ limit: String(limit), ...(before === undefined ? {} : { before: String(before) }) })}`,
     ),
   projects: () => request<Project[]>("/api/v1/projects"),
+  branches: (project: string) => request<BranchList>(`/api/v1/projects/${encodeURIComponent(project)}/branches`),
+  /** The agents a task can run on; a daemon without the route (404) offers Claude only. */
+  agents: async (): Promise<AgentProvider[]> => {
+    try {
+      const data = await request<AgentProvider[] | { agents: AgentProvider[] }>("/api/v1/agents");
+      const list = Array.isArray(data) ? data : data?.agents;
+      return list?.length ? list : CLAUDE_ONLY;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return CLAUDE_ONLY;
+      throw e;
+    }
+  },
+  /** Stores an image (png, jpeg, heic, webp; up to 10 MB) in the task's workspace; resolves to its path. */
+  attachFile: async (key: string, file: Blob): Promise<{ path: string }> => {
+    let res: Response;
+    try {
+      res = await apiFetch(`/api/v1/tasks/${encodeURIComponent(key)}/attachments`, {
+        method: "POST",
+        body: file,
+        headers: { "content-type": file.type || "application/octet-stream" },
+      });
+    } catch {
+      throw new ApiError(t("No se puede conectar con delilahd. ¿Está arrancado?"));
+    }
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!res.ok) throw new ApiError(data?.error ?? t("delilahd respondió {status}", { status: res.status }), res.status);
+    return data as { path: string };
+  },
   /** `all` includes the `never` submodules (the settings screen edits the rules). */
   submodules: (project: string, opts: { all?: boolean } = {}) =>
     request<Submodule[]>(`/api/v1/projects/${project}/submodules${opts.all ? "?all=true" : ""}`),

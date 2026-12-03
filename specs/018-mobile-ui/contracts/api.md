@@ -62,7 +62,7 @@ destructive-config or unclassified route → **403**. Exempt from the token: `GE
 | Method | Path | Body → Response |
 |---|---|---|
 | POST | `/api/v1/tasks` | existing + optional `base_branch` (and 016's `agent`); a device caller is logged with its name |
-| POST | `/api/v1/tasks/{key}/attachments` | multipart `file` (png/jpeg/heic/webp, ≤ 10 MB) → `{path}`; 413 too big, 415 type |
+| POST | `/api/v1/tasks/{key}/attachments` | raw body with its `Content-Type` (png/jpeg/heic/webp by magic bytes, ≤ 10 MB) → `{path}`; 413 too big, 415 type, 409 no workspace yet |
 
 ## Existing routes used by the phone (class only, no shape change)
 

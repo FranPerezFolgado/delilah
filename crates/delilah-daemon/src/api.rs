@@ -238,6 +238,13 @@ pub fn router(state: AppState) -> Router {
             axum::routing::put(projects::update_settings),
         )
         .route("/api/v1/projects/{name}/skills", get(projects::skills))
+        .route("/api/v1/projects/{name}/branches", get(projects::branches))
+        .route(
+            "/api/v1/tasks/{key}/attachments",
+            post(crate::attachments::upload).layer(axum::extract::DefaultBodyLimit::max(
+                crate::attachments::MAX_BYTES,
+            )),
+        )
         .route(
             "/api/v1/projects/{name}/submodules",
             get(projects::submodules),
@@ -631,12 +638,26 @@ struct CreateTask {
     /// `workflow`, it implies `prompt`.
     #[serde(default)]
     prompt: Option<String>,
+    /// The branch the task will start from, one of the project's `/branches`; absent,
+    /// the default as always.
+    #[serde(default)]
+    base_branch: Option<String>,
 }
 
 async fn create_task(
     State(app): State<AppState>,
+    caller: Option<axum::Extension<crate::auth::caller::Caller>>,
     Json(body): Json<CreateTask>,
 ) -> Result<(StatusCode, Json<Task>), ApiError> {
+    let base = crate::branching::checked_base(
+        &app,
+        body.new.project.as_deref(),
+        body.base_branch.as_deref(),
+    )
+    .await?;
+    if let Some(axum::Extension(crate::auth::caller::Caller::Device { name, .. })) = &caller {
+        tracing::info!(device = %name, project = ?body.new.project, base = ?base, "task launched from a device");
+    }
     let mut task = build_task_with(&app, body.new, body.prompt).await?;
     task.chat_mode = body.chat_mode;
     app.store.create_task(&task).await?;
@@ -1518,6 +1539,49 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(ws.branch, "idea");
+    }
+
+    /// A real repo registered as project `repo`, on branches `main` and `dev`.
+    async fn app_with_branches() -> (Router, std::path::PathBuf) {
+        let (app, state) = app_with_project().await;
+        let root = std::env::temp_dir().join(format!("delilah-api-br-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        git_in(&root, &["init", "-q", "-b", "main"]);
+        git_in(&root, &["commit", "-q", "--allow-empty", "-m", "x"]);
+        git_in(&root, &["branch", "dev"]);
+        state
+            .store
+            .create_project(&delilah_core::Project {
+                name: "repo".into(),
+                path: root.clone(),
+                kind: delilah_core::ProjectKind::Repo,
+                workflow: "prompt".into(),
+                settings: crate::autopilot::feature_settings(),
+                preview_command: None,
+            })
+            .await
+            .unwrap();
+        (app, root)
+    }
+
+    #[tokio::test]
+    async fn a_base_branch_is_checked_against_the_projects_branches() {
+        let (app, root) = app_with_branches().await;
+        let post = |extra: Value| {
+            let mut body = json!({"free": true, "title": "a", "project": "repo"});
+            body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            call(&app, "POST", "/api/v1/tasks", Some(body))
+        };
+        let (status, task) = post(json!({"base_branch": "dev"})).await;
+        assert_eq!(status, StatusCode::CREATED, "{task}");
+        let (status, body) = post(json!({"base_branch": "nope"})).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        // A request without one is today's: it creates the task as before.
+        let (status, task) = post(json!({})).await;
+        assert_eq!(status, StatusCode::CREATED, "{task}");
+        let (status, _) = post(json!({"base_branch": ""})).await;
+        assert_eq!(status, StatusCode::CREATED);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test]

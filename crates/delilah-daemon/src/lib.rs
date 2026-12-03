@@ -12,6 +12,7 @@ pub mod auth;
 mod autopilot;
 pub mod base_update;
 mod branch_name;
+mod attachments;
 mod branching;
 mod changes;
 pub mod config;

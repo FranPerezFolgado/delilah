@@ -96,3 +96,13 @@ input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px
 .m-file { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 12px; border: 1px solid var(--bd); border-radius: 10px; background: var(--card); color: var(--tx); text-align: left; font-size: 13.5px; }
 .m-diff { overflow-x: auto; font-size: 12px; }
 .m-danger { color: var(--err); border-color: var(--err); }
+
+/* Nueva: the launch form and its review sheet. */
+.m-new { display: flex; flex-direction: column; gap: 12px; }
+.m-new h2 { margin: 0; font-size: 15px; color: var(--tx-strong); }
+.m-new label { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--tx2); }
+.m-new input[type="text"], .m-new textarea, .m-new select, .m-sheet input[type="text"], .m-sheet select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--bd2); border-radius: 10px; color: var(--tx); font: inherit; font-size: 13.5px; }
+.m-attach { display: flex; gap: 8px; flex-wrap: wrap; }
+.m-review { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; font-size: 13.5px; }
+.m-review dt { color: var(--tx2); }
+.m-review dd { margin: 0; color: var(--tx-strong); overflow-wrap: anywhere; }

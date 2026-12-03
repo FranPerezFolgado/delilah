@@ -287,6 +287,32 @@ describe("configureApi (phone base URL and auth)", () => {
     expect(f.mock.calls[1][0]).toBe(`${DAEMON_URL}/api/v1/tasks/K-1/history?limit=30`);
   });
 
+  it("branches, agents (Claude-only on 404), attach and base_branch", async () => {
+    const f = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (url.endsWith("/agents")) return new Response('{"error":"nope"}', { status: 404 });
+      if (url.endsWith("/branches")) return new Response('{"default":"main","branches":["main"]}', { status: 200 });
+      if (url.endsWith("/attachments")) return new Response('{"path":"/w/a.png"}', { status: 201 });
+      return new Response("{}", { status: 201 });
+    });
+    vi.stubGlobal("fetch", f);
+    expect(await api.branches("web app")).toEqual({ default: "main", branches: ["main"] });
+    expect(f.mock.calls[0][0]).toBe(`${DAEMON_URL}/api/v1/projects/web%20app/branches`);
+    expect(await api.agents()).toEqual([{ id: "claude", name: "Claude" }]);
+    const file = new Blob(["x"], { type: "image/png" });
+    expect(await api.attachFile("K-1", file)).toEqual({ path: "/w/a.png" });
+    const call = f.mock.calls[2];
+    expect(call[0]).toBe(`${DAEMON_URL}/api/v1/tasks/K-1/attachments`);
+    expect(call[1]?.method).toBe("POST");
+    expect(call[1]?.body).toBe(file);
+    await api.createTask({ title: "t", project: "p", base_branch: "dev" });
+    expect(JSON.parse(f.mock.calls[3][1]?.body as string).base_branch).toBe("dev");
+  });
+
+  it("agents lists what the daemon offers", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('[{"id":"claude","name":"Claude"},{"id":"x","name":"X"}]', { status: 200 })));
+    expect((await api.agents()).map((a) => a.id)).toEqual(["claude", "x"]);
+  });
+
   it("uses the configured base and adds the auth header", async () => {
     const f = stub();
     configureApi({ baseUrl: "", authHeaders: () => ({ Authorization: "Bearer dlh_x" }) });

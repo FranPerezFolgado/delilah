@@ -141,6 +141,8 @@ pub const CLASSES: &[(&str, &str, Class)] = &[
     ("DELETE", "/api/v1/projects/{name}", Dest),
     ("PUT", "/api/v1/projects/{name}/settings", Dest),
     ("GET", "/api/v1/projects/{name}/skills", Read),
+    ("GET", "/api/v1/projects/{name}/branches", Read),
+    ("POST", "/api/v1/tasks/{key}/attachments", Launch),
     ("GET", "/api/v1/projects/{name}/submodules", Read),
     ("POST", "/api/v1/projects/{name}/branch-name", Launch),
     ("POST", "/api/v1/projects/{name}/suggest-submodules", Launch),
