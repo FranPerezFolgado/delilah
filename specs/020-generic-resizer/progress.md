@@ -5,8 +5,8 @@ Mode: format=markdown commits=yes autonomy=auto
 
 | WP | Phase | Group | Status | Attempts | Commit | Notes |
 |----|-------|-------|--------|----------|--------|-------|
-| WP-01 | 1 | 1A | done | 1 | 6c0ffee | baseline, run with WP-02 |
-| WP-02 | 2 | 2A | done | 1 | 6c0ffee | |
+| WP-01 | 1 | 1A | done | 1 | 8d7cea7 | baseline, run with WP-02 |
+| WP-02 | 2 | 2A | done | 1 | 8d7cea7 | |
 | WP-03 | 3 | 3A | pending | 0 | | MVP |
 | WP-04 | 4 | 4A | pending | 0 | | |
 | WP-05 | 5 | 5A | pending | 0 | | |
