@@ -10,7 +10,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-03 | 3 | 3A | done | 1 | 4d5cf0f | MVP |
 | WP-04 | 4 | 4A | done | 2 | ced0869, fd5cb22 | |
 | WP-05 | 5 | 5A | done | 1 | bc113a5 | Sidebar+Inbox: reorder already GREEN, disappear-fix needed (useKeptFocus, duplicated in both; extract to ui/focus.ts later); TaskScreen: aria-controls on tree toggle. Scroll not testable in jsdom. |
-| WP-06 | 6 | 6A | implementing | 0 | | split a (T019,T020,T023-T025,T028) then b (T021,T022,T026,T027,T029); spec 019 not merged yet, overlap only App.tsx (+19 lines in 019), resolve at merge |
+| WP-06 | 6 | 6A | done | 2 | bd879fb, WP-06F | split a (T019,T020,T023-T025,T028) then b (T021,T022,T026,T027,T029); spec 019 not merged yet, overlap only App.tsx (+19 lines in 019), resolve at merge |
 | WP-07 | 7 | 7A | pending | 0 | | |
 
 ## Baseline (T001)
@@ -39,3 +39,10 @@ Users found by grep in `app/src`:
 | 5 (US3) | spec-compliance | LOW | Last inbox row gone: list unmounts, focus goes to main, not the list. | InboxView.tsx |
 | 5 (US3) | spec-compliance | LOW | useKeptFocus duplicated in Sidebar and InboxView; extract to ui/focus.ts. | Sidebar.tsx, InboxView.tsx |
 US3: no CRITICAL/HIGH; reorder cases needed no change (Sidebar, InboxView); verdict COMPLIANT.
+| 6 (US4) | architecture | MEDIUM | Built-in commands register only while the palette is open (BUILTIN duplicates App action switch); no lifecycle contract for other features. | CommandPalette.tsx |
+| 6 (US4) | architecture | MEDIUM | Modal guard in App reads document.querySelector('[aria-modal]'); export isModalOpen() next to Dialog if a second caller appears. | App.tsx |
+| 6 (US4) | architecture | LOW | Palette query duplicated in Palette and CommandPalette; selection index not keyed by entry id. | Palette.tsx |
+| 6 (US4) | architecture | LOW | Command ids are free strings and can collide with ActionId; future specs should namespace (e.g. "resize.*"). | commands.ts |
+| 6 (US4) | contract | LOW | A user who already bound another action to Mod+K gets a silent clash (first match wins); note in docs/status.md. | shortcuts.ts |
+| 6 (US4) | spec-compliance | LOW | Ctrl+K off macOS and ⌘P unchanged lack explicit tests; focus-return regression test passes with and without fix in jsdom (guard only). | CommandPalette.test.tsx |
+US4: FR-013 (Ajustes/Logs) and focus fixed in WP-06F; fuzzyFilter removed. No CRITICAL/HIGH open.
