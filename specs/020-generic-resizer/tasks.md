@@ -52,15 +52,15 @@
 
 - [X] T019 [P] [US4] Write `app/src/commands.test.ts` (RED): `registerCommand` returns unregister; duplicate id replaces; `useCommands` re-renders on change; reset the store between tests.
 - [X] T020 [P] [US4] Write `app/src/fuzzy.test.ts` (RED): label scorer — subsequence, case and accent insensitive, prefix/word-start bonus, «ban» matches «Bandeja», empty query keeps order.
-- [ ] T021 [P] [US4] Write `app/src/components/ui/Palette.test.tsx` (RED): combobox/listbox roles, `aria-activedescendant`, ↑/↓ wrap, Home/End, Enter runs, Esc closes, selected row scrolled into view, live region «N resultados» / «Sin resultados».
-- [ ] T022 [P] [US4] Write `app/src/components/CommandPalette.test.tsx` (RED): entries = commands + tasks («KEY · title»); empty query = 5 commands then 4 latest tasks; cap 9; commands before tasks on ties; best match preselected; Enter on a task opens its chat; `useBuiltinCommands` registers the General actions.
+- [X] T021 [P] [US4] Write `app/src/components/ui/Palette.test.tsx` (RED): combobox/listbox roles, `aria-activedescendant`, ↑/↓ wrap, Home/End, Enter runs, Esc closes, selected row scrolled into view, live region «N resultados» / «Sin resultados».
+- [X] T022 [P] [US4] Write `app/src/components/CommandPalette.test.tsx` (RED): entries = commands + tasks («KEY · title»); empty query = 5 commands then 4 latest tasks; cap 9; commands before tasks on ties; best match preselected; Enter on a task opens its chat; `useBuiltinCommands` registers the General actions.
 - [X] T023 [P] [US4] Add to `app/src/shortcuts.test.ts` (RED): action `command-palette`, default `Mod+K`, group "General", appears in `ACTIONS`.
 - [X] T024 [US4] Implement `app/src/commands.ts` (registry + `useCommands` via `useSyncExternalStore`) until T019 passes.
 - [X] T025 [US4] Implement `app/src/fuzzy.ts` until T020 passes (QuickOpen's `score` untouched).
-- [ ] T026 [US4] Implement `app/src/components/ui/Palette.tsx` + `Palette.css` (built on `Dialog`; hidden live-region CSS local) and export it in `ui/index.ts` (after T008 landed).
-- [ ] T027 [US4] Implement `app/src/components/CommandPalette.tsx` with `useBuiltinCommands(run)` until T022 passes.
+- [X] T026 [US4] Implement `app/src/components/ui/Palette.tsx` + `Palette.css` (built on `Dialog`; hidden live-region CSS local) and export it in `ui/index.ts` (after T008 landed).
+- [X] T027 [US4] Implement `app/src/components/CommandPalette.tsx` with `useBuiltinCommands(run)` until T022 passes.
 - [X] T028 [US4] Add `command-palette` to `app/src/shortcuts.ts` (`ActionId` + `ACTIONS` row «Abrir la paleta de comandos») until T023 passes.
-- [ ] T029 [US4] Wire `app/src/App.tsx`: one `Mod+K` case in `run(action)` (toggle: closes the palette if it is the open modal; no-op while any other `[aria-modal="true"]` is open) and one mount line for `CommandPalette`; confirm `TerminalPane.tsx` lets the combo through (no code change expected; add a test if it needs one).
+- [X] T029 [US4] Wire `app/src/App.tsx`: one `Mod+K` case in `run(action)` (toggle: closes the palette if it is the open modal; no-op while any other `[aria-modal="true"]` is open) and one mount line for `CommandPalette`; confirm `TerminalPane.tsx` lets the combo through (no code change expected; add a test if it needs one).
 
 ## Phase 7: Polish and evidence (P4)
 

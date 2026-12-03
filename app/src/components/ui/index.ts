@@ -34,3 +34,5 @@ export { Resizer } from "./Resizer";
 export type { ResizerProps } from "./Resizer";
 export { readWidth, writeWidth, clampWidth } from "./storedWidth";
 export type { WidthLimits } from "./storedWidth";
+export { Palette } from "./Palette";
+export type { PaletteEntry, PaletteProps } from "./Palette";

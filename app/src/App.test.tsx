@@ -74,6 +74,18 @@ describe("App shell", () => {
     expect(localStorage.getItem("delilah:rail")).toBe("0");
   });
 
+  it("⌘K toggles the command palette and does not open over another modal", async () => {
+    await mount();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.getByRole("combobox")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
   it("greys and disables the content while disconnected, with the banner over main", async () => {
     conn.status = "down";
     await mount();

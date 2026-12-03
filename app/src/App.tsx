@@ -16,6 +16,7 @@ import { BacklogTaskView } from "./components/BacklogTaskView";
 import { ProjectSettings } from "./components/ProjectSettings";
 import { ProjectsView } from "./components/ProjectsView";
 import { SettingsView } from "./components/SettingsView";
+import { CommandPalette } from "./components/CommandPalette";
 import { Sidebar, type View } from "./components/Sidebar";
 import { GlobalNotices } from "./components/GlobalNotices";
 import { UpdateNotice } from "./components/UpdateNotice";
@@ -94,6 +95,7 @@ export function App() {
   const [settingsOf, setSettingsOf] = useState<string | null>(null);
   const [addingProject, setAddingProject] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
+  const [palette, setPalette] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   // "Eliminar" from a task's own view.
@@ -286,6 +288,10 @@ export function App() {
         return;
       case "toggle-sidebar":
         return toggleRail();
+      case "command-palette":
+        // Closes itself when it is the open modal; does not open over any other modal.
+        if (palette || !document.querySelector('[aria-modal="true"]')) setPalette(!palette);
+        return;
       case "new-task":
         return setNewTask(true);
       case "view-inbox":
@@ -538,6 +544,7 @@ export function App() {
       </StatusBar>
       {showLogs && <LogsView onClose={() => setShowLogs(false)} />}
       <ToastHost />
+      {palette && <CommandPalette tasks={tasks} onOpenTask={(key) => openTask(key)} onClose={() => setPalette(false)} run={run} />}
       {newTask && (
         <NewTaskDialog
           projects={projects}
