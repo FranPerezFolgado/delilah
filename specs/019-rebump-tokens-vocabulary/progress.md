@@ -36,3 +36,5 @@ Commits: one per phase (tasks.md). Uncommitted user files (docs/status.md, docs/
 | 4 | spec-compliance | MEDIUM | UI prose still says "tu checkout"/"your checkout" (spec.md:44 intent); reword or record exemption in decisions.md | ProjectView.tsx:69, TaskScreen.tsx:829, NewTaskDialog.tsx:399, legacy.ts |
 | 4 | spec-compliance | LOW | docs/usage.md:633 bold "in your checkout" reads as a label; "worktree" in ProjectSettings.tsx:158; vocab.test regexes only match exact strings | docs/usage.md, ProjectSettings |
 | 3 | ui-verifier | LOW | Theme selector, data-theme, mirror and no-flash pass. Scenario "controls lighter" holds only in dark: light --ctl #80838a is darker than --bd #e3e3df (more contrast, as intended); spec wording only. Native tray not checked. | reports/phase3-ui-verifier.md |
+| 6 | WP-07 | MEDIUM | T021 screenshots not captured: e2e screens seed test fails at app/e2e/screens.spec.ts:328 (permission card never shows "ls -la"; not checked against main); no project-settings screen in the spec | reports/WP-07-implementer.md |
+| 6 | WP-07 | LOW | docs/status.md entry added by WP-07 is left uncommitted (file has user edits) | docs/status.md |

@@ -430,8 +430,15 @@ restarts the existing daemon with the new binary (as in any install), which rewr
   - `phases.ts`: board columns and `whereOf` (unset means checkout).
   - `vocab.ts`: the one mapping from `TaskStatus`, `InboxKind` and PR state to the words and tones of the UI (decision 70).
   - `time.ts`: `relativeTime` ("2 days ago"); `history.ts`: a human sentence for every task event type.
-  - `theme.ts`: the OS scheme and `cssVar()`, which xterm and CodeMirror use to follow the tokens live.
-  - `useWidth.ts`: the breakpoints (`RAIL_BELOW` 1300, `OVERLAYS_BELOW` 1200, `COMPACT_MAIN` 960) and a measured width for the task header.
+  - `theme.ts`: the theme setting (`auto` | `light` | `dark`), the OS scheme and `cssVar()`, which xterm and CodeMirror use to follow the tokens live. A forced theme is the `data-theme` attribute on `<html>`; `auto` removes it and the `prefers-color-scheme` media query decides. The choice is mirrored in `localStorage` (`delilah.theme`) so `main.tsx` can set the attribute before the first paint (app, tray and playground); the source of truth is the daemon preference `theme`, and when it differs from the mirror the daemon value wins and rewrites the mirror (`App.tsx`). A `storage` event on the mirror key applies the change in the other windows.
+  - `useWidth.ts`: every breakpoint in `BREAKPOINTS`, and a measured width for the task header:
+
+    | Constant | px | Effect |
+    |---|---|---|
+    | `RAIL_BELOW` | 1300 | window narrower: the sidebar becomes a rail |
+    | `OVERLAYS_BELOW` | 1200 | window narrower: detail panels become overlays/drawers |
+    | `FILTERS_COLLAPSE_BELOW` | 1024 | window narrower: the Jira filter chips collapse into one menu |
+    | `COMPACT_MAIN` | 960 | main area at this width or less: compact task header (measured, not a media query) |
   - `alerts.ts`: Dock badge, menu bar icon and notifications while the app is open; `inboxSays.ts`: what each Inbox kind says in a notification or the menu.
   - `trayModel.ts`: the menu bar icon as data (state, count equal to the Dock badge, tooltip, sections capped at 8 lines); `platform.ts` `setTray` draws it, serialised and skipped when nothing changed.
   - `trayPanel.ts` + `tray/TrayWindow.tsx`: the popover a left click on the icon opens (decision 110): a third `WebviewWindow` labelled `tray` (`#tray`), frameless and always on top, placed under the icon from the last click or hover rectangle and hidden on blur or Esc; transparent with the native popover material (`macOSPrivateApi`). `alerts.ts` pops it up without focus (`popUpTrayPanel`) for a new answerable item while the app is unfocused. It reuses `AskCard` for permissions and questions with options; any other click hides it and tells the main window (`delilah:tray-pick`, handled in `alerts.ts`) to open that item or task.
@@ -443,6 +450,8 @@ restarts the existing daemon with the new binary (as in any install), which rewr
   - `PrView` (the PR tab), `OpenPrDialog`, `ProjectSettings`, `SetupBanner` (failure detail), `SpecPanel`, `ChangesView`, `FileTree`, `TerminalPane` (xterm.js), `JiraView`, `ProjectsView`, `ProjectView`;
   - `NewTaskDialog`, `WherePicker`, `BacklogTaskView`, `DeleteTaskDialog`, `SettingsView`, `LogsView`, `QuickOpen` (⌘P), `AskCard`, `PermissionCard`, `ConversationView` (the chat of any Claude session), `ToolCard`, `DiffRows`, `ProposalCard`, `AutopilotControls`, `PreviewControl`, `Markdown`.
 - **Styles:** `styles.css` has the tokens (dark and light) and the base only; each component has its own `Component.css`.
+  - Tokens added or changed in spec 019 (all checked by `tokens.test.ts` against the surfaces): `--ctl`, the border of interactive controls (dark `#767981`, light `#80838a`, at least 3:1 on every surface; `--bd2` stays for cards, panels and other decoration, enforced by `styles.test.ts`); light `--tx3` `#666970`; `--wait` `#a8701a` (light); `--neutral` `#80838a` (light); light `--wait-on` `#140c00`, not white (white on the new amber gives 4.20:1). The light tokens live twice: in `@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) }` and in `:root[data-theme="light"]`; keep both in sync.
+  - **Tray window:** the tray webview is a `WebviewWindow` with `url: "index.html#tray"` (`platform.ts`), so it shares the main window's origin and therefore its `localStorage`; it gets the theme from the mirror and the `storage` event, with no Tauri event. Inferred from the code, not run in the native app.
 - **Editor:** `editor/` holds CodeMirror 6 and per-task tab state, kept in localStorage.
 - **i18n:**
   - Texts are Spanish in the code, wrapped in `t()` / `tn()`, and English lives in `i18n/en/<Component>.ts` (merged by `i18n/en.ts`), keyed by the Spanish text.

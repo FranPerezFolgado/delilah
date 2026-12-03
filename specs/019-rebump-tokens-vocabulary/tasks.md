@@ -61,9 +61,9 @@ Format: `- [ ] ID [P?] [Story] description with file path` — `[P]` = no shared
 
 ## Phase 6: Polish — docs and screenshots
 
-- [ ] T020 [P] Docs: `docs/usage.md` (theme selector; the new labels were done in T018), `docs/architecture.md` (tokens incl. `--ctl` and final values, `data-theme` + mirror, breakpoint table), `docs/decisions.md` (new decision: `data-theme` override + localStorage mirror, `--ctl`, tray handling), `docs/status.md`.
+- [X] T020 [P] Docs: `docs/usage.md` (theme selector; the new labels were done in T018), `docs/architecture.md` (tokens incl. `--ctl` and final values, `data-theme` + mirror, breakpoint table), `docs/decisions.md` (new decision: `data-theme` override + localStorage mirror, `--ctl`, tray handling), `docs/status.md`.
 - [ ] T021 [P] Screenshots: run `app/e2e/screens.spec.ts` with `DELILAH_SCREENS` in light and dark for Settings, new task, PR tab, project settings; save next to the "before" images in `docs/redesign/despues/` with the `-019` suffix; note differences beyond colours and labels (SC-005, Office and layout regions identical).
-- [ ] T022 Final run: `cd app && npx tsc --noEmit && npx vitest run`; `cargo test --manifest-path app/src-tauri/Cargo.toml` only if `app/src-tauri` was touched (T016). Commit: `docs: document theme, tokens and vocabulary (spec 019)`.
+- [X] T022 Final run: `cd app && npx tsc --noEmit && npx vitest run`; `cargo test --manifest-path app/src-tauri/Cargo.toml` only if `app/src-tauri` was touched (T016). Commit: `docs: document theme, tokens and vocabulary (spec 019)`.
 
 ## Dependencies and order
 
