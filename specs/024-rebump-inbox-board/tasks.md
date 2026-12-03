@@ -10,9 +10,9 @@
 
 ## Phase 2: Foundational (blocks all stories)
 
-- [ ] T002 Audit (FR-001/002): list every board "Te espera"/"Error" status (`app/src/vocab.ts`, `app/src/phases.ts`) against `collect()` in `crates/delilah-daemon/src/inbox.rs`; write the gaps (task failed, branch error, branch behind base) in `specs/024-rebump-inbox-board/audit.md`
-- [ ] T003 Write failing test pinning the kind policy: new `crates/delilah-daemon/src/inbox_policy.rs` tests + fixture `crates/delilah-daemon/tests/fixtures/needs_you_kinds.json` (8 blocking + failed, branch, base-stale, suggest-review, handoff); `blocking_kinds.json` stays
-- [ ] T004 Implement `crates/delilah-daemon/src/inbox_policy.rs` (per-kind `needs_you`, `blocking`, `life`); make `is_blocking()` and `notice_kind()` in `crates/delilah-daemon/src/inbox.rs` read it; register the module in `crates/delilah-daemon/src/lib.rs`/`main.rs`
+- [X] T002 Audit (FR-001/002): list every board "Te espera"/"Error" status (`app/src/vocab.ts`, `app/src/phases.ts`) against `collect()` in `crates/delilah-daemon/src/inbox.rs`; write the gaps (task failed, branch error, branch behind base) in `specs/024-rebump-inbox-board/audit.md`
+- [X] T003 Write failing test pinning the kind policy: new `crates/delilah-daemon/src/inbox_policy.rs` tests + fixture `crates/delilah-daemon/tests/fixtures/needs_you_kinds.json` (8 blocking + failed, branch, base-stale, suggest-review, handoff); `blocking_kinds.json` stays
+- [X] T004 Implement `crates/delilah-daemon/src/inbox_policy.rs` (per-kind `needs_you`, `blocking`, `life`); make `is_blocking()` and `notice_kind()` in `crates/delilah-daemon/src/inbox.rs` read it; register the module in `crates/delilah-daemon/src/lib.rs`/`main.rs`
 - [ ] T005 [P] Add `expires_at?: string`, `NEEDS_YOU` list and the fixture check to `app/src/api.ts` and `app/src/vocab.test.ts` (test first)
 
 ## Phase 3: US1 — The Inbox is the whole queue (P1)

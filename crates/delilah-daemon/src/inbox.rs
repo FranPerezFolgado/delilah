@@ -203,17 +203,12 @@ impl ItemKind {
     /// by hand. Mirrors `BLOCKING` in `app/src/api.ts` (shared fixture
     /// `tests/fixtures/blocking_kinds.json`).
     pub fn is_blocking(self) -> bool {
-        matches!(
-            self,
-            Self::Permission
-                | Self::Question
-                | Self::Error
-                | Self::Waiting
-                | Self::PrFailed
-                | Self::PrReview
-                | Self::PrAutofix
-                | Self::PrBlocked
-        )
+        crate::inbox_policy::blocking(self)
+    }
+
+    /// Counted as "needs you" and never expires (`tests/fixtures/needs_you_kinds.json`).
+    pub fn needs_you(self) -> bool {
+        crate::inbox_policy::needs_you(self)
     }
 }
 
