@@ -1,4 +1,5 @@
-nav.sidebar { width: 248px; gap: 2px; }
+.side-shell { position: relative; flex: none; display: flex; width: var(--side-w); min-width: 180px; max-width: calc(100% - 640px); }
+.side-shell.rail { width: 56px; min-width: 0; max-width: none; }
 nav.sidebar.rail { width: 56px; align-items: center; padding: 10px 6px; }
 .sidebar .sb-nav { min-height: 30px; padding: 0 8px; font-size: 13.5px; color: var(--tx2); }
 .sidebar .sb-nav .row-lead { color: var(--tx2); }
@@ -69,7 +70,7 @@ nav.sidebar.rail { width: 56px; align-items: center; padding: 10px 6px; }
 .sb-initial[data-n]::after { content: attr(data-n); position: absolute; bottom: 1px; right: 3px; font-size: 12px; color: var(--tx3); }
 
 /* Moved from the pre-v2 stylesheet. */
-.sidebar { width: 232px; flex: none; background: var(--side); border-right: 1px solid var(--bd); display: flex; flex-direction: column; gap: 1px; padding: 10px 8px; overflow-y: auto; }
+.sidebar { flex: 1; width: auto; min-width: 0; background: var(--side); border-right: 1px solid var(--bd); display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; overflow-y: auto; }
 
 /* A parent task: chevron + row, its subtasks indented below. */
 .sb-parent { display: flex; align-items: center; }
