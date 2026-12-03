@@ -20,8 +20,8 @@
 **Test**: for each gap from T002 a daemon test shows an item; a client test compares board status with Inbox.
 - [X] T006 [US1] Failing daemon tests for the missing items (task failed, branch error, base behind) in `crates/delilah-daemon/src/inbox.rs` tests module
 - [X] T007 [US1] Build those items in `collect()` from existing signals (no conflict detector; record it as out of reach) in `crates/delilah-daemon/src/inbox.rs`
-- [ ] T008 [P] [US1] Client test "every Te espera/Error board status has an Inbox item with the same primary action" in `app/src/components/InboxView.test.tsx`
-- [ ] T009 [US1] "Listo para revisar" rendering (green checks, agent summary, Changes/PR links) from `suggest-review`/`review` items in `app/src/components/InboxView.tsx` + `InboxView.css`; empty state kept; i18n in `app/src/i18n/en/InboxView.ts`
+- [X] T008 [P] [US1] Client test "every Te espera/Error board status has an Inbox item with the same primary action" in `app/src/components/InboxView.test.tsx`
+- [X] T009 [US1] "Listo para revisar" rendering (green checks, agent summary, Changes/PR links) from `suggest-review`/`review` items in `app/src/components/InboxView.tsx` + `InboxView.css`; empty state kept; i18n in `app/src/i18n/en/InboxView.ts`
 
 ## Phase 4: US3 — Notices that expire (P2) — daemon side first, it feeds US4
 

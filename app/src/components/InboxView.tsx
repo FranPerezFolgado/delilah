@@ -373,6 +373,13 @@ function Item({ item, nav, projects, onOpenTask, onOpenChanges, onChanged }: { i
         )}
       </header>
 
+      {(item.kind === "review" || item.kind === "suggest-review") && (
+        <div className="ib-ready">
+          <Icon name="done" className="c-done" />
+          <b>{t("Listo para revisar")}</b>
+        </div>
+      )}
+
       {item.ask ? (
         <AskCard variant="inbox" keys nav={nav} ask={item.ask} projectSettings={projectSettings} onDone={onChanged} onOpenTask={(key) => onOpenTask(key)} />
       ) : item.permission && s ? (

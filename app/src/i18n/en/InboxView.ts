@@ -14,4 +14,5 @@ export const EN: Record<string, string> = {
   "Te espera": "Waiting for you",
   "El autofix de CI se detuvo": "CI autofix stopped",
   "Reintentar autofix": "Retry autofix",
+  "Listo para revisar": "Ready to review",
 };

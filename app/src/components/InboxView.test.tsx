@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { api, ApiError, DEFAULT_PROJECT_SETTINGS, type Handoff, type InboxItem, type Task } from "../api";
+import { api, ApiError, DEFAULT_PROJECT_SETTINGS, NEEDS_YOU, type Handoff, type InboxItem, type Task } from "../api";
 import { setLanguage } from "../i18n";
+import { statusOf } from "../vocab";
 import * as platform from "../platform";
 import { InboxView } from "./InboxView";
 import { ToastHost, clearToasts } from "./ui";
@@ -536,5 +537,51 @@ describe("InboxView list focus", () => {
     options()[0].focus();
     rerender(shell([]));
     expect(document.activeElement).toBe(container.querySelector("main"));
+  });
+});
+
+describe("InboxView board parity", () => {
+  // Board status -> the inbox kind that carries it, with the action the task screen offers.
+  const PARITY: { status: Parameters<typeof statusOf>[0]; kind: InboxItem["kind"]; action: string }[] = [
+    { status: { type: "failed", reason: "boom" } as never, kind: "failed", action: "Open the task" },
+    { status: { type: "setup-failed", reason: "boom" } as never, kind: "failed", action: "Open the task" },
+    { status: { type: "waiting-for-user" } as never, kind: "waiting", action: "Open the task" },
+  ];
+  it.each(PARITY)("a board $status.type task has an inbox item with its primary action", ({ status, kind, action }) => {
+    expect(["Waiting for you", "Error"]).toContain(statusOf(status).label);
+    expect(NEEDS_YOU).toContain(kind);
+    render(<InboxView items={[{ ...item, kind, pr: undefined, text: "x" }]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+    expect(screen.getByText(action)).toBeTruthy();
+    cleanup();
+  });
+});
+
+describe("InboxView ready for review", () => {
+  const ready: InboxItem = { ...item, id: "r1", kind: "review", text: "Cambios listos: 3 archivos", pr: { notice: 0, url: "https://github.com/o/r/pull/9", repo: "r" } };
+  const show = (it: InboxItem, onOpenChanges = () => {}) =>
+    render(<InboxView items={[it]} onOpenTask={() => {}} onOpenChanges={onOpenChanges} onChanged={() => {}} />);
+
+  it("shows a green check, the agent summary and links to Changes and the PR", () => {
+    const open = vi.spyOn(platform, "openExternal").mockResolvedValue();
+    const onChanges = vi.fn();
+    const { container } = show(ready, onChanges);
+    expect(screen.getByText("Ready to review", { selector: ".ib-ready *" })).toBeTruthy();
+    expect(container.querySelector(".ib-ready .c-done")).toBeTruthy();
+    expect(screen.getAllByText("Cambios listos: 3 archivos").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText("Open changes"));
+    expect(onChanges).toHaveBeenCalledWith("PROJ-1");
+    fireEvent.click(screen.getByText("Open PR"));
+    expect(open).toHaveBeenCalledWith("https://github.com/o/r/pull/9");
+  });
+
+  it("also covers suggest-review and omits the PR link without a PR", () => {
+    const { container } = show({ ...ready, kind: "suggest-review", pr: undefined });
+    expect(container.querySelector(".ib-ready .c-done")).toBeTruthy();
+    expect(screen.queryByText("Open PR")).toBeNull();
+  });
+
+  it("does not show it for other kinds", () => {
+    const { container } = show(item);
+    expect(container.querySelector(".ib-ready")).toBeNull();
   });
 });
