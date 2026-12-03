@@ -118,8 +118,33 @@ pub fn parse_time(s: &str) -> Option<NaiveTime> {
     NaiveTime::from_hms_opt(h.parse().ok()?, m.parse().ok()?, 0)
 }
 
+/// A push service the daemon is willing to POST to: the exact host, or any subdomain of it.
+pub struct PushHost {
+    host: &'static str,
+    subdomains: bool,
+}
+
+impl PushHost {
+    fn matches(&self, host: &str) -> bool {
+        host == self.host
+            || (self.subdomains
+                && host
+                    .strip_suffix(self.host)
+                    .is_some_and(|p| p.len() > 1 && p.ends_with('.')))
+    }
+}
+
+/// The only hosts a subscription endpoint may point at (https, port 443). Extend here to
+/// support another browser's push service.
+pub const PUSH_HOSTS: &[PushHost] = &[
+    PushHost { host: "fcm.googleapis.com", subdomains: false },
+    PushHost { host: "push.services.mozilla.com", subdomains: true },
+    PushHost { host: "push.apple.com", subdomains: true },
+    PushHost { host: "notify.windows.com", subdomains: true },
+];
+
 /// Why a body is refused, if it is. The endpoint is a URL the daemon will POST to, so it
-/// must be a public https host (not an address, `localhost` or a bare intranet name).
+/// must be https on a known push service (an allowlist, so no internal address gets in).
 pub fn validate(body: &SubscriptionBody) -> Result<(), String> {
     if body.endpoint.len() > MAX_ENDPOINT {
         return Err("the endpoint is too long".into());
@@ -132,15 +157,12 @@ pub fn validate(body: &SubscriptionBody) -> Result<(), String> {
         return Err("the endpoint must be https".into());
     }
     let host = uri.host().unwrap_or_default().to_ascii_lowercase();
-    let local = host.is_empty()
-        || host.parse::<std::net::IpAddr>().is_ok()
-        || host.starts_with('[')
-        || !host.contains('.')
-        || ["localhost", "local", "internal", "lan"]
-            .iter()
-            .any(|s| host == *s || host.ends_with(&format!(".{s}")));
-    if local {
-        return Err("the endpoint must be a public host".into());
+    let authority = uri.authority().map(|a| a.as_str()).unwrap_or_default();
+    if authority.contains('@')
+        || !matches!(uri.port_u16(), None | Some(443))
+        || !PUSH_HOSTS.iter().any(|h| h.matches(&host))
+    {
+        return Err("the endpoint must be a known push service".into());
     }
     for key in [&body.keys.p256dh, &body.keys.auth] {
         if key.is_empty() || key.len() > MAX_KEY {
@@ -295,14 +317,14 @@ pub(crate) mod tests {
     async fn put_replaces_and_get_reads_it_back_with_the_device_language() {
         let (_s, subs, id) = setup().await;
         assert!(subs.get(&id).await.unwrap().is_none());
-        subs.put(&id, &body("https://push.example.com/a")).await.unwrap();
-        let mut b = body("https://push.example.com/b");
+        subs.put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+        let mut b = body("https://fcm.googleapis.com/b");
         b.kinds.done = false;
         b.quiet_from = Some("22:00".into());
         b.quiet_to = Some("07:30".into());
         subs.put(&id, &b).await.unwrap();
         let got = subs.get(&id).await.unwrap().unwrap();
-        assert_eq!(got.endpoint, "https://push.example.com/b");
+        assert_eq!(got.endpoint, "https://fcm.googleapis.com/b");
         assert_eq!(got.lang, "en");
         assert!(!got.kinds.done && got.kinds.failed);
         assert_eq!(got.quiet_from, parse_time("22:00"));
@@ -313,11 +335,11 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn delete_removes_it_and_a_revoked_device_has_none_active() {
         let (store, subs, id) = setup().await;
-        subs.put(&id, &body("https://push.example.com/a")).await.unwrap();
+        subs.put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
         assert!(subs.delete(&id).await.unwrap());
         assert!(!subs.delete(&id).await.unwrap());
 
-        subs.put(&id, &body("https://push.example.com/a")).await.unwrap();
+        subs.put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
         crate::auth::devices::DeviceStore::new(store.pool.clone())
             .revoke(&id)
             .await
@@ -328,12 +350,30 @@ pub(crate) mod tests {
 
     #[test]
     fn the_endpoint_must_be_a_public_https_host() {
-        assert!(validate(&body("https://web.push.apple.com/abc")).is_ok());
+        for good in [
+            "https://fcm.googleapis.com/fcm/send/abc",
+            "https://FCM.Googleapis.com/fcm/send/abc",
+            "https://updates.push.services.mozilla.com/wpush/v2/abc",
+            "https://web.push.apple.com/abc",
+            "https://api.push.apple.com:443/abc",
+            "https://wns2-par02p.notify.windows.com/w/?token=abc",
+        ] {
+            assert!(validate(&body(good)).is_ok(), "{good}");
+        }
         for bad in [
-            "http://push.example.com/a",
+            "http://fcm.googleapis.com/a",
             "https://127.0.0.1/a",
+            "https://127.1/a",
             "https://[::1]/a",
             "https://localhost/a",
+            "https://localhost./a",
+            "https://127.0.0.1.nip.io/a",
+            "https://fcm.googleapis.com:8443/a",
+            "https://fcm.googleapis.com@evil.com/a",
+            "https://fcm.googleapis.com.evil.com/a",
+            "https://fcm.googleapis.com./a",
+            "https://evilpush.apple.com.x/a",
+            "https://notpush.apple.com/a",
             "https://intranet/a",
             "https://printer.local/a",
             "not a url",
@@ -344,7 +384,7 @@ pub(crate) mod tests {
 
     #[test]
     fn quiet_hours_come_in_pairs_of_hh_mm() {
-        let mut b = body("https://push.example.com/a");
+        let mut b = body("https://fcm.googleapis.com/a");
         b.quiet_from = Some("22:00".into());
         assert!(validate(&b).is_err());
         b.quiet_to = Some("7:30".into());

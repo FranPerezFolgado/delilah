@@ -57,7 +57,7 @@ pub trait Deliver: Send + Sync {
 
 /// The VAPID contact the push services see. They only need it to look like one.
 const VAPID_SUBJECT: &str = "mailto:delilah@example.com";
-const SEND_TIMEOUT: Duration = Duration::from_secs(15);
+const SEND_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a push service keeps a message for a phone that is off.
 const TTL_SECS: u32 = 3600;
 
@@ -114,6 +114,8 @@ pub struct PushState {
     pub(crate) seen: Mutex<Option<HashSet<String>>>,
     deliver: Mutex<Arc<dyn Deliver>>,
     pub(crate) started: AtomicBool,
+    /// When each device last asked for a test push.
+    pub(crate) last_test: Mutex<std::collections::HashMap<String, std::time::Instant>>,
 }
 
 impl Default for PushState {
@@ -123,6 +125,7 @@ impl Default for PushState {
             seen: Mutex::new(None),
             deliver: Mutex::new(Arc::new(Real(HyperWebPushClient::new()))),
             started: AtomicBool::new(false),
+            last_test: Mutex::default(),
         }
     }
 }
@@ -172,7 +175,7 @@ mod tests {
         let sub = Subscription {
             device_id: "d".into(),
             lang: "en".into(),
-            endpoint: "https://push.example.com/send/abc".into(),
+            endpoint: "https://fcm.googleapis.com/send/abc".into(),
             p256dh: phone.public.clone(),
             auth: Base64UrlSafeNoPadding::encode_to_string([7u8; 16]).unwrap(),
             kinds: Default::default(),
@@ -279,7 +282,7 @@ mod tests {
             assert_eq!(rows.len(), 1);
             assert!(!rows[0].kinds.done && rows[0].kinds.failed);
 
-            let bad = json!({"endpoint": "http://x.example.com/a", "keys": {"p256dh": "a", "auth": "b"}});
+            let bad = json!({"endpoint": "http://fcm.googleapis.com/a", "keys": {"p256dh": "a", "auth": "b"}});
             let (s, _) = call(&app, Some(&token), "PUT", "/api/v1/push/subscription", Some(bad)).await;
             assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 

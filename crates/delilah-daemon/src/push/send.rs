@@ -99,6 +99,11 @@ fn waiting(items: &[InboxItem]) -> u32 {
     items.iter().filter(|i| i.kind.is_blocking()).count() as u32
 }
 
+/// Most devices pushed to at the same time.
+const MAX_PARALLEL: usize = 8;
+/// Least time between two test pushes of one device.
+const TEST_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Pushes one payload; a dead subscription is deleted. Whether it was sent.
 async fn deliver(app: &AppState, sub: &Subscription, payload: &Payload) -> Delivery {
     let vapid = match super::vapid(app) {
@@ -131,17 +136,24 @@ pub async fn notify_new(
         let Some(kind) = push_kind(item) else {
             continue;
         };
-        for sub in subs {
-            if !allows(sub, kind) || in_quiet_hours(sub.quiet_from, sub.quiet_to, now) {
-                continue;
+        // Devices in parallel, in bounded batches: one slow endpoint must not hold the rest.
+        let wanted: Vec<&Subscription> = subs
+            .iter()
+            .filter(|s| allows(s, kind) && !in_quiet_hours(s.quiet_from, s.quiet_to, now))
+            .collect();
+        for batch in wanted.chunks(MAX_PARALLEL) {
+            let mut set = tokio::task::JoinSet::new();
+            for sub in batch {
+                let payload = Payload {
+                    title: title(&sub.lang, kind, &item.task),
+                    tag: item.id.clone(),
+                    url: url_of(item),
+                    badge,
+                };
+                let (app, sub) = (app.clone(), (*sub).clone());
+                set.spawn(async move { deliver(&app, &sub, &payload).await });
             }
-            let payload = Payload {
-                title: title(&sub.lang, kind, &item.task),
-                tag: item.id.clone(),
-                url: url_of(item),
-                badge,
-            };
-            deliver(app, sub, &payload).await;
+            while set.join_next().await.is_some() {}
         }
     }
 }
@@ -228,6 +240,18 @@ pub async fn test(
         .await
         .map_err(|e| ApiError::internal(format!("push subscriptions: {e}")))?
         .ok_or_else(|| ApiError::conflict("this device has no push subscription"))?;
+    {
+        let mut last = app.push.last_test.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = std::time::Instant::now();
+        if last.get(&device.id).is_some_and(|t| now.duration_since(*t) < TEST_EVERY) {
+            return Err(ApiError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "wait a few seconds before testing again",
+            ));
+        }
+        last.retain(|_, t| now.duration_since(*t) < TEST_EVERY);
+        last.insert(device.id.clone(), now);
+    }
     let es = sub.lang != "en";
     let payload = Payload {
         title: if es {
@@ -246,9 +270,10 @@ pub async fn test(
     match deliver(&app, &sub, &payload).await {
         Delivery::Sent => Ok(StatusCode::NO_CONTENT),
         Delivery::Gone => Err(ApiError::conflict("the push subscription expired")),
-        Delivery::Failed(e) => Err(ApiError::new(
+        // The detail was logged by `deliver`; the push service's text stays server side.
+        Delivery::Failed(_) => Err(ApiError::new(
             StatusCode::BAD_GATEWAY,
-            format!("the push service refused it: {e}"),
+            "the push service refused it",
         )),
     }
 }
@@ -291,6 +316,25 @@ pub(crate) mod tests {
                     .unwrap()
                     .push((sub.endpoint.clone(), payload.clone()));
                 self.outcome.lock().unwrap().clone()
+            })
+        }
+    }
+
+    /// Slow for the endpoints that contain `slow`; counts how many run at once.
+    struct Slow {
+        running: std::sync::atomic::AtomicUsize,
+        peak: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Deliver for Slow {
+        fn deliver<'a>(&'a self, sub: &'a Subscription, _: &'a Payload, _: &'a Vapid) -> DeliverFuture<'a> {
+            Box::pin(async move {
+                let n = self.running.fetch_add(1, Ordering::SeqCst) + 1;
+                self.peak.fetch_max(n, Ordering::SeqCst);
+                let ms = if sub.endpoint.contains("slow") { 300 } else { 10 };
+                tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+                self.running.fetch_sub(1, Ordering::SeqCst);
+                Delivery::Sent
             })
         }
     }
@@ -357,7 +401,7 @@ pub(crate) mod tests {
     async fn a_new_item_pushes_once_with_no_content_and_the_badge() {
         let (app, id, fake) = app_with_phone().await;
         app.push_subscriptions()
-            .put(&id, &body("https://push.example.com/a"))
+            .put(&id, &body("https://fcm.googleapis.com/a"))
             .await
             .unwrap();
         prime(&app).await;
@@ -367,7 +411,7 @@ pub(crate) mod tests {
         let sent = fake.sent.lock().unwrap().clone();
         assert_eq!(sent.len(), 1, "once, not on every look");
         let (endpoint, p) = &sent[0];
-        assert_eq!(endpoint, "https://push.example.com/a");
+        assert_eq!(endpoint, "https://fcm.googleapis.com/a");
         assert_eq!(p.title, "T-1 failed");
         assert!(p.url.starts_with("/m/#/inbox/failed:T-1:"));
         assert_eq!(p.tag, p.url.trim_start_matches("/m/#/inbox/"));
@@ -381,7 +425,7 @@ pub(crate) mod tests {
         let (app, id, fake) = app_with_phone().await;
         fail_task(&app, "T-1").await;
         app.push_subscriptions()
-            .put(&id, &body("https://push.example.com/a"))
+            .put(&id, &body("https://fcm.googleapis.com/a"))
             .await
             .unwrap();
         prime(&app).await;
@@ -392,7 +436,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn toggles_and_quiet_hours_hold_a_push_back() {
         let (app, id, fake) = app_with_phone().await;
-        let mut b = body("https://push.example.com/a");
+        let mut b = body("https://fcm.googleapis.com/a");
         b.kinds.failed = false;
         app.push_subscriptions().put(&id, &b).await.unwrap();
         prime(&app).await;
@@ -400,7 +444,7 @@ pub(crate) mod tests {
         scan(&app, t(12, 0)).await;
         assert!(fake.sent.lock().unwrap().is_empty(), "failed is off");
 
-        let mut b = body("https://push.example.com/a");
+        let mut b = body("https://fcm.googleapis.com/a");
         b.quiet_from = Some("22:00".into());
         b.quiet_to = Some("07:00".into());
         app.push_subscriptions().put(&id, &b).await.unwrap();
@@ -416,7 +460,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_revoked_device_gets_nothing_and_a_dead_subscription_is_deleted() {
         let (app, id, fake) = app_with_phone().await;
-        app.push_subscriptions().put(&id, &body("https://push.example.com/a")).await.unwrap();
+        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
         prime(&app).await;
         *fake.outcome.lock().unwrap() = Delivery::Gone;
         fail_task(&app, "T-1").await;
@@ -424,7 +468,7 @@ pub(crate) mod tests {
         assert_eq!(fake.sent.lock().unwrap().len(), 1);
         assert!(app.push_subscriptions().get(&id).await.unwrap().is_none(), "404/410 deletes the row");
 
-        app.push_subscriptions().put(&id, &body("https://push.example.com/a")).await.unwrap();
+        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
         app.devices.revoke(&id).await.unwrap();
         fail_task(&app, "T-2").await;
         scan(&app, t(12, 0)).await;
@@ -434,11 +478,54 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_failed_push_keeps_the_subscription() {
         let (app, id, fake) = app_with_phone().await;
-        app.push_subscriptions().put(&id, &body("https://push.example.com/a")).await.unwrap();
+        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
         prime(&app).await;
         *fake.outcome.lock().unwrap() = Delivery::Failed("503".into());
         fail_task(&app, "T-1").await;
         scan(&app, t(12, 0)).await;
         assert!(app.push_subscriptions().get(&id).await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn devices_are_pushed_in_parallel_so_a_slow_one_does_not_hold_the_rest() {
+        let (app, id, _) = app_with_phone().await;
+        let slow = Arc::new(Slow { running: Default::default(), peak: Default::default() });
+        app.push.set_deliverer(slow.clone());
+        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/slow")).await.unwrap();
+        let mut ids = vec![id];
+        for i in 0..3 {
+            let (d, _) = app.devices.create(&format!("d{i}"), "en").await.unwrap();
+            app.push_subscriptions().put(&d.id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+            ids.push(d.id);
+        }
+        fail_task(&app, "T-9").await;
+        let subs = app.push_subscriptions().active().await.unwrap();
+        let items = crate::inbox::pending(&app).await.unwrap_or_default();
+        let new: Vec<&InboxItem> = items.iter().collect();
+        let started = std::time::Instant::now();
+        notify_new(&app, &new, 1, &subs, t(12, 0)).await;
+        assert!(slow.peak.load(Ordering::SeqCst) >= 4, "all four run together");
+        assert!(started.elapsed() < std::time::Duration::from_millis(600));
+    }
+
+    #[tokio::test]
+    async fn a_second_test_push_within_ten_seconds_is_429() {
+        let (app, id, fake) = app_with_phone().await;
+        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+        let dev = || DeviceCaller { id: id.clone(), name: "phone".into() };
+        assert!(matches!(test(dev(), State(app.clone())).await, Ok(StatusCode::NO_CONTENT)));
+        let Err(err) = test(dev(), State(app.clone())).await else { panic!("not limited") };
+        assert_eq!(err.status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(fake.sent.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_test_push_does_not_leak_the_push_service_text() {
+        let (app, id, _) = app_with_phone().await;
+        app.push.set_deliverer(Fake::new(Delivery::Failed("secret internal detail".into())));
+        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+        let Err(err) = test(DeviceCaller { id, name: "phone".into() }, State(app)).await else { panic!("sent") };
+        assert_eq!(err.status, StatusCode::BAD_GATEWAY);
+        assert!(!err.message.contains("secret"));
     }
 }
