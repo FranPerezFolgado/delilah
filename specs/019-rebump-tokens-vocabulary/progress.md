@@ -28,3 +28,8 @@ Commits: one per phase (tasks.md). Uncommitted user files (docs/status.md, docs/
 | 2 | test-reviewer | MEDIUM | guard ignores outline/background-color; no self-test | styles.test.ts:161 | -> WP-02F
 | 2 | test-reviewer | LOW | LIGHT_FORCED_RE unanchored in tokens.test.ts; duplicate primary-tx pair; .btn-p .kbd only via token pair | tokens.test.ts | -> WP-02F partly
 | 2 | test-reviewer (recheck) | MEDIUM | --bd2 guard: background-color only checked on `.toggle .sw`, box-shadow not covered | app/src/styles.test.ts |
+| 3 | architecture | MEDIUM | first paint may use OS scheme: applyStoredTheme runs in a deferred module script; fix = inline head script in app/index.html | app/index.html, theme.ts |
+| 3 | architecture | MEDIUM | React `theme` state is a 4th copy without subscription; storage event from another window leaves Settings stale (useSyncExternalStore) | App.tsx:181 |
+| 3 | test-reviewer | MEDIUM | theme reconcile in App.tsx (daemon wins, setPreference, failure toast) has no test | App.tsx:181 |
+| 3 | architecture/test | LOW | mount GET can overwrite a just-picked theme; failed PUT leaves it local; onSchemeChange misnamed; storage listener at import; daemon does not validate theme values; weak assertions (useWidth 960/961 tautology, storage corrupt/unrelated key, throwing storage, test cleanup, Claro/ArrowLeft) | see reports/phase3-*.md |
+| 4 | WP-05 | LOW | prose "tu checkout" / "con el checkout limpio" intentionally left (not labels) | see WP-05 report |
