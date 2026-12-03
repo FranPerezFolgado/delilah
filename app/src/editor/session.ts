@@ -13,6 +13,10 @@ export const OFFICE = "\0office";
 /** A terminal tab: this prefix and the daemon's session id. */
 export const SESSION = "\0session:";
 export const sessionTab = (id: string) => SESSION + id;
+/** A read-only tab of a finished session: this prefix and the daemon's session id. */
+export const ENDED = "\0ended:";
+export const endedTab = (id: string) => ENDED + id;
+export const endedOf = (tab: string) => (tab.startsWith(ENDED) ? tab.slice(ENDED.length) : null);
 export const sessionOf = (tab: string) => (tab.startsWith(SESSION) ? tab.slice(SESSION.length) : null);
 
 export interface Tab {

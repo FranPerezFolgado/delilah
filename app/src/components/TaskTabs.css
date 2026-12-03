@@ -24,3 +24,6 @@
 .ttabs-more:hover, .ttabs-new:hover { background: var(--hov); color: var(--tx); }
 .ttab-icon { width: 13px; height: 13px; flex: none; }
 .ttab-attn { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--wait); }
+.ttab.ended .ttab-label { font-style: italic; }
+.ttab-ro { display: inline-flex; flex: none; color: var(--tx3); }
+.ttab-ro svg.i { width: 11px; height: 11px; }
