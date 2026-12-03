@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use chrono::{DateTime, Utc};
 use delilah_agents::claude::Signal;
 use delilah_core::{AutopilotState, HandoffStage, SpecPhase, Step, Task, TaskStatus};
@@ -262,6 +262,9 @@ pub struct InboxItem {
     pub session: Option<ItemSession>,
     pub text: Option<String>,
     pub since: Option<DateTime<Utc>>,
+    /// When a notice stops being listed (`since` + its life); absent: never expires.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<DateTime<Utc>>,
     /// A question with options (AskUserQuestion) that can be answered from here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ask: Option<AskView>,
@@ -312,6 +315,7 @@ impl InboxItem {
             session: None,
             text: None,
             since: None,
+            expires_at: None,
             ask: None,
             pr: None,
             permission: None,
@@ -475,15 +479,45 @@ pub async fn restore(
 /// `GET /api/v1/inbox`: most urgent first (what blocks an agent), newest first within.
 /// Dismissed items are left out.
 pub async fn list(State(app): State<AppState>) -> Result<Json<Vec<InboxItem>>, ApiError> {
+    list_query(State(app), Query(ListQuery::default())).await
+}
+
+/// `list` with its query (`include_expired`): what the route serves.
+pub async fn list_query(
+    State(app): State<AppState>,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Vec<InboxItem>>, ApiError> {
     purge_if_due(&app, &LAST_PURGE, Instant::now()).await;
     let dismissed = app.store.dismissed().await?;
-    let mut items = collect(&app).await?;
+    let include_expired = matches!(q.include_expired.as_deref(), Some("1" | "true"));
+    let mut items = collect_at(&app, Utc::now(), include_expired).await?;
     items.retain(|i| !dismissed.contains(&i.id));
     Ok(Json(items))
 }
 
-/// Every item, dismissed or not, with its id.
+/// Query of `GET /api/v1/inbox`.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct ListQuery {
+    /// `1`: also the notices that expired in the last `EXPIRED_WINDOW_DAYS` days.
+    include_expired: Option<String>,
+}
+
+/// How far back `include_expired` reaches.
+const EXPIRED_WINDOW_DAYS: i64 = 7;
+
+/// Every live item, dismissed or not, with its id.
 async fn collect(app: &AppState) -> Result<Vec<InboxItem>, ApiError> {
+    collect_at(app, Utc::now(), false).await
+}
+
+/// `collect` at a given time. Notices past their life are dropped, or kept (marked by
+/// their `expires_at` in the past) when they expired within the window and
+/// `include_expired` is set.
+async fn collect_at(
+    app: &AppState,
+    now: DateTime<Utc>,
+    include_expired: bool,
+) -> Result<Vec<InboxItem>, ApiError> {
     let tasks = app.store.list_tasks().await?;
     let task = |key: &str| tasks.iter().find(|t| t.key.as_str() == key);
     let mut items = Vec::new();
@@ -798,7 +832,19 @@ async fn collect(app: &AppState) -> Result<Vec<InboxItem>, ApiError> {
 
     for i in &mut items {
         i.id = item_id(i);
+        // Only a notice with a stable `since` has a life; the rest never expires.
+        if !i.kind.needs_you() {
+            i.expires_at = i
+                .since
+                .zip(crate::inbox_policy::life(i.kind))
+                .and_then(|(at, d)| chrono::Duration::from_std(d).ok().map(|d| at + d));
+        }
     }
+    let window = chrono::Duration::days(EXPIRED_WINDOW_DAYS);
+    items.retain(|i| match i.expires_at {
+        Some(at) if now >= at => include_expired && now - at <= window,
+        _ => true,
+    });
     items.sort_by(|a, b| a.kind.cmp(&b.kind).then(b.since.cmp(&a.since)));
     Ok(items)
 }
@@ -1553,6 +1599,84 @@ mod tests {
         let (_, body) = post_json(&app, "/api/v1/inbox/clear", None).await;
         assert_eq!(body["ids"].as_array().unwrap().len(), 2);
         assert!(items_of(&app).await.is_empty());
+    }
+
+    #[test]
+    fn expires_at_is_omitted_when_none_and_parsed_when_present() {
+        let mut i = InboxItem::new(ItemKind::TurnDone, "T".into(), "t".into());
+        assert!(
+            serde_json::to_value(&i)
+                .unwrap()
+                .get("expires_at")
+                .is_none()
+        );
+        let at = "2026-12-05T10:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        i.expires_at = Some(at);
+        assert_eq!(
+            serde_json::to_value(&i).unwrap()["expires_at"],
+            "2026-12-05T10:00:00Z"
+        );
+    }
+
+    #[tokio::test]
+    async fn notices_expire_and_decisions_never_do() {
+        let app = app_with_pr_task().await;
+        let now = Utc::now();
+        let items = collect_at(&app, now, false).await.ok().unwrap();
+        let opened = items.iter().find(|i| i.kind == ItemKind::PrOpened).unwrap();
+        let since = opened.since.unwrap();
+        assert_eq!(opened.expires_at, Some(since + chrono::Duration::days(2)));
+        // Needs-you kinds never get one.
+        assert!(
+            items
+                .iter()
+                .filter(|i| i.kind.needs_you())
+                .all(|i| i.expires_at.is_none())
+        );
+        // Past its life it is dropped; just before, it is kept.
+        let before = since + chrono::Duration::days(2) - chrono::Duration::seconds(1);
+        let at = since + chrono::Duration::days(2);
+        let kinds = |v: Vec<InboxItem>| v.iter().map(|i| i.kind).collect::<Vec<_>>();
+        assert!(
+            kinds(collect_at(&app, before, false).await.ok().unwrap())
+                .contains(&ItemKind::PrOpened)
+        );
+        assert!(
+            !kinds(collect_at(&app, at, false).await.ok().unwrap()).contains(&ItemKind::PrOpened)
+        );
+        // include_expired brings it back for 7 days, marked by the past expires_at.
+        let back = collect_at(&app, at + chrono::Duration::days(6), true)
+            .await
+            .ok()
+            .unwrap();
+        let o = back.iter().find(|i| i.kind == ItemKind::PrOpened).unwrap();
+        assert!(o.expires_at.unwrap() < at + chrono::Duration::days(6));
+        let late = collect_at(&app, at + chrono::Duration::days(8), true)
+            .await
+            .ok()
+            .unwrap();
+        assert!(!kinds(late).contains(&ItemKind::PrOpened));
+    }
+
+    #[tokio::test]
+    async fn the_list_endpoint_leaves_expired_out_unless_asked() {
+        let app = app_with_pr_task().await;
+        let q = |v: Option<&str>| {
+            Query(ListQuery {
+                include_expired: v.map(str::to_string),
+            })
+        };
+        let Json(live) = list_query(State(app.clone()), q(None)).await.ok().unwrap();
+        assert!(live.iter().any(|i| i.kind == ItemKind::PrOpened));
+        assert!(
+            live.iter()
+                .all(|i| i.expires_at.map_or(true, |e| e > Utc::now()))
+        );
+        let Json(all) = list_query(State(app.clone()), q(Some("1")))
+            .await
+            .ok()
+            .unwrap();
+        assert!(all.len() >= live.len());
     }
 
     async fn app_with_pr_task() -> AppState {

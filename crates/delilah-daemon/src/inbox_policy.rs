@@ -65,8 +65,6 @@ pub(crate) fn needs_you(kind: ItemKind) -> bool {
 
 /// How long a notice stays live after it was raised; `None` for every kind that is not a
 /// stored notice (needs-you kinds, `review` and `autopilot` never expire: FR-012).
-// Not read by `collect()` yet (WP-03 applies it).
-#[allow(dead_code)]
 pub(crate) fn life(kind: ItemKind) -> Option<Duration> {
     let secs = match kind {
         ItemKind::Paused => DAY,
