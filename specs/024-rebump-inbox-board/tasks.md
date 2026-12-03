@@ -27,7 +27,7 @@
 
 - [ ] T010 [US3] Failing tests: `expires_at` per kind (24 h / 2 d / 7 d), none for `needs_you`, expired dropped from `/inbox`, `?include_expired=1` returns the last 7 days, in `crates/delilah-daemon/src/inbox.rs` tests
 - [ ] T011 [US3] Implement `expires_at`, filter in `collect()`, `include_expired` query in `crates/delilah-daemon/src/inbox.rs` and `crates/delilah-daemon/src/api.rs` handler wiring
-- [ ] T012 [US3] UI: remaining-time hint, ✕ per notice, "Limpiar avisos" only for notices, Deshacer, collapsed "Caducados" group (tests first) in `app/src/components/InboxView.tsx`, `app/src/api.ts` (`inbox(includeExpired)`), `app/src/i18n/en/InboxView.ts`
+- [ ] T012 [US3] UI (FR-014: "Limpiar avisos" moves into the notices group header): remaining-time hint, ✕ per notice, "Limpiar avisos" only for notices, Deshacer, collapsed "Caducados" group (tests first) in `app/src/components/InboxView.tsx`, `app/src/api.ts` (`inbox(includeExpired)`), `app/src/i18n/en/InboxView.ts`
 
 ## Phase 5: US4 — One number, one unit (P2)
 
@@ -39,7 +39,9 @@
 - [ ] T015 [US2] Extract `app/src/useDelayedAction.ts` (5 s window, countdown, cancel) with tests in `app/src/useDelayedAction.test.ts`
 - [ ] T016 [US2] Failing tests in `app/src/components/AskCard.test.tsx` and `InboxView.test.tsx`: A/D/1–3 only arm; ⌘↵ or button starts the window; Cancel sends nothing; selection change keeps the pending send; no Undo after sent; always-rule shown, disabled without a rule
 - [ ] T017 [US2] Implement armed/pending state in `app/src/components/InboxView.tsx`, rendering in `app/src/components/AskCard.tsx` (permission, question, plan, review comments), `InboxView.css`, i18n
-- [ ] T018 [US2] Focus-next after a resolve (test first) in `app/src/components/InboxView.tsx`
+- [ ] T018 [US2] Focus-next after a resolve, "Resuelto" collapsed line, group headers only with rows (FR-009; test first) in `app/src/components/InboxView.tsx`
+- [ ] T018b [US2] Keyboard model FR-005 (J/K + arrows, Enter to the primary control, Escape back to the list, visible focus, selection kept across refreshes; tests first) in `app/src/components/InboxView.tsx`, `InboxView.test.tsx`
+- [ ] T018c [US2] Row anatomy FR-010: task title on the second line, relative time, ✕ ≥ 32 px (44 on touch) not overlapping the title (tests first) in `app/src/components/InboxView.tsx`, `InboxView.css`
 
 ## Phase 7: US5 — Board fully visible (P1)
 
@@ -56,8 +58,9 @@
 - [ ] T023 Playwright screens for Inbox and Board at 1280 and 860 px in `app/e2e/` (do not touch the known permission-card failure)
 - [ ] T024 `ui-verifier` run on `scripts/preview.sh` against quickstart.md; save crops to `docs/redesign/objetivo/024-*.png`
 - [ ] T025 Update `docs/status.md`, `docs/usage.md`, `docs/decisions.md` (next free decision number: counting rule, expiry derived, armed send, no conflict detector)
-- [ ] T026 Run `cargo test --workspace` and `cd app && npx tsc --noEmit && npx vitest run`
+- [ ] T026 Verify SC-005 with a simulated-clock test (expired notice gone after one refresh; blocking item at +30 days still shown) in `crates/delilah-daemon/src/inbox.rs` tests, and SC-003 with a matrix test over pill, badges, popover and status bar in `app/src/needsYou.test.ts`
+- [ ] T027 Run `cargo test --workspace` and `cd app && npx tsc --noEmit && npx vitest run`
 
 ## Dependencies and parallelism
 
-Phase 2 first. Then packages with disjoint files can run in parallel: **A** daemon (T006–T007, T010–T011) · **B** counting (T013–T014) · **C** Inbox UI (T008–T009, T012, T015–T018; `InboxView.tsx` single writer) · **D** Board (T019–T020) · **E** Sidebar+StatusBar (T021–T022; StatusBar also touched by T014: do T014 first). `api.ts` is touched by T005 and T012 only. T023–T026 last. MVP = Phase 2 + US1 + US5 + US2 (the P1 stories).
+Phase 2 first. Then packages with disjoint files can run in parallel: **A** daemon (T006–T007, T010–T011) · **B** counting (T013–T014) · **C** Inbox UI (T008–T009, T012, T015–T018; `InboxView.tsx` single writer) · **D** Board (T019–T020) · **E** Sidebar+StatusBar (T021–T022; StatusBar also touched by T014: do T014 first). `api.ts` is touched by T005 and T012 only. T023–T027 last. MVP = Phase 2 + US1 + US5 + US2 (the P1 stories).
