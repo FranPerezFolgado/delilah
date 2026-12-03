@@ -342,7 +342,6 @@ impl Store {
 
     /// The PR's merge-when-green; `None` when never armed (or unreadable, which is
     /// logged and treated as never armed).
-    #[allow(dead_code)] // read by the arm routes and the watcher
     pub(crate) async fn get_merge_when_green(
         &self,
         pr_id: i64,

@@ -328,6 +328,7 @@ pub(crate) fn parse_snapshot_with_total(out: &str) -> Result<(Snapshot, Option<u
         comments,
         review_comments,
         merge_methods,
+        checks_total,
     };
     Ok((snapshot, checks_total))
 }

@@ -120,10 +120,14 @@ pub async fn task_prs(
         None => lookup_problem,
     };
     let ctx = dto::TaskContext::of(&app, &key).await?;
+    let mut views = Vec::with_capacity(rows.len());
+    for row in &rows {
+        views.push(PrView::of(&app, row, &ctx).await?);
+    }
     Ok(Json(TaskPrs {
         account,
         problem,
-        prs: rows.iter().map(|r| PrView::with(r, &ctx)).collect(),
+        prs: views,
     }))
 }
 
@@ -281,16 +285,6 @@ mod tests {
         let (router, _app, _dir) = setup(fake()).await;
         let base = "/api/v1/tasks/PROJ-1";
         let cases = [
-            (
-                "POST",
-                format!("{base}/review-comments"),
-                Some(json!({ "comments": [] })),
-            ),
-            (
-                "POST",
-                format!("{base}/prs/1/checks/rerun"),
-                Some(json!({ "name": "build" })),
-            ),
             ("PUT", format!("{base}/prs/1/merge-when-green"), None),
             ("DELETE", format!("{base}/prs/1/merge-when-green"), None),
         ];

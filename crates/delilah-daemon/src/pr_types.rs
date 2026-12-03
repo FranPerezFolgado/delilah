@@ -154,6 +154,10 @@ pub struct Snapshot {
     /// What the repository allows (`merge`, `squash`, `rebase`); empty when unknown.
     #[serde(default)]
     pub merge_methods: Vec<MergeMethod>,
+    /// How many checks the PR has on GitHub (the read keeps the first 100); `None` when
+    /// unknown. Older snapshots lack it.
+    #[serde(default)]
+    pub checks_total: Option<usize>,
 }
 
 /// The highest ids already seen, so nothing is notified twice (see research R4).

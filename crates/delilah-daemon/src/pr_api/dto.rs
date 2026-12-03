@@ -9,7 +9,7 @@ use crate::api::ApiError;
 use crate::autofix::{self, PrAutofix, State, StopReason};
 use crate::integration::{self, Base};
 use crate::pr_types::{
-    Check, MergeMethod, PrState, ReviewComment, ReviewDecision, Rollup, Snapshot,
+    Check, MergeMethod, Outcome, PrState, ReviewComment, ReviewDecision, Rollup, Snapshot,
 };
 use crate::prs;
 use crate::state::AppState;
@@ -52,10 +52,43 @@ impl From<&Check> for CheckView {
     fn from(check: &Check) -> Self {
         Self {
             check: check.clone(),
-            rerunnable: false,
-            detail: None,
+            rerunnable: job_of(check).is_some(),
+            detail: duration_text(check),
         }
     }
+}
+
+/// The GitHub Actions job a failed check ran as: its URL is
+/// `https://<host>/<owner>/<repo>/actions/runs/<run>/job/<job>` with numeric ids. `None`
+/// for any other outcome or URL (an external status, a run without a job).
+pub(super) fn job_of(check: &Check) -> Option<u64> {
+    if check.outcome != Outcome::Failure {
+        return None;
+    }
+    let url = check.url.as_deref()?.strip_prefix("https://")?;
+    let path = url.split(['?', '#']).next()?;
+    let parts: Vec<&str> = path.split('/').collect();
+    let [host, owner, repo, "actions", "runs", run, "job", job] = parts[..] else {
+        return None;
+    };
+    let numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if host.is_empty() || owner.is_empty() || repo.is_empty() || !numeric(run) {
+        return None;
+    }
+    numeric(job).then(|| job.parse().ok()).flatten()
+}
+
+/// How long a finished check ran, as "1m 30s"; `None` without both times.
+fn duration_text(check: &Check) -> Option<String> {
+    let secs = (check.finished_at? - check.started_at?).num_seconds();
+    if secs < 0 {
+        return None;
+    }
+    Some(match (secs / 3600, secs / 60 % 60, secs % 60) {
+        (0, 0, s) => format!("{s}s"),
+        (0, m, s) => format!("{m}m {s}s"),
+        (h, m, _) => format!("{h}h {m}m"),
+    })
 }
 
 /// What clients see of a PR's merge-when-green: the watcher's bookkeeping stays out.
@@ -218,7 +251,7 @@ impl From<&Snapshot> for SnapshotView {
             head: s.head.clone(),
             base: s.base.clone(),
             checks: s.checks.iter().map(CheckView::from).collect(),
-            checks_total: s.checks.len(),
+            checks_total: s.checks_total.unwrap_or(0).max(s.checks.len()),
             checks_shown: s.checks.len(),
             ci: prs::ci_outcome(&s.checks),
             review_decision: s.review_decision,
@@ -244,10 +277,19 @@ impl From<&PrAutofix> for PrAutofixView {
 
 impl PrView {
     /// The PR with the arm read from its column (`PrRow` does not carry it).
-    #[allow(dead_code)] // used by the arm routes (spec 025)
     pub(super) fn armed(mut self, arm: Option<&MergeWhenGreen>) -> Self {
         self.merge_when_green = arm.map(MergeWhenGreenView::from);
         self
+    }
+
+    /// `with`, plus the arm read from its column: what the list and the routes answer.
+    pub(super) async fn of(
+        app: &AppState,
+        row: &PrRow,
+        ctx: &TaskContext,
+    ) -> Result<Self, ApiError> {
+        let arm = app.store.get_merge_when_green(row.id).await?;
+        Ok(Self::with(row, ctx).armed(arm.as_ref()))
     }
 
     /// The PR with what the task's kind adds: the merge method and the expected base.
@@ -445,5 +487,96 @@ mod tests {
         ] {
             assert!(unarmed.get(old).is_some(), "{old}");
         }
+    }
+
+    fn check(outcome: crate::pr_types::Outcome, url: &str) -> Check {
+        Check {
+            name: "build".into(),
+            outcome,
+            url: Some(url.into()),
+            started_at: None,
+            finished_at: None,
+        }
+    }
+
+    #[test]
+    fn job_of_needs_a_failure_and_an_actions_job_url_with_numeric_ids() {
+        use crate::pr_types::Outcome::{Failure, Success};
+        let ok = "https://github.com/o/r/actions/runs/12/job/34";
+        assert_eq!(job_of(&check(Failure, ok)), Some(34));
+        assert_eq!(job_of(&check(Failure, &format!("{ok}?pr=7"))), Some(34));
+        assert_eq!(job_of(&check(Success, ok)), None);
+        for bad in [
+            "https://github.com/o/r/actions/runs/12",
+            "https://github.com/o/r/actions/runs/x/job/34",
+            "https://github.com/o/r/actions/runs/12/job/3x",
+            "https://github.com/o/r/actions/runs/12/job/",
+            "https://github.com/o/r/actions/runs/12/job/34/extra",
+            "https://github.com/o/r/pull/7/checks",
+            "http://github.com/o/r/actions/runs/12/job/34",
+            "https://ci.example.com/build/1",
+        ] {
+            assert_eq!(job_of(&check(Failure, bad)), None, "{bad}");
+        }
+        let mut none = check(Failure, ok);
+        none.url = None;
+        assert_eq!(job_of(&none), None);
+    }
+
+    #[test]
+    fn detail_is_the_duration_when_both_times_are_known() {
+        let at = |s: &str| Some(s.parse::<DateTime<Utc>>().unwrap());
+        let mut c = check(crate::pr_types::Outcome::Success, "u");
+        assert_eq!(duration_text(&c), None);
+        c.started_at = at("2026-10-20T09:00:00Z");
+        assert_eq!(duration_text(&c), None);
+        for (end, text) in [
+            ("2026-10-20T09:00:42Z", "42s"),
+            ("2026-10-20T09:01:30Z", "1m 30s"),
+            ("2026-10-20T10:05:00Z", "1h 5m"),
+        ] {
+            c.finished_at = at(end);
+            assert_eq!(duration_text(&c).as_deref(), Some(text));
+        }
+    }
+
+    #[tokio::test]
+    async fn the_view_shows_the_total_checks_and_an_armed_row() {
+        let (router, app, _dir) = setup(fake()).await;
+        let key = TaskKey::new("PROJ-1");
+        pr_loop::check_task(&app, &key, true).await;
+        let row = app.store.prs_of(&key).await.unwrap().remove(0);
+        // The total GitHub reported is stored with the snapshot and the view shows it.
+        let mut snapshot = row.snapshot.clone().unwrap();
+        snapshot.checks_total = Some(137);
+        let shown = snapshot.checks.len();
+        let (_, v) = call(&router, "GET", "/api/v1/tasks/PROJ-1/prs", None).await;
+        assert!(v["prs"][0]["merge_when_green"].is_null());
+        assert_eq!(v["prs"][0]["snapshot"]["checks_total"], shown);
+        let view = serde_json::to_value(SnapshotView::from(&snapshot)).unwrap();
+        assert_eq!(view["checks_total"], 137);
+        assert_eq!(view["checks_shown"], shown);
+        // A stored snapshot without the field still reads.
+        let mut old = serde_json::to_value(&snapshot).unwrap();
+        old.as_object_mut().unwrap().remove("checks_total");
+        let old: Snapshot = serde_json::from_value(old).unwrap();
+        assert_eq!(old.checks_total, None);
+
+        let arm = MergeWhenGreen {
+            method: MergeMethod::Squash,
+            armed_at: "2026-12-03T10:00:00Z".into(),
+            state: ArmState::Waiting,
+            dropped: None,
+            merging_at: None,
+        };
+        assert!(
+            app.store
+                .set_merge_when_green(row.id, Some(&arm))
+                .await
+                .unwrap()
+        );
+        let (_, v) = call(&router, "GET", "/api/v1/tasks/PROJ-1/prs", None).await;
+        assert_eq!(v["prs"][0]["merge_when_green"]["state"], "waiting");
+        assert_eq!(v["prs"][0]["merge_when_green"]["method"], "squash");
     }
 }
