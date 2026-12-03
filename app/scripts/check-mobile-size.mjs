@@ -1,16 +1,21 @@
 // Fails when the phone bundle (dist-mobile, from `npm run build:mobile`) is too big: the entry
 // script and its static imports must gzip under 250 KB and carry no terminal/editor code.
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const LIMIT = 250 * 1024;
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist-mobile");
-const html = readFileSync(join(dist, "mobile.html"), "utf8");
+// The daemon serves /m/ from index.html (mobile.rs); a build that emits anything else answers 503.
+if (!existsSync(join(dist, "index.html")) || existsSync(join(dist, "mobile.html"))) {
+  console.error("check-mobile-size: dist-mobile must contain index.html and no mobile.html (run npm run build:mobile)");
+  process.exit(1);
+}
+const html = readFileSync(join(dist, "index.html"), "utf8");
 const refs = [...html.matchAll(/(?:src|href)="\/m\/([^"]+\.(?:js|css))"/g)].map((m) => m[1]);
 if (!refs.length) {
-  console.error("check-mobile-size: no assets referenced by dist-mobile/mobile.html (run npm run build:mobile)");
+  console.error("check-mobile-size: no assets referenced by dist-mobile/index.html (run npm run build:mobile)");
   process.exit(1);
 }
 

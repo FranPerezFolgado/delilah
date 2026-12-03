@@ -19,9 +19,9 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-12 | 7 | 7A | done | 1 | 6b0c189 | |
 | WP-13 | 8 | 8A | done | 1 | ec38ec6 | fix 13F 55d8d2e | |
 | WP-14 | 9 | 9A | done | 1 | d66f79e | fix 14F 3789030 | |
-| WP-15 | 9 | 9B | verified | 1 | a75bb45 | |
-| WP-16 | 9 | 9C | implementing | 0 | | |
-| WP-17 | 10 | 10A | pending | 0 | | |
+| WP-15 | 9 | 9B | done | 1 | a75bb45 | |
+| WP-16 | 9 | 9C | done | 1 | 7f5c7d0 | |
+| WP-17 | 10 | 10A | implementing | 0 | | |
 | WP-18 | 10 | 10B | pending | 0 | | |
 
 ## Open findings
@@ -52,3 +52,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | 9 | contract | LOW | contract doc silent on: 422 for invalid PUT body; /push/test 409 also for expired subscription; quiet hours use daemon local time; no GET for push settings (PUT replaces all) | contracts/api.md |
 | 9 | decision | NOTE | Push endpoints are allowlisted push-service hosts only (decision to record in docs/decisions.md in WP-17); VAPID sub is mailto:delilah@example.com (Apple may reject) | push/subscriptions.rs |
 | 9 | security | LOW | push subscriptions stored before the allowlist fix aren't re-validated on send; sw inboxUrl could force /m/#/inbox prefix; API cache not cleared on unpair | send.rs, sw.js |
+| 9b | migration | MEDIUM | passkey register_start sends excludeCredentials so the phone refuses to re-register (FR-051 "replace") | passkey.rs:130-133 |
+| 9b | migration | LOW | data-model.md omits PK on device_id; contract lacks 409/400; corrupt credential = "no passkey"; counter update can race re-registration | data-model.md, passkey.rs |
+| 9b | security | MEDIUM | Lock.tsx:164 any 409 permanently drops the lock (mobile off, restart, expired ceremony, junk finish by token holder) | Lock.tsx:164 |
+| 9b | security | MEDIUM | passkey register_finish replaces an existing passkey without an assertion (token holder can lock owner out of the UI lock; not an access bypass) | passkey.rs:141 |
+| 9b | security | LOW | lock is UI-only (disclosed; copy "asked on opening" slightly over-promises); counter update not atomic; Cargo.lock adds 65 crates + 17 duplicate versions: run `cargo audit` | Lock.tsx, Cargo.lock |

@@ -6,7 +6,8 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 
 ## Built
 
-**Device auth for mobile access** (spec `018-mobile-ui`, decision [#112](decisions.md); in progress): paired devices with revocable tokens (migration, `auth/devices.rs`), pairing by code or QR secret with a rate limit, the local/remote caller rule with proxy markers, a permission class per route, and the devices API (`/api/v1/devices`, `/devices/pairing`, `/devices/pair`) plus the desktop Devices panel, the phone-access switch (`/api/v1/mobile`; Settings › "Mobile access": tailnet name, `tailscale serve` command, last remote request), `/m` serving and the bundled `dist-mobile` handed to the daemon as `DELILAH_MOBILE_DIR` (setup: [usage](usage.md#phone-access-tailscale)). Not yet: the mobile UI itself, push, `GET /devices/me`.
+**Mobile access and the phone UI** (spec `018-mobile-ui`, decisions [#112](decisions.md), 113, 114, 115; built, still to be checked on a real phone): paired devices with revocable tokens, pairing by code or QR secret, the local/remote caller rule and a permission class per route (`auth/`); the devices API and the desktop Devices panel; the mobile switch (`/api/v1/mobile`); `/m/` serving the second Vite bundle (`DELILAH_MOBILE_DIR`); the phone app itself (Inbox with answer cards, Stop all and the digest, Tasks and Task with conversation, changes, history, details and a read-only terminal, New, More, Notices, Face ID lock); web push (VAPID, subscriptions, sender, `/push/*`, the service worker, the installable manifest); the device passkey (`passkey.rs`); `POST /sessions/stop-all`, `GET /tasks/{key}/history`, `GET /projects/{name}/branches`, `POST /tasks/{key}/attachments`; project templates. How to use it: [usage](usage.md#the-phone-app-m). Checked in a preview with curl and a Playwright smoke (`app/e2e/mobile.spec.ts`: pair, answer a fake ask, the card leaves Waiting); the Tailscale path, a real phone, a real push and Face ID were not. **Pending: voice** (dictating to a task from the phone).
+
 
 **Project sessions in the terminal** (LIBRE-32, decision [#104](decisions.md)): project Claude sessions open in the terminal and have a view-only Chat | Terminal switch (idea conversations keep Chat).
 
@@ -158,6 +159,17 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 
 ## Pending and known problems
 
+- **Mobile, known gaps:**
+  - "Save to backlog" does not store the base branch (the task has no column for it; `POST /tasks` only validates it); a started task does use it.
+  - the agent list (`GET /agents`, spec 016) is not on this branch: the phone offers Claude only and ignores an `agent` field.
+  - Face ID and web push need a manual check on an iPhone over HTTPS: the passkey success path and a real push are not covered by tests. The VAPID subject is `mailto:delilah@example.com`, which Apple may reject.
+  - Face ID is a UI lock only (decision 115); registering a new passkey replaces the old one without an assertion, and any 409 while unlocking drops the lock. The phone refuses to re-register because the options exclude the existing credential.
+  - open sockets keep streaming after a device is revoked or expires (the token is checked when the socket opens); push subscriptions saved before the host allowlist are not re-validated on send.
+  - the phone can answer permissions and questions, so a leaked phone can approve what an agent runs (by design: revoke it); any paired device can keep the Mac awake and upload images (no per-task cap).
+  - `/m` has no CSP, `nosniff`, `Referrer-Policy` or `no-store` headers while the token sits in `localStorage`.
+  - the phone cannot attach images from the conversation box (only in New); the phase sheet is not offered for queued or done tasks; stop-all answers 200 even if a stop failed.
+  - a phone shows "No remote request yet" until the first paired request, so the desktop panel looks idle during setup.
+  - the desktop build also copies `app/public/m/` into its `dist/`.
 - **Multiple PRs, known limits:**
   - the capture of `gh pr create` output works on the Bash call's output as a whole: in a chained command such as `cat f; gh pr create`, the outputs of both parts can mix, and a PR URL printed by the other part would be linked;
   - `autopilot/finish.rs` and the open-PR head check (`has_open_pr` in `pr_api/open.rs`) still look only at the repo, not the head branch, for repos that are not the parent's `.` (the fake `gh` cannot set a head branch);
