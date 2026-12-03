@@ -11,7 +11,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-04 | 3 | 3A | verified | 1 | c727710 | |
 | WP-05 | 4 | 4A | verified | 1 | a60ec33 | contract: needs care, see findings |
 | WP-06 | 4 | 4B | verified | 1 | 01a8ef6 | |
-| WP-07 | 5 | 5A | pending | 0 | | |
+| WP-07 | 5 | 5A | verified | 1 | pending-sha | |
 | WP-08 | 6 | 6A | pending | 0 | | |
 | WP-09 | 6 | 6B | pending | 0 | | |
 | WP-10 | 7 | 7A | pending | 0 | | |
@@ -31,3 +31,4 @@ Mode: format=html commits=yes autonomy=auto
 | 2 | contract | LOW | TS `InboxKind` lacks ParentTaskLive/ParentTaskReady (pre-existing); unknown-kind-as-notice client test still needed | api.ts |
 | 3 | spec-compliance | MEDIUM | "Listo para revisar" summary is the daemon notice text, not the agent's own summary; item carries no checks data (green icon dropped). Follow-up: carry CI state and the agent summary on the item | InboxView.tsx |
 | 3 | spec-compliance | MEDIUM | suggest-review and review share the "Listo para revisar" label | InboxView.tsx |
+| 5 | implementer | MEDIUM | `tray/TrayWindow.tsx:103,:155` still say "Te esperan" while its count is now the needsYou count; GlobalNotices.tsx:67 says "N tareas te esperan" with its own task count. Align label/unit (FR-016) | app/src/tray/TrayWindow.tsx |

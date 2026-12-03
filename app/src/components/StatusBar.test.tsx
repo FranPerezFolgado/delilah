@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { Task, TaskStatus } from "../api";
+import type { InboxItem, Task, TaskStatus } from "../api";
 import { setLanguage } from "../i18n";
 import { StatusBar } from "./StatusBar";
 
@@ -22,7 +22,7 @@ it("counts tasks per group as buttons and drops «Agentes trabajando»", () => {
   render(<StatusBar status="up" tasks={tasks} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
   expect(screen.getByText("Conectado")).toBeTruthy();
   expect(screen.getByRole("button", { name: "2 trabajando" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "1 te espera" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "1 tarea espera" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "1 con error" }).className).toContain("sb-err");
   expect(screen.queryByRole("button", { name: /en pausa/ })).toBeNull();
   expect(document.body.textContent).not.toContain("Agentes trabajando");
@@ -73,4 +73,11 @@ it("shows what it is given (the update pill) next to Logs", () => {
     </StatusBar>,
   );
   expect(screen.getByText("pill")).toBeTruthy();
+});
+it("counts the items that need you with the Inbox unit, apart from the tasks", () => {
+  const item = (kind: InboxItem["kind"], n: number): InboxItem => ({ id: `${kind}${n}`, kind, task: `A-${n}`, title: "t", session: null, text: null, since: null });
+  const onOpenInbox = vi.fn();
+  render(<StatusBar status="up" tasks={tasks} inbox={[item("error", 1), item("failed", 2), item("turn-done", 3)]} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={onOpenInbox} />);
+  fireEvent.click(screen.getByRole("button", { name: "2 elementos por resolver" }));
+  expect(onOpenInbox).toHaveBeenCalled();
 });

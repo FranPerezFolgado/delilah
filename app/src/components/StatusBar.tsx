@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import type { Task, UsageReport } from "../api";
+import type { InboxItem, Task, UsageReport } from "../api";
 import type { ConnectionStatus } from "../connection";
 import { t } from "../i18n";
+import { itemsUnit, needsYou, tasksUnit } from "../needsYou";
 import { statusOf, type StatusTone } from "../vocab";
 import "./StatusBar.css";
 
@@ -20,6 +21,8 @@ const clock = (at: number) =>
 export interface StatusBarProps {
   status: ConnectionStatus;
   tasks: Task[];
+  /** The Inbox: its needs-you count shows apart from the tasks, in its own unit. */
+  inbox?: InboxItem[];
   usage: UsageReport | null;
   onFilter: (status: StatusFilter) => void;
   onLogs: () => void;
@@ -29,7 +32,7 @@ export interface StatusBarProps {
   children?: ReactNode;
 }
 
-export function StatusBar({ status, tasks, usage, onFilter, onLogs, onOpenInbox, children }: StatusBarProps) {
+export function StatusBar({ status, tasks, inbox = [], usage, onFilter, onLogs, onOpenInbox, children }: StatusBarProps) {
   const up = status === "up";
   const counts: Record<StatusFilter, number> = { run: 0, wait: 0, pause: 0, err: 0 };
   for (const task of tasks) {
@@ -38,10 +41,11 @@ export function StatusBar({ status, tasks, usage, onFilter, onLogs, onOpenInbox,
   }
   const label: Record<StatusFilter, string> = {
     run: t("{n} trabajando", { n: counts.run }),
-    wait: t("{n} te espera", { n: counts.wait }),
+    wait: tasksUnit(counts.wait),
     pause: t("{n} en pausa", { n: counts.pause }),
     err: t("{n} con error", { n: counts.err }),
   };
+  const pending = needsYou(inbox);
   const autopilot = tasks.filter((k) => k.autopilot?.state === "paused").length;
 
   return (
@@ -57,6 +61,11 @@ export function StatusBar({ status, tasks, usage, onFilter, onLogs, onOpenInbox,
               {label[k]}
             </button>
           ))}
+          {pending > 0 && (
+            <button type="button" className="sb-btn" onClick={onOpenInbox}>
+              {itemsUnit(pending)}
+            </button>
+          )}
           {autopilot > 0 && (
             <button type="button" className="sb-btn sb-pause" onClick={onOpenInbox}>
               {t("{n} con el autopiloto en pausa", { n: autopilot })}

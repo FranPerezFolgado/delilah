@@ -20,4 +20,9 @@ export const EN: Record<string, string> = {
   "caduca en {time}": "expires in {time}",
   Caducados: "Expired",
   "Nada ha caducado en los últimos 7 días.": "Nothing expired in the last 7 days.",
+  // The one counting rule (needsYou.ts).
+  "{n} elemento por resolver": "{n} item to resolve",
+  "{n} elementos por resolver": "{n} items to resolve",
+  "{n} tarea espera": "{n} task waiting",
+  "{n} tareas esperan": "{n} tasks waiting",
 };

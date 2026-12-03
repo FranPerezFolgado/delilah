@@ -31,8 +31,8 @@
 
 ## Phase 5: US4 — One number, one unit (P2)
 
-- [ ] T013 [P] [US4] Failing tests for `needsYou()`/`waitingTasks()`/units in `app/src/needsYou.test.ts`; implement `app/src/needsYou.ts`
-- [ ] T014 [US4] Replace the counters in `app/src/App.tsx` (:420), `app/src/alerts.ts` (:70; :80 keeps `BLOCKING` with a comment), `app/src/trayModel.ts`, `app/src/trayPanel.ts`, `app/src/vocab.ts`; update their tests; show "por resolver" in the Inbox pill (`InboxView.tsx` head) and status bar (`app/src/components/StatusBar.tsx` count text)
+- [X] T013 [P] [US4] Failing tests for `needsYou()`/`waitingTasks()`/units in `app/src/needsYou.test.ts`; implement `app/src/needsYou.ts`
+- [X] T014 [US4] Replace the counters in `app/src/App.tsx` (:420), `app/src/alerts.ts` (:70; :80 keeps `BLOCKING` with a comment), `app/src/trayModel.ts`, `app/src/trayPanel.ts`, `app/src/vocab.ts`; update their tests; show "por resolver" in the Inbox pill (`InboxView.tsx` head) and status bar (`app/src/components/StatusBar.tsx` count text)
 
 ## Phase 6: US2 — Keyboard triage without accidents (P1)
 

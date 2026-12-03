@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, baseStaleNotices, BLOCKING, parseAskPosition, projectOfKey, type AskPosition, type InboxItem, type Project, type PrSummary, type Session, type SessionKind, type SpecSummary, type Task, type UsageReport } from "./api";
+import { api, ApiError, baseStaleNotices, parseAskPosition, projectOfKey, type AskPosition, type InboxItem, type Project, type PrSummary, type Session, type SessionKind, type SpecSummary, type Task, type UsageReport } from "./api";
 import { InboxView } from "./components/InboxView";
 import { LogsView } from "./components/LogsView";
 import { connect, on, type Topic } from "./live";
@@ -23,6 +23,7 @@ import { GlobalNotices } from "./components/GlobalNotices";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { useUpdates } from "./useUpdates";
 import { canUpdate } from "./platform";
+import { needsYou } from "./needsYou";
 import { StatusBar, type StatusFilter } from "./components/StatusBar";
 import { pushToast, ToastHost, useDismissal } from "./components/ui";
 import { useBreakpoints } from "./useWidth";
@@ -417,7 +418,7 @@ export function App() {
           rail={rail}
           onToggleRail={toggleRail}
           onDelete={deleteConfirmed}
-          waiting={inbox.filter((i) => BLOCKING.includes(i.kind)).length}
+          waiting={needsYou(inbox)}
         />
         <main className="shell-main">
           {offline && !bannerHidden && (
@@ -551,6 +552,7 @@ export function App() {
       <StatusBar
         status={conn.status}
         tasks={tasks}
+        inbox={inbox}
         usage={usage}
         onFilter={(f) => {
           setStatusFilter((cur) => (cur === f ? null : f));

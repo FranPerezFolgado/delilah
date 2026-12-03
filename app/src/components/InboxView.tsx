@@ -10,6 +10,7 @@ import { on } from "../live";
 import { openExternal } from "../platform";
 import { relativeTime } from "../time";
 import { useBreakpoints } from "../useWidth";
+import { itemsUnit, needsYou } from "../needsYou";
 import { kindOf } from "../vocab";
 import "./InboxView.css";
 
@@ -179,6 +180,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
       <div className="view-head" data-tauri-drag-region>
         <h1 data-tauri-drag-region>{t("Bandeja")}</h1>
         <span className="muted ib-sub">{t("lo que te espera, de todas las tareas")}</span>
+        {needsYou(items) > 0 && <span className="tag ib-pill">{itemsUnit(needsYou(items))}</span>}
       </div>
       {loading && items.length === 0 ? (
         <div className="ib-loading">

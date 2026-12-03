@@ -36,6 +36,7 @@ export interface KindView { kind: "Pregunta" | "Permiso" | "Aviso"; blocking: bo
 
 /** `kind` is the Spanish name (a stable key); show it with `kindLabel`. */
 export function kindOf(k: InboxKind): KindView {
+  // Not a counter: BLOCKING decides what «Limpiar avisos» may not clear (counting is needsYou.ts).
   const blocking = BLOCKING.includes(k);
   const kind: KindView["kind"] = k === "permission" ? "Permiso" : k === "question" || k === "waiting" ? "Pregunta" : "Aviso";
   return { kind, blocking, clearable: !blocking };

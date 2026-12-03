@@ -37,6 +37,14 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe("InboxView pill", () => {
+  it("shows the one count with its unit, leaving out what does not need you", () => {
+    const mk = (kind: InboxItem["kind"], n: number): InboxItem => ({ ...item, id: `${kind}-${n}`, kind, pr: undefined, task: `T-${n}` });
+    render(<InboxView items={[mk("error", 1), mk("failed", 2), mk("turn-done", 3)]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+    expect(screen.getByText("2 items to resolve")).toBeTruthy();
+  });
+});
+
 describe("InboxView PR items", () => {
   it("forwards the notice to the agent", async () => {
     const fwd = vi.spyOn(api, "forwardNotice").mockResolvedValue(null);
