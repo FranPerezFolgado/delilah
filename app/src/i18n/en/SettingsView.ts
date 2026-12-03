@@ -1,4 +1,8 @@
 export const EN: Record<string, string> = {
+  Tema: "Theme",
+  Claro: "Light",
+  Oscuro: "Dark",
+  "Automático sigue el modo claro u oscuro del Mac.": "Automatic follows the Mac's light or dark mode.",
   Preguntas: "Questions",
   "Control remoto": "Remote control",
   "Una sesión de Claude nueva por fase, para gastar menos contexto": "A new Claude session per phase, to spend less context",

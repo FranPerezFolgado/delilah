@@ -5,6 +5,7 @@ import { isDesktop, revealInFinder } from "../platform";
 import { Button, Row, Segmented, Toggle } from "./ui";
 import "./SettingsView.css";
 import { locale, t, type LangSetting } from "../i18n";
+import type { ThemeSetting } from "../theme";
 import type { UpdateMeta } from "../updates";
 import { ACTIONS, type ActionId, type Bindings, comboFromEvent, DEFAULTS, formatCombo, setRecording } from "../shortcuts";
 
@@ -13,6 +14,8 @@ interface Props {
   onChange: (b: Bindings) => void;
   language: LangSetting;
   onLanguage: (l: LangSetting) => void;
+  theme: ThemeSetting;
+  onTheme: (t: ThemeSetting) => void;
   askPosition: AskPosition;
   onAskPosition: (p: AskPosition) => void;
   /** The update flow's data; the section is left out when absent. */
@@ -54,7 +57,7 @@ const SECTIONS = [
 
 /** Settings: a section index on the left and the sections in one column (max 720 px) on
  *  the right; only that column scrolls. */
-export function SettingsView({ bindings, onChange, language, onLanguage, askPosition, onAskPosition, updates }: Props) {
+export function SettingsView({ bindings, onChange, language, onLanguage, theme, onTheme, askPosition, onAskPosition, updates }: Props) {
   const [recordingFor, setRecordingFor] = useState<ActionId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [remote, setRemote] = useState(false);
@@ -280,6 +283,20 @@ export function SettingsView({ bindings, onChange, language, onLanguage, askPosi
                 <p className="settings-help">
                   {t("También cambia lo que Delilah le escribe a Claude y las notificaciones. El menú del Mac cambia al volver a abrir la app.")}
                 </p>
+              </div>
+              <div className="settings-field">
+                <Segmented
+                  mode="radio"
+                  label={t("Tema")}
+                  value={theme}
+                  onChange={(v) => onTheme(v as ThemeSetting)}
+                  options={[
+                    { value: "auto", label: t("Automático") },
+                    { value: "light", label: t("Claro") },
+                    { value: "dark", label: t("Oscuro") },
+                  ]}
+                />
+                <p className="settings-help">{t("Automático sigue el modo claro u oscuro del Mac.")}</p>
               </div>
               <div className="settings-field">
                 <h3>{t("Control remoto")}</h3>

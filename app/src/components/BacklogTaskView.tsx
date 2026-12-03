@@ -221,8 +221,8 @@ export function BacklogTaskView({ task, projects, onChanged, onOpen }: Props) {
           value={startChoice} errors={startErrors} disabled={locked} onChange={setStart} />
         {refused && (
           <div className="error selectable bt-refused" role="alert">
-            <span>{t("Tu checkout tiene cambios sin guardar. Guárdalos o trabaja en un worktree.")}</span>
-            <Button variant="secondary" size={28} disabled={busy || blankStart} onClick={() => start(false)}>{t("Iniciar en un worktree")}</Button>
+            <span>{t("Tu carpeta tiene cambios sin guardar. Guárdalos o trabaja en una copia aislada.")}</span>
+            <Button variant="secondary" size={28} disabled={busy || blankStart} onClick={() => start(false)}>{t("Iniciar en copia aislada")}</Button>
           </div>
         )}
         {error && <div className="error selectable">{error}</div>}

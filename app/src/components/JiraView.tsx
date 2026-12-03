@@ -8,7 +8,7 @@ import { Markdown } from "./Markdown";
 import { JiraImportDialog } from "./JiraImportDialog";
 import { openExternal } from "../platform";
 import { t, tn } from "../i18n";
-import { useBreakpoints } from "../useWidth";
+import { FILTERS_COLLAPSE_BELOW, query, useBreakpoints } from "../useWidth";
 import "./JiraView.css";
 
 interface Props {
@@ -116,16 +116,14 @@ function StatusDot({ category }: { category: string }) {
   return <span className={`jdot jdot-${category || "new"}`} aria-hidden />;
 }
 
-/** Below this window width the three filter chips collapse into one «Filtros · N» menu. */
-const FILTERS_COLLAPSE_BELOW = 1024;
 const narrowFilters = () =>
-  typeof window !== "undefined" && !!window.matchMedia?.(`(max-width: ${FILTERS_COLLAPSE_BELOW - 1}px)`).matches;
+  typeof window !== "undefined" && !!window.matchMedia?.(query(FILTERS_COLLAPSE_BELOW)).matches;
 
 function useCollapsedFilters(): boolean {
   const [collapsed, setCollapsed] = useState(narrowFilters);
   useEffect(() => {
     if (!window.matchMedia) return;
-    const mq = window.matchMedia(`(max-width: ${FILTERS_COLLAPSE_BELOW - 1}px)`);
+    const mq = window.matchMedia(query(FILTERS_COLLAPSE_BELOW));
     const update = () => setCollapsed(mq.matches);
     mq.addEventListener("change", update);
     update();

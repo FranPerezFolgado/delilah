@@ -20,7 +20,7 @@
 .ttabs-end { display: flex; align-items: center; flex: none; gap: 4px; padding: 0 8px; }
 .ttabs-more, .ttabs-new { height: 26px; padding: 0 10px; border-radius: 7px; background: transparent; color: var(--tx2); font: inherit; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
 .ttabs-more { border: 0; }
-.ttabs-new { border: 1px dashed var(--bd2); }
+.ttabs-new { border: 1px dashed var(--ctl); }
 .ttabs-more:hover, .ttabs-new:hover { background: var(--hov); color: var(--tx); }
 .ttab-icon { width: 13px; height: 13px; flex: none; }
 .ttab-attn { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--wait); }

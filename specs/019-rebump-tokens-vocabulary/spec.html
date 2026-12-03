@@ -1,0 +1,80 @@
+<!doctype html><meta charset=utf-8><title>Spec 019</title><style>:root{color-scheme:light dark}body{font:15px/1.55 system-ui;max-width:820px;margin:32px auto;padding:0 16px}code{background:#8883;padding:1px 5px;border-radius:4px}.li{margin:3px 0 3px 12px}h2{margin-top:32px;border-bottom:1px solid #8886}</style><h1>Feature Specification: Rebump tokens and vocabulary (Spec 0)</h1>
+<p><b>Feature Branch</b>: <code>019-rebump-tokens-vocabulary</code></p>
+<p><b>Created</b>: 2026-12-03</p>
+<p><b>Status</b>: Draft</p>
+<p><b>Input</b>: Spec 0 of <code>docs/redesign/specs-plan.md</code> (&quot;Tokens y vocabulario&quot;). The mock <code>docs/redesign/rebump-2026-12.html</code> is a structure mock, not a pixel guide: where it differs from the current app on something this spec does not change, the current app wins.</p>
+<h2>User Scenarios &amp; Testing *(mandatory)*</h2>
+<h3>User Story 1 - Controls and hints are readable (Priority: P1)</h3>
+<p>A person using Delilah in either theme can see where a switch or a text field starts and ends, can read secondary text and the &quot;waiting for you&quot; amber, and can read keyboard hints inside primary buttons.</p>
+<p><b>Why this priority</b>: These are accessibility defects found in the audit (<code>docs/redesign/audit-findings.md</code>); every later spec builds on the corrected tokens.</p>
+<p><b>Independent Test</b>: Open Settings and the new-task dialog in light and dark; measure contrast of control borders, secondary text, amber and key hints against their background.</p>
+<p><b>Acceptance Scenarios</b>:</p>
+<p class="li">1. <b>Given</b> any theme, <b>When</b> a switch, a field or a select is shown on any surface, <b>Then</b> its border or track has at least 3:1 contrast against that surface.</p>
+<p class="li">2. <b>Given</b> the light theme, <b>When</b> secondary text (<code>--tx3</code>) is on the sidebar, panel or background, <b>Then</b> it has at least 4.5:1, and the known-low exception is gone.</p>
+<p class="li">3. <b>Given</b> a primary button with a key hint (for example &quot;⌘↵&quot;), <b>When</b> shown in either theme, <b>Then</b> the hint has at least 4.5:1 against the button.</p>
+<p class="li">4. <b>Given</b> the amber &quot;waiting&quot; colour and the neutral colour, <b>When</b> used as text or marks, <b>Then</b> they meet the ratios the token guard requires in both themes.</p>
+<hr>
+<h3>User Story 2 - Choose the theme (Priority: P1)</h3>
+<p>A person can pick Auto, Light or Dark in Settings → General. Auto follows the system as today. The choice is remembered and applies live, including the code editor and the terminal.</p>
+<p><b>Why this priority</b>: Today the theme cannot be chosen; people on a dark system who want a light app (or the reverse) have no way.</p>
+<p><b>Independent Test</b>: Switch the setting with the app open and check the UI, an open file in the editor and a terminal tab all change without reload; restart and check it persists.</p>
+<p><b>Acceptance Scenarios</b>:</p>
+<p class="li">1. <b>Given</b> Auto and a dark system, <b>When</b> the system switches to light, <b>Then</b> the whole UI, editor and terminal switch (current behaviour kept).</p>
+<p class="li">2. <b>Given</b> Light chosen on a dark system, <b>When</b> the app loads, <b>Then</b> it is light everywhere and ignores later system changes.</p>
+<p class="li">3. <b>Given</b> the choice is changed, <b>When</b> the editor and terminal are open, <b>Then</b> they follow immediately.</p>
+<p class="li">4. <b>Given</b> the app restarts, <b>Then</b> the choice is still applied, with no flash of the other theme beyond the first paint.</p>
+<hr>
+<h3>User Story 3 - One vocabulary (Priority: P2)</h3>
+<p>Every place that says merge, &quot;your checkout&quot; or &quot;worktree&quot; uses the same words in Spanish and English: &quot;Fusionar&quot; / &quot;Merge&quot;, &quot;En mi carpeta&quot; / &quot;In my folder&quot;, &quot;Copia aislada&quot; / &quot;Isolated copy&quot;.</p>
+<p><b>Why this priority</b>: The audit found the same concept under several names; it is a wording-only change with no behaviour risk.</p>
+<p><b>Independent Test</b>: Search the UI strings for the old wordings; open the PR tab, project settings, projects list, new-task dialog and backlog task view in both languages.</p>
+<p><b>Acceptance Scenarios</b>:</p>
+<p class="li">1. <b>Given</b> any screen that offers the workspace mode, <b>When</b> shown in Spanish, <b>Then</b> the options read &quot;En mi carpeta&quot; and &quot;Copia aislada&quot;; in English &quot;In my folder&quot; and &quot;Isolated copy&quot;.</p>
+<p class="li">2. <b>Given</b> the PR tab, <b>When</b> the merge action is shown, <b>Then</b> it reads &quot;Fusionar&quot; / &quot;Merge&quot; (with the PR number and the &quot;anyway&quot; variant unchanged in meaning).</p>
+<p class="li">3. <b>Given</b> the language is switched, <b>Then</b> no string falls back to Spanish and no English key is left unused (the coverage test passes).</p>
+<hr>
+<h3>User Story 4 - Breakpoints in one place (Priority: P3)</h3>
+<p>Contributors find every responsive threshold (rail, overlays, filter collapse) named in one place, with the same behaviour as today.</p>
+<p><b>Why this priority</b>: Later specs (A, B, D) add layout rules; they need one documented set of widths.</p>
+<p><b>Independent Test</b>: Resize the window across each threshold; behaviour matches the current app.</p>
+<p><b>Acceptance Scenarios</b>:</p>
+<p class="li">1. <b>Given</b> widths 1299/1300, 1199/1200 and 1023/1024, <b>When</b> the window crosses them, <b>Then</b> the layout changes exactly as today.</p>
+<p class="li">2. <b>Given</b> the docs, <b>Then</b> <code>docs/architecture.md</code> (UI section) lists the named breakpoints and their meaning.</p>
+<h3>Edge Cases</h3>
+<p class="li">• A saved theme value that is unknown or corrupt: treated as Auto.</p>
+<p class="li">• The preference cannot be read yet at start-up: the system scheme is used until it loads.</p>
+<p class="li">• The system scheme changes while Light or Dark is forced: no change.</p>
+<p class="li">• Spanish strings that contain the old words inside longer sentences (for example the descriptions under the options) are reworded so no old name remains.</p>
+<p class="li">• Existing tasks or projects keep their stored workspace mode; only the labels change.</p>
+<h2>Requirements *(mandatory)*</h2>
+<h3>Functional Requirements</h3>
+<p class="li">• <b>FR-001</b>: The system MUST offer Auto, Light and Dark in Settings → General, default Auto.</p>
+<p class="li">• <b>FR-002</b>: The chosen theme MUST be stored in the same preference store as the language and survive restarts.</p>
+<p class="li">• <b>FR-003</b>: Forcing a theme MUST override the system scheme for the UI, the editor and the terminal, and changing it MUST update all three live.</p>
+<p class="li">• <b>FR-004</b>: Under Auto the app MUST keep following the system scheme, live.</p>
+<p class="li">• <b>FR-005</b>: A new colour token for control borders (<code>--ctl</code>) MUST exist in both themes, with at least 3:1 contrast against every surface a control sits on; switches, text fields, selects and secondary buttons MUST use it.</p>
+<p class="li">• <b>FR-006</b>: Light <code>--tx3</code> MUST reach at least 4.5:1 on every surface the guard checks, and the <code>KNOWN_LOW</code> exception MUST be removed.</p>
+<p class="li">• <b>FR-007</b>: The &quot;waiting&quot; amber and the neutral colour MUST be adjusted so the guard&#x27;s text and mark pairs pass in both themes, keeping the hue so &quot;waiting for you&quot; is still recognisable.</p>
+<p class="li">• <b>FR-008</b>: Key hints inside primary buttons MUST have at least 4.5:1 against the button in both themes.</p>
+<p class="li">• <b>FR-009</b>: The contrast guard MUST cover the new and changed pairs (<code>--ctl</code> on each surface, <code>--tx3</code> on the full surface list it applies to, <code>--wait</code> as a mark, key hints on primary).</p>
+<p class="li">• <b>FR-010</b>: The workspace-mode and merge labels MUST follow the glossary in all screens listed in the scenarios, in Spanish and English.</p>
+<p class="li">• <b>FR-011</b>: Responsive thresholds MUST be defined once, named and documented, with unchanged values and behaviour.</p>
+<p class="li">• <b>FR-012</b>: No layout, sidebar, task-header or Office change belongs to this spec; the Office keeps its current pixel-art look.</p>
+<p class="li">• <b>FR-013</b>: No daemon API change beyond reading and writing one more preference key.</p>
+<h3>Key Entities</h3>
+<p class="li">• <b>Theme preference</b>: one of Auto, Light, Dark; per user, stored with the other preferences.</p>
+<p class="li">• <b>Glossary entry</b>: a Spanish/English pair for a concept (merge, current folder, isolated copy).</p>
+<p class="li">• <b>Breakpoint</b>: a named width threshold and the layout change it triggers.</p>
+<h2>Success Criteria *(mandatory)*</h2>
+<h3>Measurable Outcomes</h3>
+<p class="li">• <b>SC-001</b>: 100% of switches, fields and selects reach 3:1 against their surface in both themes, checked by the automated contrast guard.</p>
+<p class="li">• <b>SC-002</b>: 0 text pairs under 4.5:1 in either theme (no known-low exceptions left).</p>
+<p class="li">• <b>SC-003</b>: A person can change the theme in two clicks from Settings, and the whole app (UI, editor, terminal) has changed within one second, with no reload.</p>
+<p class="li">• <b>SC-004</b>: 0 occurrences of the old wording (&quot;Tu checkout&quot;, &quot;Aislado (worktree)&quot;, &quot;Iniciar en un worktree&quot;) in the UI, in either language.</p>
+<p class="li">• <b>SC-005</b>: Existing screens look unchanged except for the corrected colours; the Office and the layout are pixel-identical in the regression screenshots.</p>
+<h2>Assumptions</h2>
+<p class="li">• The theme preference reuses the existing preferences endpoint; no schema or migration is needed.</p>
+<p class="li">• &quot;Auto&quot; is the default so nobody sees a change on upgrade except corrected contrast.</p>
+<p class="li">• The glossary applies to user-visible text only; internal names such as &quot;worktree&quot; in docs, CLI and code stay.</p>
+<p class="li">• Exact colour values are decided in the plan against the guard; the spec fixes the ratios, not the hex codes.</p>
+<p class="li">• Screenshots required by <code>docs/redesign/specs-plan.md</code> (&quot;before&quot; from <code>docs/redesign/despues/</code>, &quot;result&quot; from the Playwright screens run) accompany the implementation.</p>

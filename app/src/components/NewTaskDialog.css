@@ -23,6 +23,6 @@
 
 /* Moved from the pre-v2 stylesheet. */
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
-.choice { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--bd2); border-radius: 7px; cursor: pointer; font-size: 12px; background: var(--panel); }
+.choice { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--ctl); border-radius: 7px; cursor: pointer; font-size: 12px; background: var(--panel); }
 .choice.on { border-color: var(--tx3); background: var(--sel); }
 .choice input { margin: 0; accent-color: var(--tx-strong); }

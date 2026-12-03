@@ -1057,6 +1057,8 @@ branch or on `main`, so each would compile from cold). *Known limits:* two PRs t
 but break a test together are only caught by the next PR's run; requiring branches to be up to
 date before merging would close that gap (a repository setting, not enabled).
 
+**111. Theme override by `data-theme`, a `localStorage` mirror and `--ctl` (2026-12-03, spec 019).** Settings has a theme selector (Auto, Light, Dark). Forcing a theme sets `data-theme` on `<html>`; Auto removes it and `prefers-color-scheme` decides, so the light tokens are written twice (media query guarded by `:not([data-theme="dark"])`, and `[data-theme="light"]`). The daemon preference `theme` is the source of truth and wins over the `localStorage` mirror `delilah.theme`, which exists only so the attribute is set before the first paint. The menu bar pop-up is a webview of the same origin (`index.html#tray`), so it reads the same mirror and needs no Tauri event (inferred from the code, not run natively). Control borders use a new token `--ctl` (3:1 on every surface, WCAG 1.4.11) instead of the decorative `--bd2`; light `--tx3`, `--wait` and `--neutral` were darkened to pass, and light `--wait-on` is `#140c00` because white gives 4.20:1. Unified wording applies to labels only ("In my folder", merge and workspace words); descriptive prose that says "tu checkout" / "your checkout" is left as is. *Ruled out:* a Tauri event for the theme (not needed, same origin); recolouring `--bd2` (it would make every card border heavy).
+
 **112. A generic Resizer, with the tree as an adapter (2026-12-03).** `Resizer`
 (`app/src/components/ui`) takes the direction the panel grows (`grows: "left" | "right"`), its
 limits and its strings, and works by drag, arrow keys (16 px, 48 with Shift), Home/End and
