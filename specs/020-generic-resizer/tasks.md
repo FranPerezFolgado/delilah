@@ -30,11 +30,11 @@
 
 **Independent test**: Dialog and UpdateNotice tests pass; a source-grep test lists every `role="dialog"`.
 
-- [ ] T010 [P] [US2] Extend `app/src/components/ui/Dialog.test.tsx` (RED): focus goes to `main` when the opener is gone on close; nested dialog (`ConfirmDialog` inside `Dialog`) — Escape closes only the top one, Tab stays in the top one, focus returns to the nested opener then to the first opener; Tab pressed (controls + 3) times never leaves the dialog.
-- [ ] T011 [P] [US2] Write `app/src/components/UpdateNotice.test.tsx` cases (RED): panel has `role="group"` with `aria-label`, no `role="dialog"`/`aria-haspopup="dialog"`; Escape closes it and returns focus to the pill; outside mousedown still closes.
-- [ ] T012 [P] [US2] Write `app/src/components/ui/dialogs.audit.test.ts` (RED/GREEN): scan `app/src/**/*.tsx` (excluding tests) and allow `role="dialog"` only in `ui/Dialog.tsx`.
-- [ ] T013 [US2] Implement the `Dialog.tsx` changes (opener-gone fallback to `main`, Tab handling stops propagation) in `app/src/components/ui/Dialog.tsx` until T010 passes.
-- [ ] T014 [US2] Turn `UpdateNotice.tsx` panel into a disclosure (`role="group"`, Escape, focus return) in `app/src/components/UpdateNotice.tsx` until T011 and T012 pass.
+- [X] T010 [P] [US2] Extend `app/src/components/ui/Dialog.test.tsx` (RED): focus goes to `main` when the opener is gone on close; nested dialog (`ConfirmDialog` inside `Dialog`) — Escape closes only the top one, Tab stays in the top one, focus returns to the nested opener then to the first opener; Tab pressed (controls + 3) times never leaves the dialog.
+- [X] T011 [P] [US2] Write `app/src/components/UpdateNotice.test.tsx` cases (RED): panel has `role="group"` with `aria-label`, no `role="dialog"`/`aria-haspopup="dialog"`; Escape closes it and returns focus to the pill; outside mousedown still closes.
+- [X] T012 [P] [US2] Write `app/src/components/ui/dialogs.audit.test.ts` (RED/GREEN): scan `app/src/**/*.tsx` (excluding tests) and allow `role="dialog"` only in `ui/Dialog.tsx`.
+- [X] T013 [US2] Implement the `Dialog.tsx` changes (opener-gone fallback to `main`, Tab handling stops propagation) in `app/src/components/ui/Dialog.tsx` until T010 passes.
+- [X] T014 [US2] Turn `UpdateNotice.tsx` panel into a disclosure (`role="group"`, Escape, focus return) in `app/src/components/UpdateNotice.tsx` until T011 and T012 pass.
 
 ## Phase 5: User Story 3 — Focus survives re-renders (P2)
 

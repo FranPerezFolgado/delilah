@@ -23,13 +23,18 @@ export function UpdateNotice({ state, dispatch, installed }: Props) {
   const [open, setOpen] = useState(() => opensItself(state));
   const [notesOpen, setNotesOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
+  const pill = useRef<HTMLButtonElement>(null);
 
   // Only a change of state reopens or closes it, not a new object for the same one.
   useEffect(() => setOpen(opensItself(state)), [state.kind]);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      pill.current?.focus();
+    };
     const onDown = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -46,15 +51,15 @@ export function UpdateNotice({ state, dispatch, installed }: Props) {
     <span ref={root} className="un">
       <button
         type="button"
+        ref={pill}
         className={`un-pill${tone ? ` un-${tone}` : ""}`}
-        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
         {label}
       </button>
       {open && (
-        <div className="un-panel" role="dialog" aria-label={label}>
+        <div className="un-panel" role="group" aria-label={label}>
           {body}
         </div>
       )}

@@ -22,7 +22,10 @@ export function Dialog({ title, onClose, footer, size, children }: DialogProps) 
     const from = opener.current as HTMLElement | null;
     const el = box.current;
     if (el && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
-    return () => from?.focus?.();
+    return () => {
+      if (from?.isConnected) from.focus?.();
+      else document.querySelector<HTMLElement>("main")?.focus();
+    };
   }, []);
 
   const place = (el: HTMLDivElement | null) => {
@@ -38,6 +41,7 @@ export function Dialog({ title, onClose, footer, size, children }: DialogProps) 
       e.stopPropagation();
       onClose();
     } else if (e.key === "Tab") {
+      e.stopPropagation(); // a nested dialog's Tab is not the outer one's
       const items = [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
       if (items.length === 0) {
         e.preventDefault();

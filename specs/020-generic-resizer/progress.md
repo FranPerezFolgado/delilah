@@ -8,7 +8,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-01 | 1 | 1A | done | 1 | 8d7cea7 | baseline, run with WP-02 |
 | WP-02 | 2 | 2A | done | 1 | 8d7cea7 | |
 | WP-03 | 3 | 3A | done | 1 | 4d5cf0f | MVP |
-| WP-04 | 4 | 4A | pending | 0 | | |
+| WP-04 | 4 | 4A | verified | 1 | | |
 | WP-05 | 5 | 5A | pending | 0 | | |
 | WP-06 | 6 | 6A | pending | 0 | | separable; after spec 019 |
 | WP-07 | 7 | 7A | pending | 0 | | |
