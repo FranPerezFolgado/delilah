@@ -48,6 +48,16 @@ describe("treeWidth", () => {
     expect(treeWidth()).toBe(TREE_WIDTH.default);
   });
 
+  it.each([["300", 300], ["180", 180], ["640", 640]])("keeps reading a stored %j as %i", (stored, expected) => {
+    localStorage.setItem(KEY, stored);
+    expect(treeWidth()).toBe(expected);
+  });
+
+  it("ignores a stored 9999 (out of range)", () => {
+    localStorage.setItem(KEY, "9999");
+    expect(treeWidth()).toBe(TREE_WIDTH.default);
+  });
+
   it("survives storage that throws", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("denied");

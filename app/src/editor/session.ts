@@ -1,6 +1,7 @@
 // A task's screen state, kept outside React so that open tabs, unsaved edits, undo
 // history and cursors survive going to another view and back.
 import type { EditorState, Text } from "@codemirror/state";
+import { clampWidth, readWidth, writeWidth } from "../components/ui/storedWidth";
 
 /** The tabs that are not files. File tabs are keyed by their workspace path. */
 export const OVERVIEW = "\0overview";
@@ -129,21 +130,12 @@ export const TREE_WIDTH = { min: 180, default: 260, max: 640, mainMin: 320 };
  * column its room. On a screen too narrow for both, the tree's minimum wins.
  */
 export function clampTreeWidth(width: number, screenWidth?: number): number {
-  const room = screenWidth === undefined ? TREE_WIDTH.max : screenWidth - TREE_WIDTH.mainMin;
-  return Math.round(Math.max(TREE_WIDTH.min, Math.min(width, TREE_WIDTH.max, room)));
+  const room = screenWidth === undefined ? undefined : screenWidth - TREE_WIDTH.mainMin;
+  return clampWidth(width, TREE_WIDTH.min, TREE_WIDTH.max, room);
 }
 export function treeWidth(): number {
-  try {
-    const n = Number(localStorage.getItem(TREE_WIDTH_KEY));
-    return n >= TREE_WIDTH.min && n <= TREE_WIDTH.max ? n : TREE_WIDTH.default;
-  } catch {
-    return TREE_WIDTH.default;
-  }
+  return readWidth(TREE_WIDTH_KEY, TREE_WIDTH);
 }
 export function setTreeWidth(width: number) {
-  try {
-    localStorage.setItem(TREE_WIDTH_KEY, String(Math.round(width)));
-  } catch {
-    // No storage: it just won't be remembered.
-  }
+  writeWidth(TREE_WIDTH_KEY, width);
 }
