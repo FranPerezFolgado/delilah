@@ -200,12 +200,14 @@ impl ItemKind {
     }
 
     /// Blocking items wait on the user for the agent to go on: they are never removed
-    /// by hand. Mirrors `BLOCKING` in `app/src/api.ts` (shared fixture
-    /// `tests/fixtures/blocking_kinds.json`).
+    /// by hand. Delegates to `inbox_policy::blocking`, which mirrors `BLOCKING` in
+    /// `app/src/api.ts` (shared fixture `tests/fixtures/blocking_kinds.json`).
     pub fn is_blocking(self) -> bool {
         crate::inbox_policy::blocking(self)
     }
 
+    /// Merge conflicts are not listed: nothing in the daemon detects them (out of reach).
+    ///
     /// Counted as "needs you" and never expires (`tests/fixtures/needs_you_kinds.json`).
     pub fn needs_you(self) -> bool {
         crate::inbox_policy::needs_you(self)
@@ -1116,6 +1118,7 @@ mod tests {
         assert_eq!(b.task, "PROJ-1");
         assert_eq!(b.title, "Fix it");
         assert_eq!(b.text.as_deref(), Some("no remote"));
+        assert!(b.kind.needs_you(), "a branch error needs you (FR-001)");
 
         app.store.set_branch_error(&key, None).await.unwrap();
         let items = kinds(app.clone()).await;
@@ -1304,6 +1307,7 @@ mod tests {
         assert_eq!(status, 404);
 
         let f = items.iter().find(|i| i.kind == ItemKind::Failed).unwrap();
+        assert!(f.kind.needs_you(), "a failed task needs you (FR-001)");
         let uri = format!("/api/v1/inbox/{}/dismiss", enc(&f.id));
         let (status, _) = post_json(&app, &uri, None).await;
         assert_eq!(status, 204);
@@ -1371,6 +1375,7 @@ mod tests {
         let app = stale_task().await;
         let item = items_of(&app).await.remove(0);
         assert_eq!(item.kind, ItemKind::BaseStale);
+        assert!(item.kind.needs_you(), "a base behind needs you (FR-001)");
         let notice = item.notice.unwrap();
         let (status, _) =
             post_json(&app, &format!("/api/v1/pr-notices/{notice}/dismiss"), None).await;
