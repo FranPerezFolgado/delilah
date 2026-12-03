@@ -91,7 +91,7 @@ A person presses ⌘K and gets a list of actions and tasks they can filter by ty
 - Two panels with different storage keys never overwrite each other's width.
 - Pointer drag over an iframe or terminal: they must not swallow the pointer events during the drag.
 - Right-to-left or reversed edge (panel on the right vs the left): direction is a parameter of the component, not guessed.
-- A repeated key press (key held) changes the width continuously without flooding storage writes.
+- A repeated key press (key held) changes the width continuously; each change may write its few bytes to storage.
 - ⌘K while a dialog is already open: the palette replaces nothing; it opens only if no other modal is open, otherwise nothing happens.
 - A palette with hundreds of tasks stays responsive and shows a capped number of results (the mock shows 9).
 
@@ -114,7 +114,7 @@ A person presses ⌘K and gets a list of actions and tasks they can filter by ty
 
 - **FR-009**: Every overlay that identifies itself as a dialog MUST trap Tab/Shift+Tab, be marked modal, close on Escape and return focus to its opener; overlays that are not modal (the update notice) MUST NOT claim to be dialogs, and MUST still close on Escape and return focus to their button.
 - **FR-010**: When the focused control is removed by a re-render (panel hidden, row gone), focus MUST move to a defined fallback (the control that toggled it, the next row, or the container) and never rest on the page body.
-- **FR-011**: Keyed lists that refresh from the daemon MUST keep focus and scroll on the same key across refreshes. [Which lists are covered is set in the plan after verifying them; the tree/resizer case and the dialogs are mandatory.]
+- **FR-011**: Keyed lists that refresh from the daemon MUST keep focus and scroll on the same key across refreshes. Covered lists: the sidebar task list, the inbox list and the tree toggle; each gets a test first and is fixed only if the test fails.
 
 **⌘K palette (story 4)**
 
@@ -144,9 +144,9 @@ A person presses ⌘K and gets a list of actions and tasks they can filter by ty
 
 - **SC-001**: The file tree behaves identically before and after: same limits, same keyboard steps, same double-click and same stored width; a width stored by the previous version is read unchanged.
 - **SC-002**: A second panel (another edge, limits and storage key) can be made resizable by supplying only configuration, with no new resizer-specific behaviour code; one automated test proves it with different values.
-- **SC-003**: With keyboard only, in every dialog of the app, 20 consecutive Tab presses never move focus outside it, and Escape returns focus to the opener in 100% of the dialogs.
+- **SC-003**: With keyboard only, in every dialog of the app, pressing Tab (number of its controls + 3) times never moves focus outside it, and Escape returns focus to the opener in 100% of the dialogs.
 - **SC-004**: In the keyboard-only scenarios of story 3, focus is never on the page body after the action.
-- **SC-005**: A person can reach any task from anywhere in at most 3 key presses plus the typed text (⌘K, text, Enter), and run a navigation command the same way.
+- **SC-005**: A person can reach any task from anywhere with ⌘K, the typed text and Enter (the best match is preselected), and run a navigation command the same way.
 - **SC-006**: No pixel differences in the file tree and dialogs between "before" and "after" captures, except those annotated.
 - **SC-007**: The existing test suites for the tree, session width and dialogs still pass, and every new behaviour has a test written first.
 
