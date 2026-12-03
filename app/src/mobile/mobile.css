@@ -123,3 +123,8 @@ input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px
 .m-desktop-only { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--tx2); }
 .m-links { display: flex; flex-direction: column; gap: 4px; }
 .m-links a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; background: var(--card); border: 1px solid var(--bd); border-radius: 10px; color: var(--tx-strong); text-decoration: none; }
+.m-notices { display: flex; flex-direction: column; gap: 12px; }
+.m-notices label, .m-digest ul { font-size: 13.5px; color: var(--tx); }
+.m-check { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.m-notices input[type="time"] { margin-left: 10px; }
+.m-digest ul { margin: 0; padding-left: 18px; }

@@ -18,8 +18,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-11 | 6 | 6A | done | 1 | 51bd113 | |
 | WP-12 | 7 | 7A | done | 1 | 6b0c189 | |
 | WP-13 | 8 | 8A | done | 1 | ec38ec6 | fix 13F 55d8d2e | |
-| WP-14 | 9 | 9A | implementing | 0 | | |
-| WP-15 | 9 | 9B | pending | 0 | | |
+| WP-14 | 9 | 9A | done | 1 | d66f79e | fix 14F 3789030 | |
+| WP-15 | 9 | 9B | implementing | 0 | | |
 | WP-16 | 9 | 9C | pending | 0 | | |
 | WP-17 | 10 | 10A | pending | 0 | | |
 | WP-18 | 10 | 10B | pending | 0 | | |
@@ -48,3 +48,6 @@ Mode: format=markdown commits=yes autonomy=auto
 | 6-8 | spec | MEDIUM | FR-012 composer has no attach in Conversation.tsx (T049 doesn't list it) | Conversation.tsx |
 | 6-8 | spec | MEDIUM | New.tsx sends `agent` to /runs; RunRequest has no such field (ignored; Claude-only for now) | New.tsx, run.rs |
 | 6-8 | spec | LOW | phase-change sheet only offered for non-queued, non-done tasks | Task.tsx |
+| 9 | migration | LOW | revoke is soft delete so cascade never fires (harmless); subscriptions get() filters in Rust; corrupt `kinds` JSON silently = all on | 0029:4, subscriptions.rs:93,178 |
+| 9 | contract | LOW | contract doc silent on: 422 for invalid PUT body; /push/test 409 also for expired subscription; quiet hours use daemon local time; no GET for push settings (PUT replaces all) | contracts/api.md |
+| 9 | decision | NOTE | Push endpoints are allowlisted push-service hosts only (decision to record in docs/decisions.md in WP-17); VAPID sub is mailto:delilah@example.com (Apple may reject) | push/subscriptions.rs |

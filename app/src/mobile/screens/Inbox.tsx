@@ -2,7 +2,7 @@
 // "Todo" is everything. The list follows the live feed; an ask answered elsewhere disappears on
 // its own. While the feed is stale the cards and rows disable their actions.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BLOCKING, api, type InboxItem, type Project, type Session } from "../../api";
+import { BLOCKING, api, type Digest, type InboxItem, type Project, type Session } from "../../api";
 import { t, tn } from "../../i18n";
 import { ConfirmSheet } from "../components/ConfirmSheet";
 import { DoneCard } from "../components/cards/DoneCard";
@@ -33,6 +33,7 @@ export function Inbox({ live }: { live: Live | null }) {
   const itemsRef = useRef<InboxItem[] | null>(null);
   itemsRef.current = items;
   const [sheet, setSheet] = useState<"idea" | "stop" | null>(null);
+  const [digest, setDigest] = useState<Digest | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -44,6 +45,27 @@ export function Inbox({ live }: { live: Live | null }) {
       setError(message(e));
     }
   }, []);
+
+  // What happened while this phone was away; best effort, the Bandeja works without it.
+  useEffect(() => {
+    let alive = true;
+    api
+      .digest()
+      .then((d) => alive && setDigest(d.items.length ? d : null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const digestSeen = async () => {
+    setDigest(null);
+    try {
+      await api.digestSeen();
+    } catch (e) {
+      setError(message(e));
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -95,6 +117,21 @@ export function Inbox({ live }: { live: Live | null }) {
         </button>
       </div>
       {error && <p className="m-error" role="alert">{error}</p>}
+      {digest && (
+        <div className="m-card m-digest">
+          <h2>{t("Mientras no estabas")}</h2>
+          <ul>
+            {digest.items.map((d, n) => (
+              <li key={`${d.task}:${d.at}:${n}`}>
+                {d.task} · {d.title} · {t(d.outcome === "failed" ? "falló" : "terminada")}
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="btn" onClick={digestSeen}>
+            {t("Entendido")}
+          </button>
+        </div>
+      )}
       {notice && <p className="m-muted" role="status">{notice}</p>}
       {items && shown.length === 0 && (filter === "waiting" || gone.length === 0) && (
         <p className="m-empty">{t("Nada espera tu respuesta.")}</p>

@@ -129,3 +129,30 @@ describe("Inbox", () => {
     await screen.findByText("Mac asleep");
   });
 });
+
+describe("Inbox digest", () => {
+  const digest = { since: "2026-12-01T00:00:00Z", items: [{ task: "P-1", title: "Fix login", kind: "pr-merged", outcome: "done", at: "2026-12-02T10:00:00Z" }] };
+
+  it("shows 'While you were away' and dismisses it as seen", async () => {
+    vi.spyOn(api, "digest").mockResolvedValue(digest);
+    const seen = vi.spyOn(api, "digestSeen").mockResolvedValue(null);
+    setup([]);
+    expect(await screen.findByText("While you were away")).toBeTruthy();
+    expect(screen.getByText(/Fix login/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    await waitFor(() => expect(screen.queryByText("While you were away")).toBeNull());
+    expect(seen).toHaveBeenCalled();
+  });
+
+  it("shows nothing when nothing happened or the digest fails", async () => {
+    const d = vi.spyOn(api, "digest").mockResolvedValue({ since: "x", items: [] });
+    setup([]);
+    await screen.findByText("Nothing is waiting for you.");
+    expect(screen.queryByText("While you were away")).toBeNull();
+    cleanup();
+    d.mockRejectedValue(new Error("down"));
+    setup([]);
+    await screen.findByText("Nothing is waiting for you.");
+    expect(screen.queryByText("While you were away")).toBeNull();
+  });
+});

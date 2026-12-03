@@ -6,6 +6,7 @@ import { currentToken, takePairSecret } from "./auth";
 import { useLive } from "./live";
 import { Inbox } from "./screens/Inbox";
 import { More } from "./screens/More";
+import { Notices } from "./screens/Notices";
 import { New } from "./screens/New";
 import { Pair } from "./screens/Pair";
 import { Task } from "./screens/Task";
@@ -29,6 +30,8 @@ function Paired() {
         <New />
       ) : route.name === "more" ? (
         <More live={live} />
+      ) : route.name === "notices" ? (
+        <Notices />
       ) : route.name === "task" ? (
         <Task key={route.key} taskKey={route.key} live={live} />
       ) : (

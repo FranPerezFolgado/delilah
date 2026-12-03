@@ -1049,6 +1049,39 @@ export interface Pairing {
   expires_at: string;
 }
 
+/** What may push: the five kinds of event (`PUT /api/v1/push/subscription`). */
+export interface PushKinds {
+  permission: boolean;
+  question: boolean;
+  plan: boolean;
+  done: boolean;
+  failed: boolean;
+}
+
+/** A browser's Web Push subscription plus what to push and when not to. */
+export interface PushSubscriptionBody {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  kinds: PushKinds;
+  /** `HH:MM`; both null: no quiet hours. */
+  quiet_from: string | null;
+  quiet_to: string | null;
+}
+
+/** One task that moved while this phone was away (`GET /api/v1/inbox/digest`). */
+export interface DigestItem {
+  task: string;
+  title: string;
+  kind: string;
+  outcome: string;
+  at: string;
+}
+
+export interface Digest {
+  since: string;
+  items: DigestItem[];
+}
+
 const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 /** Redeems a pairing (`code` typed or `secret` from the QR) for this phone's token. No token yet. */
@@ -1061,6 +1094,14 @@ export const api = {
   pair: (body: { code?: string; secret?: string; name: string; lang: string }) =>
     post<PairResult>("/api/v1/devices/pair", body),
   health: () => request<Health>("/api/v1/health"),
+  pushVapid: () => request<{ public_key: string }>("/api/v1/push/vapid"),
+  putPushSubscription: (b: PushSubscriptionBody) =>
+    request<null>("/api/v1/push/subscription", { method: "PUT", body: JSON.stringify(b) }),
+  deletePushSubscription: () => request<null>("/api/v1/push/subscription", { method: "DELETE" }),
+  /** 409 when this device has no subscription. */
+  pushTest: () => post<null>("/api/v1/push/test"),
+  digest: () => request<Digest>("/api/v1/inbox/digest"),
+  digestSeen: () => post<null>("/api/v1/inbox/digest/seen"),
   reopen: (key: string) => post<Task>(`/api/v1/tasks/${key}/reopen`),
   /** Merges a task's PR; `method` omitted: the daemon picks. */
   mergePr: (key: string, id: number, method?: MergeMethod, confirmLiveSubtasks?: boolean) =>
