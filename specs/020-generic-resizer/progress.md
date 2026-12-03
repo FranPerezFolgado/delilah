@@ -5,8 +5,8 @@ Mode: format=markdown commits=yes autonomy=auto
 
 | WP | Phase | Group | Status | Attempts | Commit | Notes |
 |----|-------|-------|--------|----------|--------|-------|
-| WP-01 | 1 | 1A | implementing | 0 | | baseline, run with WP-02 |
-| WP-02 | 2 | 2A | implementing | 0 | | |
+| WP-01 | 1 | 1A | done | 1 | 6c0ffee | baseline, run with WP-02 |
+| WP-02 | 2 | 2A | done | 1 | 6c0ffee | |
 | WP-03 | 3 | 3A | pending | 0 | | MVP |
 | WP-04 | 4 | 4A | pending | 0 | | |
 | WP-05 | 5 | 5A | pending | 0 | | |
@@ -15,7 +15,12 @@ Mode: format=markdown commits=yes autonomy=auto
 
 ## Baseline (T001)
 
-(pending)
+`cd app && npx vitest run`: 120 files, 1434 tests, all pass (no failures).
+(The worktree had no `app/node_modules`; run with a temporary symlink to the main checkout's, removed afterwards.)
+
+Users found by grep in `app/src`:
+- `tresize` (class): `components/TreeResizer.tsx:68`, `components/TreeResizer.css:4-6`, `components/TreeResizer.test.tsx:17`.
+- `treeWidth` / `clampTreeWidth` / `setTreeWidth` / `TREE_WIDTH` (defined in `editor/session.ts`): `components/TaskScreen.tsx:9,182`, `components/TreeResizer.tsx:2,22,58,59,73,74,79`, `components/TreeResizer.test.tsx:4,34-82`, `editor/session.test.ts:3-58`.
 
 ## Open findings
 

@@ -7,12 +7,12 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Record the baseline: run `cd app && npx vitest run` and note failures (if any) in `specs/020-generic-resizer/progress.md`; grep `tresize` and `treeWidth|clampTreeWidth|TREE_WIDTH` in `app/src` and list every user in progress.md.
+- [X] T001 Record the baseline: run `cd app && npx vitest run` and note failures (if any) in `specs/020-generic-resizer/progress.md`; grep `tresize` and `treeWidth|clampTreeWidth|TREE_WIDTH` in `app/src` and list every user in progress.md.
 
 ## Phase 2: Foundational
 
-- [ ] T002 [P] Write `app/src/components/ui/storedWidth.test.ts` (RED): `readWidth(key,{min,max,default})` returns default when missing, invalid, out of range or storage throws; `"300"` → 300 and `"9999"` → default; `writeWidth` stores `String(Math.round(w))` and swallows storage errors; `clampWidth(w,min,max,room?)`.
-- [ ] T003 Implement `app/src/components/ui/storedWidth.ts` (`readWidth`, `writeWidth`, `clampWidth`) until T002 passes.
+- [X] T002 [P] Write `app/src/components/ui/storedWidth.test.ts` (RED): `readWidth(key,{min,max,default})` returns default when missing, invalid, out of range or storage throws; `"300"` → 300 and `"9999"` → default; `writeWidth` stores `String(Math.round(w))` and swallows storage errors; `clampWidth(w,min,max,room?)`.
+- [X] T003 Implement `app/src/components/ui/storedWidth.ts` (`readWidth`, `writeWidth`, `clampWidth`) until T002 passes.
 
 ## Phase 3: User Story 1 — One resizer, same behaviour everywhere (P1) 🎯 MVP
 
