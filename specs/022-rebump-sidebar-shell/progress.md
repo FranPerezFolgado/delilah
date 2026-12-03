@@ -6,7 +6,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP | Phase | Group | Status | Attempts | Commit | Notes |
 |----|-------|-------|--------|----------|--------|-------|
 | WP-01 | 1 | 1A | done | 1 | 9856cc9 | |
-| WP-02 | 2 | 2A | verified | 1 | | |
+| WP-02 | 2 | 2A | done | 1 | bfa0f34 | |
 | WP-03 | 3 | 3A | pending | 0 | | |
 | WP-04 | 4 | 4A | pending | 0 | | |
 | WP-05 | 5 | 5A | pending | 0 | | |
@@ -19,3 +19,5 @@ Mode: format=html commits=yes autonomy=auto
 
 | Phase | Reviewer | Severity | Finding | File |
 |-------|----------|----------|---------|------|
+| 2 | architecture | LOW | 180/640 duplicated as TS constants and CSS literals (can drift) | SidebarShell.tsx, Sidebar.css |
+| 2 | spec-compliance | LOW | layout CSS untested until the After captures (WP-09) | Sidebar.css |
