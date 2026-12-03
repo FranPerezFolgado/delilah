@@ -1035,6 +1035,15 @@ pub async fn reply(
     if text.is_empty() {
         return Err(ApiError::bad_request("the reply is empty"));
     }
+    // As in `conversation::send`: a shell is not answered, whoever asks.
+    if app
+        .store
+        .session(&id)
+        .await?
+        .is_some_and(|r| r.kind == crate::store_sessions::SessionKind::Shell)
+    {
+        return Err(ApiError::conflict("a shell session cannot be answered"));
+    }
     let live = app
         .sessions
         .get(&id)
@@ -1132,6 +1141,54 @@ mod tests {
             ),
             Change::Clear
         );
+    }
+
+    #[tokio::test]
+    async fn a_reply_to_a_shell_session_is_refused() {
+        use crate::config::Config;
+        use crate::store::Store;
+        use crate::store_sessions::SessionRecord;
+
+        let config = Config {
+            home: std::env::temp_dir().join(format!("delilah-reply-{}", uuid::Uuid::new_v4())),
+            ..crate::config::Config::test_defaults()
+        };
+        let app = AppState::new(Store::in_memory().await.unwrap(), config);
+        app.store
+            .create_project(&delilah_core::Project {
+                name: "web".into(),
+                path: "/w/web".into(),
+                kind: delilah_core::ProjectKind::Repo,
+                workflow: "project".into(),
+                settings: Default::default(),
+                preview_command: None,
+            })
+            .await
+            .unwrap();
+        app.store
+            .create_session(&SessionRecord {
+                id: "sh".into(),
+                task: "@web".into(),
+                kind: SessionKind::Shell,
+                label: "Terminal".into(),
+                primary: false,
+                closed: false,
+                read_only: false,
+                conversation: false,
+                step: None,
+            })
+            .await
+            .unwrap();
+        let Err(err) = reply(
+            State(app),
+            Path("sh".into()),
+            Json(Reply { text: "rm -rf ~".into() }),
+        )
+        .await
+        else {
+            panic!("a shell was answered")
+        };
+        assert_eq!(err.status, axum::http::StatusCode::CONFLICT);
     }
 
     #[tokio::test]

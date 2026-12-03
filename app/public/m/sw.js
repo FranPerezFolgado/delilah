@@ -3,6 +3,14 @@
 const SHELL = "delilah-shell-v1";
 const API = "delilah-api-v1";
 
+/** Answers that hold file contents or terminal/conversation text: never kept in the cache. */
+const SENSITIVE = /\/(file|terminal|conversation)(\/|$)/;
+
+// The page tells the worker the token is gone (unpair, 401): drop every cached API answer.
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "clear-api-cache") event.waitUntil(caches.delete(API));
+});
+
 self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (event) => {
@@ -39,7 +47,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          if (res.ok && !SENSITIVE.test(url.pathname)) {
             const copy = res.clone();
             caches.open(API).then((c) => c.put(req, copy));
           }

@@ -195,7 +195,7 @@ served, API needs a token.
 - [X] T075 [P] Playwright smoke `app/e2e/mobile.spec.ts` against a preview with mobile on: pair → answer a fake ask → card leaves Esperan
 - [X] T076 [P] Run quickstart §1–§4 end to end in a preview and fix what fails
 - [X] T077 [P] Update `docs/usage.md` (every mobile screen), `docs/status.md` (mobile built, voice pending), `docs/architecture.md` (`/m` entry, push, auth), `docs/decisions.md` (`/m` as a second Vite entry served from disk)
-- [ ] T078 Security + architecture review of the full diff (high risk: auth, contracts, migrations); one round of fixes
+- [X] T078 Security + architecture review of the full diff (high risk: auth, contracts, migrations); one round of fixes
 
 ---
 

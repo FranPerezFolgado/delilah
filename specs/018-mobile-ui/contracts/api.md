@@ -62,6 +62,8 @@ destructive-config or unclassified route → **403**. Exempt from the token: `GE
 | Method | Path | Body → Response |
 |---|---|---|
 | POST | `/api/v1/tasks` | existing + optional `base_branch` (and 016's `agent`); a device caller is logged with its name |
+| POST | `/api/v1/tasks/{key}/sessions`, `/api/v1/projects/{name}/sessions` | device: `kind: "shell"` → **403** (a shell runs commands on the Mac); a Claude session opened from a device is always read-only, whatever `read_only` asks (`allow-edits` is desktop-only) |
+| POST | `/api/v1/sessions/{id}/reply` | **409** for a shell session, for any caller |
 | POST | `/api/v1/tasks/{key}/attachments` | raw body with its `Content-Type` (png/jpeg/heic/webp by magic bytes, ≤ 10 MB) → `{path}`; 413 too big, 415 type, 409 no workspace yet |
 
 ## Existing routes used by the phone (class only, no shape change)

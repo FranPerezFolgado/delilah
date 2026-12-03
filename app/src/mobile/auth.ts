@@ -31,6 +31,12 @@ export function clearToken() {
   } catch {
     // nothing stored
   }
+  // The cached API answers belong to the old token: the worker drops them.
+  try {
+    navigator.serviceWorker?.controller?.postMessage({ type: "clear-api-cache" });
+  } catch {
+    // no worker
+  }
 }
 
 /** The token to send: the stored one, or the one kept in memory when storage is blocked. */

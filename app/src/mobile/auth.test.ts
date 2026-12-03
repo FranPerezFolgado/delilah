@@ -22,6 +22,13 @@ describe("token storage", () => {
     expect(getToken()).toBeNull();
   });
 
+  it("tells the service worker to drop its cached API answers", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("navigator", { serviceWorker: { controller: { postMessage } } });
+    clearToken();
+    expect(postMessage).toHaveBeenCalledWith({ type: "clear-api-cache" });
+  });
+
   it("survives blocked storage", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("blocked");

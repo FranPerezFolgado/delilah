@@ -22,16 +22,52 @@ function boot() {
     skipWaiting: () => {},
   };
   const src = readFileSync(new URL("../../public/m/sw.js", import.meta.url), "utf8");
-  new Function("self", "caches", "fetch", src)(self, {}, vi.fn());
+  const store = new Map<string, Map<string, unknown>>();
+  const cachesStub = {
+    keys: async () => [...store.keys()],
+    delete: async (k: string) => store.delete(k),
+    open: async (k: string) => {
+      const m = store.get(k) ?? new Map();
+      store.set(k, m);
+      return { put: async (r: { url: string }, v: unknown) => void m.set(r.url, v), match: async () => undefined };
+    },
+    match: async () => undefined,
+  };
+  const fetchStub = vi.fn(async () => ({ ok: true, clone: () => ({}) }));
+  new Function("self", "caches", "fetch", src)(self, cachesStub, fetchStub);
   const run = async (type: string, event: Record<string, unknown>) => {
     const waits: Promise<unknown>[] = [];
     handlers[type]({ ...event, waitUntil: (p: Promise<unknown>) => waits.push(p) });
     await Promise.all(waits);
   };
-  return { run, shown, clients, nav };
+  return { run, shown, clients, nav, store, handlers };
 }
 
 const pushOf = (p: object) => ({ data: { json: () => p } });
+
+describe("sw.js api cache", () => {
+  const get = async (h: Record<string, (e: unknown) => void>, path: string) => {
+    let p: Promise<unknown> = Promise.resolve();
+    h.fetch({
+      request: { method: "GET", url: `https://mac.tail.ts.net${path}` },
+      respondWith: (x: Promise<unknown>) => (p = x),
+    });
+    await p;
+    await new Promise((r) => setTimeout(r, 0));
+  };
+
+  it("never caches file, terminal or conversation answers, and clears the cache on request", async () => {
+    const { handlers, store, run } = boot();
+    await get(handlers, "/api/v1/tasks/P-1/file?path=a");
+    await get(handlers, "/api/v1/sessions/s/terminal");
+    await get(handlers, "/api/v1/sessions/s/conversation");
+    expect(store.get("delilah-api-v1")?.size ?? 0).toBe(0);
+    await get(handlers, "/api/v1/inbox");
+    expect(store.get("delilah-api-v1")?.size).toBe(1);
+    await run("message", { data: { type: "clear-api-cache" } });
+    expect(store.has("delilah-api-v1")).toBe(false);
+  });
+});
 
 describe("sw.js", () => {
   it("shows a push with its tag and an inbox url, and sets the badge", async () => {

@@ -21,8 +21,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-14 | 9 | 9A | done | 1 | d66f79e | fix 14F 3789030 | |
 | WP-15 | 9 | 9B | done | 1 | a75bb45 | |
 | WP-16 | 9 | 9C | done | 1 | 7f5c7d0 | |
-| WP-17 | 10 | 10A | implementing | 0 | | |
-| WP-18 | 10 | 10B | pending | 0 | | |
+| WP-17 | 10 | 10A | done | 2 | 8df13b6 | |
+| WP-18 | 10 | 10B | done | 0 | | |
 
 ## Open findings
 
@@ -57,3 +57,9 @@ Mode: format=markdown commits=yes autonomy=auto
 | 9b | security | MEDIUM | Lock.tsx:164 any 409 permanently drops the lock (mobile off, restart, expired ceremony, junk finish by token holder) | Lock.tsx:164 |
 | 9b | security | MEDIUM | passkey register_finish replaces an existing passkey without an assertion (token holder can lock owner out of the UI lock; not an access bypass) | passkey.rs:141 |
 | 9b | security | LOW | lock is UI-only (disclosed; copy "asked on opening" slightly over-promises); counter update not atomic; Cargo.lock adds 65 crates + 17 duplicate versions: run `cargo audit` | Lock.tsx, Cargo.lock |
+| 18 | architecture | MEDIUM | mac.rs has no row in docs/architecture.md | docs/architecture.md |
+| 18 | architecture | MEDIUM | route completeness test uses include_str!(api.rs): blind to sub-routers; build the list from the live router | auth/class.rs:240 |
+| 18 | architecture | MEDIUM | app/src/mobile/live.ts duplicates backoff/topic handling of app/src/live.ts | app/src/mobile/live.ts |
+| 18 | architecture | LOW | api<->auth cycle (move ApiError to crate::error); mixed AppState visibility; mobile.rs does settings + static serving; decisions 111-115 may clash after a rebase onto main | various |
+| 18 | security | MEDIUM | stolen token + Launch/Answer routes is equivalent to running an agent as the user; sockets outlive a revoke; say it plainly in docs | docs, ws |
+| 18 | security | LOW | local classification relies on no proxy marker + loopback Host; also check peer address | api.rs ~357 |
