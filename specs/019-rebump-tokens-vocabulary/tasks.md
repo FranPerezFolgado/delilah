@@ -9,9 +9,9 @@ Format: `- [ ] ID [P?] [Story] description with file path` — `[P]` = no shared
 
 ## Phase 1: Foundational — guards that parse both light blocks (blocks US1 and US2)
 
-- [ ] T001 Extend `src/tokens.test.ts` so the light block is found in both forms: `@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {…} }` and `:root[data-theme="light"] {…}` (replace `LIGHT_RE`, line ~11); add a test that both light blocks have identical declarations. Tests fail (RED) until T003.
-- [ ] T002 Extend `src/styles.test.ts` so the "no raw colours outside token blocks" scan treats both light blocks (and the dark `:root`) as token blocks; add `ALLOW` entry for any new selector needed.
-- [ ] T003 In `src/styles.css`, restructure the light tokens into the two identical blocks (media `:root:not([data-theme="dark"])` + `:root[data-theme="light"]`) with the current values; no colour change yet. T001–T002 go GREEN, the rest of the suite is unchanged.
+- [X] T001 Extend `src/tokens.test.ts` so the light block is found in both forms: `@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {…} }` and `:root[data-theme="light"] {…}` (replace `LIGHT_RE`, line ~11); add a test that both light blocks have identical declarations. Tests fail (RED) until T003.
+- [X] T002 Extend `src/styles.test.ts` so the "no raw colours outside token blocks" scan treats both light blocks (and the dark `:root`) as token blocks; add `ALLOW` entry for any new selector needed.
+- [X] T003 In `src/styles.css`, restructure the light tokens into the two identical blocks (media `:root:not([data-theme="dark"])` + `:root[data-theme="light"]`) with the current values; no colour change yet. T001–T002 go GREEN, the rest of the suite is unchanged.
 
 **Checkpoint**: `npx vitest run src/tokens.test.ts src/styles.test.ts` green. Commit: `refactor: split light tokens for the theme override (spec 019)`.
 

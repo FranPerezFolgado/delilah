@@ -15,8 +15,9 @@
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.4); --scrim: rgba(16, 17, 20, 0.55);
   color-scheme: dark;
 }
+/* Light is declared twice, identically: by OS preference unless dark is forced, and forced. */
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme="dark"]) {
     --bg: #f6f6f4; --side: #efefec; --panel: #ffffff; --card: #ffffff; --dialog: #ffffff; --hov: #ebebe8; --sel: #e3e4e8;
     --bd: #e3e3df; --bd2: #d2d2cd; --tx: #26272b; --tx-strong: #111214; --tx2: #55585e; --tx3: #6b6e75;
     --primary: #26272b; --primary-hov: #111214; --primary-tx: #ffffff; --focus: #2f6fd0;
@@ -32,6 +33,22 @@
     --shadow: 0 16px 40px rgba(20, 20, 30, 0.14); --scrim: rgba(30, 30, 35, 0.42);
     color-scheme: light;
   }
+}
+:root[data-theme="light"] {
+  --bg: #f6f6f4; --side: #efefec; --panel: #ffffff; --card: #ffffff; --dialog: #ffffff; --hov: #ebebe8; --sel: #e3e4e8;
+  --bd: #e3e3df; --bd2: #d2d2cd; --tx: #26272b; --tx-strong: #111214; --tx2: #55585e; --tx3: #6b6e75;
+  --primary: #26272b; --primary-hov: #111214; --primary-tx: #ffffff; --focus: #2f6fd0;
+  --wait: #c58a2a; --wait-bg: #fbf0dc; --wait-tx: #7a4d0b; --wait-on: #2a1a05;
+  --run: #2f6fd0; --run-bg: #e5eefc; --run-tx: #1d4f9c;
+  --pause: #6a55c9; --pause-bg: #eeeafb; --pause-tx: #4a3a9c;
+  --ok: #2f8a46; --ok-bg: #e3f3e7; --ok-tx: #1f6234;
+  --err: #c9433b; --err-bg: #fbe6e4; --err-tx: #9a2a23;
+  --neutral: #8a8d93; --neutral-bg: #ececea; --neutral-tx: #4a4d53;
+  --add-bg: #e3f3e7; --add-tx: #1f6234; --del-bg: #fbe6e4; --del-tx: #9a2a23; --hunk-bg: #e8eef9;
+  --term-bg: #ffffff; --term-tx: #26272b;
+  --sprite-skin: #e0ac7e; --sprite-hair: #5a3a1d;
+  --shadow: 0 16px 40px rgba(20, 20, 30, 0.14); --scrim: rgba(30, 30, 35, 0.42);
+  color-scheme: light;
 }
 
 /* Base: zero-specificity resets so any component class wins. */

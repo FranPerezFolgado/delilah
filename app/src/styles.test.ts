@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // Guards for styles.css and every co-located stylesheet (SC-001, SC-004, FR-001, FR-002):
-// no raw colour outside the two token blocks, none of the old token names, and the
+// no raw colour outside the token blocks, none of the old token names, and the
 // type / radius scale of contracts/ui.md.
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -18,13 +18,15 @@ const sheets = cssFiles(new URL("./", import.meta.url));
 const sources = import.meta.glob<string>("./**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
 
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
-const LIGHT_RE = /@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root\s*\{[^}]*\}\s*\}/;
+const LIGHT_MEDIA_RE =
+  /@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root:not\(\[data-theme="dark"\]\)\s*\{[^}]*\}\s*\}/;
+const LIGHT_FORCED_RE = /:root\[data-theme="light"\]\s*\{[^}]*\}/;
 const rel = (f: string) => f.replace(/^\.\//, "");
 
-/** A stylesheet without comments and, for styles.css, without the two token blocks. */
+/** A stylesheet without comments and, for styles.css, without the token blocks. */
 function body(file: string, raw: string): string {
   if (rel(file) !== "styles.css") return strip(raw);
-  let s = strip(raw).replace(LIGHT_RE, "");
+  let s = strip(raw).replace(LIGHT_MEDIA_RE, "").replace(LIGHT_FORCED_RE, "");
   s = s.replace(/:root\s*\{[^}]*--bg\s*:[^}]*\}/, "");
   return s;
 }
@@ -35,7 +37,7 @@ it("reads the stylesheets", () => {
 });
 
 describe("no raw colours", () => {
-  it("only the two token blocks of styles.css hold colour values", () => {
+  it("only the token blocks of styles.css hold colour values", () => {
     const bad: string[] = [];
     for (const [file, raw] of Object.entries(sheets)) {
       const m = body(file, raw).match(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g);

@@ -8,7 +8,10 @@ import { readFileSync } from "node:fs";
 const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 
 const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
-const LIGHT_RE = /@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root\s*\{([^}]*)\}\s*\}/;
+// Light lives twice (identical): under the OS preference unless dark is forced, and forced.
+const LIGHT_MEDIA_RE =
+  /@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root:not\(\[data-theme="dark"\]\)\s*\{([^}]*)\}\s*\}/;
+const LIGHT_FORCED_RE = /:root\[data-theme="light"\]\s*\{([^}]*)\}/;
 
 function parse(block: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -16,8 +19,10 @@ function parse(block: string): Record<string, string> {
   return out;
 }
 
-const lightBlock = src.match(LIGHT_RE)?.[1] ?? "";
-const darkBlock = [...src.replace(LIGHT_RE, "").matchAll(/:root\s*\{([^}]*)\}/g)]
+const lightMediaBlock = src.match(LIGHT_MEDIA_RE)?.[1] ?? "";
+const lightForcedBlock = src.match(LIGHT_FORCED_RE)?.[1] ?? "";
+const lightBlock = lightMediaBlock;
+const darkBlock = [...src.replace(LIGHT_MEDIA_RE, "").replace(LIGHT_FORCED_RE, "").matchAll(/:root\s*\{([^}]*)\}/g)]
   .map((m) => m[1])
   .find((b) => /--bg\s*:/.test(b)) ?? "";
 const THEMES: Record<string, Record<string, string>> = {
@@ -96,8 +101,15 @@ describe("v2 tokens", () => {
     expect(stale).toEqual([]);
   });
 
+  it("both light blocks exist and declare identical tokens", () => {
+    expect(lightMediaBlock).not.toBe("");
+    expect(lightForcedBlock).not.toBe("");
+    expect(parse(lightForcedBlock)).toEqual(parse(lightMediaBlock));
+  });
+
   it("declares color-scheme in each block", () => {
     expect(darkBlock).toMatch(/color-scheme:\s*dark/);
     expect(lightBlock).toMatch(/color-scheme:\s*light/);
+    expect(lightForcedBlock).toMatch(/color-scheme:\s*light/);
   });
 });
