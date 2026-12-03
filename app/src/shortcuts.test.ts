@@ -31,3 +31,18 @@ describe("toggle-sidebar", () => {
     expect(EN["Plegar barra lateral"]).toBeTruthy();
   });
 });
+
+describe("command-palette", () => {
+  it("is in the General group, bound to Mod+K", () => {
+    const a = ACTIONS.find((x) => x.id === "command-palette");
+    expect(a?.group).toBe("General");
+    expect(a?.label).toBe("Abrir la paleta de comandos");
+    expect(DEFAULTS["command-palette"]).toBe("Mod+K");
+  });
+
+  it("fires on the default key and collides with no other default", () => {
+    expect(actionFor(key({ ...mod, key: "k", code: "KeyK" }))).toBe("command-palette");
+    const combos = ACTIONS.map((a) => a.default);
+    expect(new Set(combos).size).toBe(combos.length);
+  });
+});

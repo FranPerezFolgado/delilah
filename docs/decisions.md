@@ -1046,4 +1046,44 @@ second screen with another scale it may be off; the icon's click that takes the 
 focus is told apart from a new click by a 400 ms window; `tauri dev` runs unbundled, so macOS
 may not show its notifications (the pop-up does not depend on them).
 
+**111. CI checks on PRs only; `main` just fills the cache (2026-12-01).** Amends 85. The jobs of
+`ci.yml` run on PRs; the `closed` event runs none and only cancels, through a concurrency group
+per PR number, what the PR still has running. A push to `main` compiles without running tests
+(one job per OS; the desktop shell too when it changes), under the same cache keys the PR jobs
+use. Dependabot runs monthly, with at most two open PRs per ecosystem. *Why:* every merge ran
+the whole suite again while the merged PR's own run kept going, and six macOS jobs per PR queue
+behind each other. *Ruled out:* no run at all on `main` (a PR only reads caches saved on its own
+branch or on `main`, so each would compile from cold). *Known limits:* two PRs that pass apart
+but break a test together are only caught by the next PR's run; requiring branches to be up to
+date before merging would close that gap (a repository setting, not enabled).
+
 **111. Theme override by `data-theme`, a `localStorage` mirror and `--ctl` (2026-12-03, spec 019).** Settings has a theme selector (Auto, Light, Dark). Forcing a theme sets `data-theme` on `<html>`; Auto removes it and `prefers-color-scheme` decides, so the light tokens are written twice (media query guarded by `:not([data-theme="dark"])`, and `[data-theme="light"]`). The daemon preference `theme` is the source of truth and wins over the `localStorage` mirror `delilah.theme`, which exists only so the attribute is set before the first paint. The menu bar pop-up is a webview of the same origin (`index.html#tray`), so it reads the same mirror and needs no Tauri event (inferred from the code, not run natively). Control borders use a new token `--ctl` (3:1 on every surface, WCAG 1.4.11) instead of the decorative `--bd2`; light `--tx3`, `--wait` and `--neutral` were darkened to pass, and light `--wait-on` is `#140c00` because white gives 4.20:1. Unified wording applies to labels only ("In my folder", merge and workspace words); descriptive prose that says "tu checkout" / "your checkout" is left as is. *Ruled out:* a Tauri event for the theme (not needed, same origin); recolouring `--bd2` (it would make every card border heavy).
+
+**112. A generic Resizer, with the tree as an adapter (2026-12-03).** `Resizer`
+(`app/src/components/ui`) takes the direction the panel grows (`grows: "left" | "right"`), its
+limits and its strings, and works by drag, arrow keys (16 px, 48 with Shift), Home/End and
+double-click reset, without re-rendering per pointer move (one commit on release). `TreeResizer`
+is the adapter for the project tree: it keeps today's strings and the stored key
+`delilah.tree-width` (value `String(Math.round(width))`, valid only within the limits), so
+widths already saved still load. *Why:* the sidebar (spec A) grows the other way and needs the
+same behaviour. *Ruled out:* separate components per side; deriving the direction from the text
+direction (the app has no RTL). *Known limit:* the sidebar still has its own handle until spec A.
+
+**113. The update notice is a disclosure, not a dialog (2026-12-03).** It holds actions but does
+not block, and the app behind it stays usable, so it is a `role="group"` with Escape returning
+focus to its pill. A test greps `app/src` and allows `role="dialog"` only in `ui/Dialog.tsx`,
+so every dialog gets the focus trap and focus return. *Ruled out:* a modal for a status chip.
+*Known limit:* the grep misses overlays with no role.
+
+**114. A command registry, and ⌘K apart from ⌘P (2026-12-03).** `registerCommand({ id, label,
+hint?, run, keywords? })` returns an unregister function (a duplicate id replaces the previous
+one); `useCommands` reads them, and a React feature registers in an effect so its commands live
+only while it does. ⌘K is a new palette over commands and tasks; ⌘P stays QuickOpen (files).
+The label scorer folds accents. Other open modals block ⌘K. *Known limits:* the built-in
+commands register only while the palette is open; ids are free strings (namespace them); a user
+who bound Mod+K to another action gets a silent clash (first match wins).
+
+**115. ⌘K passes through the terminal pane (2026-12-03).** `TerminalPane` hands the combo back
+to the app, as it does for ⌘P. *Why:* a palette that does not open where the agent runs would
+fail where it is most wanted. *Cost:* terminals that clear the screen with ⌘K lose that key;
+rebind it in Settings → Shortcuts.

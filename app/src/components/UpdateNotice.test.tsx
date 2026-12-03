@@ -125,6 +125,43 @@ describe("UpdateNotice", () => {
 
   it("has an accessible pill", () => {
     setup({ kind: "available", version: "1.2.0", notes: "" });
-    expect(screen.getByRole("button", { name: "Delilah 1.2.0 disponible" }).getAttribute("aria-haspopup")).toBe("dialog");
+    const pill = screen.getByRole("button", { name: "Delilah 1.2.0 disponible" });
+    expect(pill.getAttribute("aria-haspopup")).toBeNull();
+    expect(pill.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("the panel is a labelled group, not a dialog", () => {
+    setup({ kind: "available", version: "1.2.0", notes: "" });
+    open();
+    const g = screen.getByRole("group", { name: "Delilah 1.2.0 disponible" });
+    expect(g.className).toContain("un-panel");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Escape closes the panel and returns focus to the pill", () => {
+    setup({ kind: "available", version: "1.2.0", notes: "" });
+    open();
+    screen.getByText("Actualizar").focus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByText("Actualizar")).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector(".un-pill"));
+  });
+
+  it("Escape leaves the panel alone while a modal dialog is open", () => {
+    setup({ kind: "available", version: "1.2.0", notes: "" });
+    open();
+    const modal = document.createElement("div");
+    modal.setAttribute("aria-modal", "true");
+    document.body.appendChild(modal);
+    fireEvent.keyDown(document, { key: "Escape" });
+    modal.remove();
+    expect(screen.queryByText("Actualizar")).not.toBeNull();
+  });
+
+  it("an outside mousedown still closes the panel", () => {
+    setup({ kind: "available", version: "1.2.0", notes: "" });
+    open();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("group")).toBeNull();
   });
 });

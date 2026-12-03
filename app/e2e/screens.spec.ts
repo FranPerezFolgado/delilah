@@ -514,6 +514,55 @@ for (const theme of THEMES) {
   });
 }
 
+// ---------- Resizable panels: the file tree, a dialog and the command palette ----------
+
+const RESIZER_SCREENS = ["TareaArbol", "Dialogo", "Paleta", "Paleta-filtrada", "Paleta-vacia"];
+
+for (const theme of THEMES) {
+  test(`arbol, dialogo y paleta (${theme.suffix})`, async ({ browser, env }) => {
+    test.skip(ONLY.length > 0 && !RESIZER_SCREENS.some((n) => ONLY.includes(n)), "not in DELILAH_SCREENS_ONLY");
+    test.setTimeout(120_000);
+    const { ctx, page } = await open(browser, env, theme);
+
+    // The task screen with the file tree open
+    await openTask(page, K.live);
+    await page.getByRole("tab", { name: "Tarea", exact: true }).click();
+    const tree = page.getByRole("complementary", { name: "Archivos del workspace" });
+    if (!(await tree.isVisible())) await page.getByRole("button", { name: "Árbol de archivos" }).first().click();
+    await expect(tree).toBeVisible();
+    await shot(page, "TareaArbol", theme);
+
+    // A dialog: the delete confirmation, cancelled (the backlog group starts folded)
+    if (!(await row(page, K.backlogPty).isVisible())) await nav(page).getByRole("button", { name: /^Backlog · 2/ }).click();
+    await row(page, K.backlogPty).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Eliminar tarea…" }).click();
+    const del = page.getByRole("dialog", { name: `¿Eliminar ${K.backlogPty}?` });
+    await expect(del).toBeVisible();
+    await shot(page, "Dialogo", theme);
+    await del.getByRole("button", { name: "Cancelar" }).click();
+    await expect(del).toBeHidden();
+
+    // The command palette: empty query, filtered, and a query with no match
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.getByRole("dialog", { name: "Paleta de comandos" });
+    await expect(palette).toBeVisible();
+    const input = palette.getByRole("combobox");
+    await expect(palette.getByRole("option").first()).toBeVisible();
+    await shot(page, "Paleta", theme);
+
+    await input.fill("aju");
+    await expect(palette.getByRole("option").first()).toContainText("Ajustes");
+    await shot(page, "Paleta-filtrada", theme);
+
+    await input.fill("zzzqxjw");
+    await expect(palette.getByRole("option")).toHaveCount(0);
+    await shot(page, "Paleta-vacia", theme);
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+    await ctx.close();
+  });
+}
+
 // ---------- Playground: the floors, with demo activity ----------
 
 type DemoSession = { id: string; task: string; kind: string; label: string; live: boolean; state: string | null };

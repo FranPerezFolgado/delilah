@@ -38,7 +38,9 @@ Clippy warnings are errors: the same checks run in three places.
 
 - **Implementers** (`/orchestrate`): `.claude/verify.sh` runs them for the files an agent changed
   (only the touched crates; `vitest related` for the UI) and sends the agent back while they fail.
-- **CI** (`.github/workflows/`): `ci.yml` on every PR and push to `main`, as parallel jobs:
+- **CI** (`.github/workflows/`): the checks run on PRs only; closing or merging a PR cancels
+  what it still has running, and a push to `main` only compiles, to fill the Rust cache the
+  PRs read ([#111](decisions.md)). `ci.yml` runs as parallel jobs:
   fmt (workspace and Tauri crate) and the web UI on Linux; clippy (with the install script's
   shellcheck and `scripts/test-install.sh`), the tests (`cargo nextest`, split in three shards)
   and `scripts/e2e.sh api` on macOS; `scripts/e2e.sh ui` on Linux.
@@ -275,6 +277,7 @@ makes a copy, named after the version in the marker. To go back:
 - **Notifications in dev builds** are sent as Terminal, and clicking one does not bring the app forward (Tauri reports no clicks).
 - **Hot reload:** after changing the shell, restart `tauri dev`. A stale dev app once made ⌘P look broken.
 - **No updater in dev builds:** it runs only in release builds (`cfg(not(debug_assertions))` in the shell, `!import.meta.env.DEV` in the UI), so `tauri dev` and previews never check for or offer updates.
+- **Images in the release build:** Vite inlines small images (under 4 KB) as `data:` URLs, and the shell's CSP (`connect-src 'self' …`) does not let `fetch` read those. `npm run dev` serves ordinary URLs, so the same `fetch` works there and fails only in the installed app (the menu bar icon was missing in 1.7.0 for this reason). Decode `data:` URLs by hand, as `trayIconBytes` does, and check anything native in the installed build, not only in a preview.
 - **Jira:** the site field wants the site root, not a board URL; `site_root()` normalises it, and HTML answers are reported as errors.
 - **Vitest stale cache:** after adding a file under `app/src/i18n/en/`, run `rm -rf app/node_modules/.vitest-cache`; `--no-cache` does not bypass it and `i18n/coverage.test.ts` would fail on texts that do have an entry.
 - **Pixtuoid art:** `app/src/playground/art/pixtuoid.ts` is generated; regenerate it with `scripts/port-pixtuoid.py` against the pinned commit in `CREDITS.md`, never by hand.

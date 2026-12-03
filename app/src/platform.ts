@@ -234,6 +234,14 @@ export function setTray(model: TrayModel, onPick: (target: TrayTarget) => void):
   return trayQueue;
 }
 
+/** The PNG behind an imported icon. Vite inlines small images as `data:` URLs in the build,
+ *  and the app's CSP (`connect-src`) does not let `fetch` read those; in `npm run dev` it is
+ *  an ordinary URL. */
+export async function trayIconBytes(url: string): Promise<Uint8Array> {
+  if (url.startsWith("data:")) return Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+  return new Uint8Array(await (await fetch(url)).arrayBuffer());
+}
+
 async function drawTray(model: TrayModel, onPick: (target: TrayTarget) => void): Promise<void> {
   // Same lines, state and count: nothing to redraw.
   const signature = JSON.stringify([model.state, model.count, model.tooltip, model.sections.map((s) => [s.title, s.more, s.entries.map((e) => e.label)])]);
@@ -260,7 +268,7 @@ async function drawTray(model: TrayModel, onPick: (target: TrayTarget) => void):
   items.push({ item: "Quit", text: t("Salir de Delilah") });
   const menu = await Menu.new({ items });
 
-  const icon = new Uint8Array(await (await fetch(TRAY_ICONS[model.state])).arrayBuffer());
+  const icon = await trayIconBytes(TRAY_ICONS[model.state]);
   const title = model.count > 0 ? String(model.count) : null;
   if (!tray) {
     // A left click opens the popover (TrayWindow.tsx); the right click, this menu.

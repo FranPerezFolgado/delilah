@@ -16,7 +16,8 @@ export type ActionId =
   | "view-jira"
   | "view-projects"
   | "view-playground"
-  | "toggle-sidebar";
+  | "toggle-sidebar"
+  | "command-palette";
 
 export interface ActionDef {
   id: ActionId;
@@ -40,6 +41,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "view-jira", label: "Abrir Jira", group: "General", default: "Mod+2" },
   { id: "view-projects", label: "Abrir Proyectos", group: "General", default: "Mod+3" },
   { id: "view-playground", label: "Abrir el Playground", group: "General", default: "Mod+4" },
+  { id: "command-palette", label: "Abrir la paleta de comandos", group: "General", default: "Mod+K" },
   { id: "toggle-sidebar", label: "Plegar barra lateral", group: "Ventana", default: "Mod+\\" },
 ];
 

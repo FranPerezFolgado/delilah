@@ -496,3 +496,45 @@ describe("InboxView pr-autofix", () => {
     expect(screen.getAllByText("CI autofix gave up after 3 attempts").length).toBeGreaterThan(0);
   });
 });
+
+describe("InboxView list focus", () => {
+  const mk = (id: string, task = "PROJ-1"): InboxItem => ({ ...item, id, task, title: task });
+  const list = (items: InboxItem[]) => (
+    <InboxView items={items} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />
+  );
+  const options = () => screen.getAllByRole("option") as HTMLElement[];
+  const abc = [mk("a"), mk("b"), mk("c")];
+
+  it("keeps focus on the same row when a refresh reorders the items", () => {
+    const { rerender } = render(list(abc));
+    options()[1].focus();
+    const focusedText = options()[1].textContent;
+    rerender(list([abc[2], abc[1], abc[0]]));
+    expect(document.activeElement).toBe(options()[1]);
+    expect(document.activeElement!.textContent).toBe(focusedText);
+    expect(options().map((o) => o.getAttribute("aria-selected"))).toBeDefined();
+  });
+
+  it("moves focus to the next row when the focused one disappears", () => {
+    const { rerender } = render(list([{ ...abc[0], text: "one" }, { ...abc[1], text: "two" }, { ...abc[2], text: "three" }]));
+    options()[1].focus();
+    rerender(list([{ ...abc[0], text: "one" }, { ...abc[2], text: "three" }]));
+    expect(document.activeElement).toBe(options()[1]);
+    expect(document.activeElement!.textContent).toContain("three");
+  });
+
+  it("moves focus to the previous row when the last one disappears", () => {
+    const { rerender } = render(list([{ ...abc[0], text: "one" }, { ...abc[1], text: "two" }]));
+    options()[1].focus();
+    rerender(list([{ ...abc[0], text: "one" }]));
+    expect(document.activeElement).toBe(options()[0]);
+  });
+
+  it("moves focus to main when the only row disappears and the list unmounts", () => {
+    const shell = (items: InboxItem[]) => <main>{list(items)}</main>;
+    const { rerender, container } = render(shell([abc[0]]));
+    options()[0].focus();
+    rerender(shell([]));
+    expect(document.activeElement).toBe(container.querySelector("main"));
+  });
+});

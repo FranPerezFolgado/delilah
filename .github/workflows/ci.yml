@@ -1,4 +1,5 @@
-# The same checks as "Stack & checks" in CLAUDE.md, on every PR and on main, as parallel jobs.
+# The same checks as "Stack & checks" in CLAUDE.md, on every PR, as parallel jobs. A push to
+# main only compiles, to fill the Rust cache the PRs read (decision 111).
 # The Rust jobs that build the workspace run on macOS: the daemon has macOS-only code
 # (cfg(target_os = "macos")) and its tests rely on macOS behaviour (/bin/zsh, cp flags,
 # process reaping), so ~10 of them fail on Linux. fmt, the web UI and the UI e2e run on Linux.
@@ -6,6 +7,8 @@ name: CI
 
 on:
   pull_request:
+    # `closed` runs no job: it only cancels what the PR still has running.
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
 
@@ -13,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -22,6 +25,7 @@ env:
 jobs:
   fmt:
     name: Rust fmt
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +37,7 @@ jobs:
 
   clippy:
     name: Rust clippy
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +45,8 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # On macOS, where the installer runs; quick, so it shares the clippy job.
       - name: Install script (shellcheck and tests)
@@ -50,6 +57,7 @@ jobs:
 
   test:
     name: Rust tests (${{ matrix.shard }}/3)
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -58,10 +66,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # The shards build the same thing: one cache for all of them.
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: macos-test
+          shared-key: macos
       - uses: taiki-e/install-action@nextest
       # The suite is CPU-bound (git subprocesses) and saturates one 3-core macOS runner, so it is
       # split in three. The crates have no doc tests, so `cargo test --doc` is not needed.
@@ -69,6 +76,7 @@ jobs:
 
   web:
     name: Web UI
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -86,20 +94,26 @@ jobs:
 
   e2e-api:
     name: E2E API/CLI
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos
       - run: scripts/e2e.sh api
 
   e2e-ui:
     name: E2E UI
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -119,3 +133,30 @@ jobs:
           name: playwright-report
           path: app/playwright-report/
           retention-days: 7
+
+  # Caches saved on main are the only ones every PR can read. No tests: it also tells
+  # when two merged PRs no longer compile together.
+  cache:
+    name: Build cache (${{ matrix.key }})
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: macos, os: macos-latest }
+          - { key: linux, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ matrix.key }}
+      - if: matrix.key == 'macos'
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace --no-run
+      - run: cargo build -p delilah-daemon -p delilah-cli -p delilah-e2e
+      - run: cargo test -p delilah-e2e --features e2e --no-run

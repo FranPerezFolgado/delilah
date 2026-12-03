@@ -391,3 +391,43 @@ describe("Sidebar parent tasks and subtasks", () => {
     expect(container.querySelector(".sb-subtasks")).toBeNull();
   });
 });
+
+describe("Sidebar task list focus", () => {
+  const props = (tasks: Task[]) => ({
+    view: "tasks" as const, onView: () => {}, tasks, projects: [web], sessions: [], selected: null,
+    onSelect: () => {}, onOpenSession: () => {}, onAsk: () => {}, onIdea: () => {}, onOpenIdeas: () => {},
+    onDelete: () => {}, onDone: () => {}, onToggleRail: () => {}, waiting: 0,
+  });
+  const rowOf = (c: HTMLElement, key: string) =>
+    [...c.querySelectorAll<HTMLElement>(".sb-taskrow")].find((r) => r.querySelector(".sb-key")?.textContent === key)!;
+  const three = [task("A-1", { type: "running" }), task("A-2", { type: "running" }), task("A-3", { type: "running" })];
+
+  it("keeps focus on the same task when a refresh reorders the rows", () => {
+    const { container, rerender } = render(<Sidebar {...props(three)} />);
+    rowOf(container, "A-2").focus();
+    rerender(<Sidebar {...props([three[2], three[1], three[0]])} />);
+    expect(document.activeElement).toBe(rowOf(container, "A-2"));
+  });
+
+  it("moves focus to the next row when the focused one disappears", () => {
+    const { container, rerender } = render(<Sidebar {...props(three)} />);
+    rowOf(container, "A-2").focus();
+    rerender(<Sidebar {...props([three[0], three[2]])} />);
+    expect(document.activeElement).toBe(rowOf(container, "A-3"));
+  });
+
+  it("moves focus to the previous row when the last one disappears", () => {
+    const { container, rerender } = render(<Sidebar {...props(three)} />);
+    rowOf(container, "A-3").focus();
+    rerender(<Sidebar {...props([three[0], three[1]])} />);
+    expect(document.activeElement).toBe(rowOf(container, "A-2"));
+  });
+
+  it("moves focus to the container when the only row disappears", () => {
+    const { container, rerender } = render(<Sidebar {...props([three[0]])} />);
+    rowOf(container, "A-1").focus();
+    rerender(<Sidebar {...props([])} />);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(container.contains(document.activeElement)).toBe(true);
+  });
+});

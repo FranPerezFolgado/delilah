@@ -834,6 +834,19 @@ describe("TaskScreen at 1280 (tree hidden below 1300)", () => {
     expect(r.container.querySelector(".tscreen")!.className).toContain("with-tree");
   });
 
+  it("leaves focus on the tree toggle when the tree hides with the resizer focused", () => {
+    narrow(false);
+    const r = screenFor();
+    const handle = r.container.querySelector<HTMLElement>('[role="separator"]')!;
+    handle.focus();
+    expect(document.activeElement).toBe(handle);
+    act(() => {
+      window.dispatchEvent(new Event("delilah:toggle-tree"));
+    });
+    expect(r.container.querySelector(".tscreen")!.className).not.toContain("with-tree");
+    expect(document.activeElement).toBe(r.getByRole("button", { name: "Árbol de archivos" }));
+  });
+
   it("shows the tree on a wide window", () => {
     narrow(false);
     expect(screenFor().container.querySelector(".tscreen")!.className).toContain("with-tree");

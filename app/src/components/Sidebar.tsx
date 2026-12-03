@@ -1,13 +1,44 @@
-import { Fragment, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type FocusEvent, type RefObject } from "react";
 import { taskKind, type Project, type PrSummary, type Session, type Task } from "../api";
 import { keyOf, type ActionId } from "../shortcuts";
 import { ConfirmDialog, Count, Icon, IconButton, type IconName, Menu, Row } from "./ui";
+import { focusProgrammatically } from "./ui/focus";
 import { PrBadge } from "./PrBadge";
 import { sessionDot, statusOf } from "../vocab";
 import { t, tn } from "../i18n";
 import "./Sidebar.css";
 
 export type View = "inbox" | "board" | "tasks" | "jira" | "projects" | "playground" | "settings";
+
+/** Keeps focus inside a keyed list across refreshes: if the focused `[data-key]` row goes away, focus moves to the next row, else the previous, else `root`. */
+function useKeptFocus(root: RefObject<HTMLElement | null>) {
+  const seen = useRef<{ keys: string[]; focused: string | null }>({ keys: [], focused: null });
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const rows = [...el.querySelectorAll<HTMLElement>("[data-key]")];
+    const keys = rows.map((r) => r.dataset.key!);
+    const s = seen.current;
+    const lost = s.focused !== null && !keys.includes(s.focused);
+    if (lost && (!document.activeElement || document.activeElement === document.body)) {
+      const at = s.keys.indexOf(s.focused!);
+      const near = s.keys.slice(at + 1).find((k) => keys.includes(k)) ?? s.keys.slice(0, at).reverse().find((k) => keys.includes(k));
+      focusProgrammatically(rows.find((r) => r.dataset.key === near) ?? el);
+    }
+    if (lost) s.focused = null;
+    s.keys = keys;
+  });
+  return {
+    onFocus: (e: FocusEvent<HTMLElement>) => {
+      const key = (e.target as HTMLElement).closest<HTMLElement>("[data-key]")?.dataset.key;
+      if (key) seen.current.focused = key;
+    },
+    // A real blur (focus went elsewhere) forgets the row; a removed row fires none.
+    onBlur: (e: FocusEvent<HTMLElement>) => {
+      if ((e.target as HTMLElement).isConnected && e.relatedTarget) seen.current.focused = null;
+    },
+  };
+}
 
 interface Props {
   view: View;
@@ -86,6 +117,8 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
   const [collapsed, toggle] = useRememberedSet(COLLAPSED_KEY);
   const [openBacklogs, toggleBacklog] = useRememberedSet(OPEN_BACKLOGS_KEY);
   const [foldedSubtasks, toggleSubtasks] = useRememberedSet(FOLDED_SUBTASKS_KEY);
+  const navRef = useRef<HTMLElement>(null);
+  const keptFocus = useKeptFocus(navRef);
   const [filter, setFilter] = useState("");
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const q = filter.trim().toLowerCase();
@@ -131,6 +164,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
           >
             <Row
               className="sb-row sb-taskrow"
+              data-key={task.key}
               current={selected === task.key}
               aria-label={`${task.key} · ${task.title}`}
               onClick={() => onSelect(task.key)}
@@ -282,7 +316,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
   }
 
   return (
-    <nav className="sidebar" aria-label={t("Navegación")}>
+    <nav className="sidebar" aria-label={t("Navegación")} ref={navRef} {...keptFocus}>
       {navItems.map((n) => (
         <Row
           key={n.view}
