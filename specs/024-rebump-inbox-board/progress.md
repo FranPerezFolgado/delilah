@@ -29,3 +29,5 @@ Mode: format=html commits=yes autonomy=auto
 | 2 | architecture | MEDIUM | Stale doc comment on `is_blocking` (inbox.rs ~:203); phase 3 `needsYou.ts` must import `NEEDS_YOU`, not redeclare | inbox.rs |
 | 2 | architecture | LOW | `blocking`/`needs_you` are methods, `life` a free fn: pick one style; plan decision 1 says notice_kind() reads the table but it is unchanged | inbox_policy.rs |
 | 2 | contract | LOW | TS `InboxKind` lacks ParentTaskLive/ParentTaskReady (pre-existing); unknown-kind-as-notice client test still needed | api.ts |
+| 3 | spec-compliance | MEDIUM | "Listo para revisar" summary is the daemon notice text, not the agent's own summary; item carries no checks data (green icon dropped). Follow-up: carry CI state and the agent summary on the item | InboxView.tsx |
+| 3 | spec-compliance | MEDIUM | suggest-review and review share the "Listo para revisar" label | InboxView.tsx |
