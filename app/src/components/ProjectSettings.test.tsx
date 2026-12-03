@@ -46,7 +46,22 @@ describe("ProjectSettings", () => {
     expect(document.querySelector("[role=dialog][aria-modal=true]")).not.toBeNull();
     expect(document.querySelector("[role=dialog]")?.textContent).toContain("Dónde trabaja por defecto");
     expect(radios(container).length).toBe(2);
-    expect(document.querySelectorAll(".ps-help").length).toBe(8);
+    expect(document.querySelectorAll(".ps-help").length).toBe(9);
+  });
+
+  it("templates are added, edited, removed and saved", async () => {
+    const put = vi.spyOn(api, "updateProjectSettings").mockResolvedValue(repo);
+    vi.spyOn(api, "updateProject").mockResolvedValue(repo);
+    render(<ProjectSettings project={repo} onClose={() => {}} onSaved={() => {}} />);
+    fireEvent.click(document.querySelector("button[name=template-add]")!);
+    fireEvent.change(document.querySelector("input[name=template-name-0]")!, { target: { value: "Bug" } });
+    fireEvent.change(document.querySelector("textarea[name=template-text-0]")!, { target: { value: "Fix it" } });
+    fireEvent.click(document.querySelector("button[name=template-add]")!);
+    fireEvent.click(document.querySelector("button[name=template-remove-1]")!);
+    expect(document.querySelector("input[name=template-name-1]")).toBeNull();
+    fireEvent.submit(form());
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    expect(put.mock.calls[0][1].templates).toEqual([{ name: "Bug", text: "Fix it" }]);
   });
 
   it("the preview command is saved on the project, so saving makes two calls", async () => {

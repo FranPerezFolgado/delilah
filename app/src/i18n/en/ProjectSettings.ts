@@ -26,4 +26,9 @@ export const EN: Record<string, string> = {
   "Rebase": "Rebase",
   "Cómo se fusiona la PR de una tarea padre. Si el repositorio no lo permite, se usa el que permita.":
     "How a parent task's PR is merged. If the repository doesn't allow it, the one it allows is used.",
+  "Plantillas de tarea": "Task templates",
+  "Nombre de la plantilla": "Template name",
+  "Texto de la plantilla": "Template text",
+  "Añadir plantilla": "Add template",
+  "Textos de arranque que el móvil ofrece al escribir una tarea. Hasta 20.": "Starting texts the phone offers when writing a task. Up to 20.",
 };

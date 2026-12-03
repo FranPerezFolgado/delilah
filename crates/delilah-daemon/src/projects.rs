@@ -389,6 +389,76 @@ pub async fn skills(
     Ok(Json(list))
 }
 
+/// The most branches `GET /projects/{name}/branches` lists.
+const MAX_BRANCHES: usize = 200;
+
+#[derive(Debug, serde::Serialize, PartialEq, Eq)]
+pub struct BranchList {
+    pub default: String,
+    pub branches: Vec<String>,
+}
+
+/// The branches a task can start from: local ones and `origin`'s, without the remote
+/// prefix, the default first, then alphabetical, at most [`MAX_BRANCHES`].
+pub(crate) fn list_branches(dir: &std::path::Path) -> Result<BranchList, String> {
+    let git = |args: &[&str]| -> Result<String, String> {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .map_err(|e| e.to_string())?;
+        match out.status.success() {
+            true => Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()),
+            false => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+        }
+    };
+    let refs = git(&[
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/heads",
+        "refs/remotes/origin",
+    ])?;
+    let mut names: Vec<String> = refs
+        .lines()
+        .filter_map(|r| {
+            r.strip_prefix("refs/heads/")
+                .or_else(|| r.strip_prefix("refs/remotes/origin/"))
+        })
+        .filter(|n| *n != "HEAD")
+        .map(String::from)
+        .collect();
+    names.sort();
+    names.dedup();
+    let default = git(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
+        .ok()
+        .and_then(|r| r.strip_prefix("origin/").map(String::from))
+        .filter(|d| names.contains(d))
+        .or_else(|| git(&["branch", "--show-current"]).ok().filter(|b| !b.is_empty()))
+        .or_else(|| names.first().cloned())
+        .unwrap_or_default();
+    names.retain(|n| *n != default);
+    names.insert(0, default.clone());
+    names.truncate(MAX_BRANCHES);
+    Ok(BranchList {
+        default,
+        branches: names,
+    })
+}
+
+/// `GET /api/v1/projects/{name}/branches`: where a new task can branch from.
+pub async fn branches(
+    State(app): State<AppState>,
+    axum::extract::Path(name): axum::extract::Path<String>,
+) -> Result<Json<BranchList>, ApiError> {
+    let project = app.store.project(&name).await?;
+    let list = tokio::task::spawn_blocking(move || list_branches(&project.path))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?
+        .map_err(ApiError::unprocessable)?;
+    Ok(Json(list))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct SuggestRequest {
     pub key: String,
@@ -705,6 +775,60 @@ mod tests {
             .find(|p| p["name"] == name)
             .unwrap()
             .clone()
+    }
+
+    #[tokio::test]
+    async fn templates_are_saved_and_validated() {
+        let env = env().await;
+        let mut settings = project(&env, "svc-orders").await["settings"].clone();
+        settings["templates"] = json!([{"name": "Bug", "text": "Fix it"}]);
+        let (status, body) = put(&env, "svc-orders", settings.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(project(&env, "svc-orders").await["settings"]["templates"][0]["name"], "Bug");
+        settings["templates"] = json!([{"name": "", "text": "x"}]);
+        let (status, body) = put(&env, "svc-orders", settings).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["fields"][0]["field"], "templates[0].name");
+        std::fs::remove_dir_all(&env.dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn branches_lists_the_default_first() {
+        let env = env().await;
+        let uri = "/api/v1/projects/svc-orders/branches";
+        let (status, body) = call(&env.app, Request::get(uri).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK);
+        let list = body["branches"].as_array().unwrap();
+        assert!(!list.is_empty() && list.len() <= 200);
+        assert_eq!(list[0], body["default"]);
+        assert!(!body["default"].as_str().unwrap().is_empty());
+        let (status, _) = call(
+            &env.app,
+            Request::get("/api/v1/projects/nope/branches")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        std::fs::remove_dir_all(&env.dir).unwrap();
+    }
+
+    #[test]
+    fn list_branches_puts_the_default_first_and_hides_the_remote_prefix() {
+        let dir = std::env::temp_dir().join(format!("delilah-br-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let g = |args: &[&str]| {
+            let o = Command::new("git").arg("-C").arg(&dir).args(args).output().unwrap();
+            assert!(o.status.success(), "{args:?}");
+        };
+        g(&["init", "-q", "-b", "trunk"]);
+        g(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]);
+        g(&["branch", "alpha"]);
+        g(&["update-ref", "refs/remotes/origin/zeta", "HEAD"]);
+        let list = crate::projects::list_branches(&dir).unwrap();
+        assert_eq!(list.default, "trunk");
+        assert_eq!(list.branches, ["trunk", "alpha", "zeta"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]

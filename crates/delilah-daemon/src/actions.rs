@@ -48,6 +48,28 @@ pub async fn done(
     Ok(Json(task))
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct StopAll {
+    pub stopped: usize,
+}
+
+/// `POST /api/v1/sessions/stop-all`: stops the turn of every Claude session that is
+/// working, each through the same path as its own Detener (`conversation::stop`). One
+/// that cannot be stopped (closed, gone meanwhile) is skipped, not counted.
+pub async fn stop_all(State(app): State<AppState>) -> Json<StopAll> {
+    let mut stopped = 0;
+    for live in app.sessions.all() {
+        if live.kind != SessionKind::Claude || live.state() != LiveState::Working {
+            continue;
+        }
+        match crate::conversation::stop(State(app.clone()), Path(live.id.clone())).await {
+            Ok(_) => stopped += 1,
+            Err(e) => tracing::warn!(session = %live.id, "stop-all skipped it: {}", e.message),
+        }
+    }
+    Json(StopAll { stopped })
+}
+
 /// A parent task cannot be archived or deleted while it has subtasks not archived yet;
 /// `--force` does not override it (FR-026).
 async fn refuse_live_subtasks(app: &AppState, task: &Task) -> Result<(), ApiError> {
@@ -216,8 +238,34 @@ pub async fn reopen(
     Ok(Json(task))
 }
 
-pub async fn usage(State(app): State<AppState>) -> Json<Option<UsageReport>> {
-    Json(app.usage.lock().unwrap().clone())
+/// The old report's fields as they were (`at`, `task`, `rate_limits`; none before the first
+/// reading), plus `agents`: one entry per provider that exists here, with its windows or
+/// `null` when nothing was reported.
+#[derive(serde::Serialize)]
+pub struct UsageAnswer {
+    #[serde(flatten)]
+    report: Option<UsageReport>,
+    agents: Vec<AgentUsage>,
+}
+
+#[derive(serde::Serialize)]
+struct AgentUsage {
+    agent: &'static str,
+    label: &'static str,
+    windows: Option<serde_json::Value>,
+}
+
+pub async fn usage(State(app): State<AppState>) -> Json<UsageAnswer> {
+    let report = app.usage.lock().unwrap().clone();
+    let claude = AgentUsage {
+        agent: "claude",
+        label: "Claude",
+        windows: report.as_ref().map(|r| r.rate_limits.clone()),
+    };
+    Json(UsageAnswer {
+        report,
+        agents: vec![claude],
+    })
 }
 
 /// Gets a resumed task's agents going again: the primary one, and any extra Claude
@@ -764,6 +812,79 @@ mod tests {
             Some(StatusCode::NO_CONTENT)
         );
         assert_eq!(git(&repo, &["branch", "--show-current"]), "main");
+    }
+
+    #[tokio::test]
+    async fn usage_lists_claude_with_its_windows_or_null_and_keeps_the_old_fields() {
+        let (app, _) = setup().await;
+        let Json(none) = usage(State(app.clone())).await;
+        let v = serde_json::to_value(none).unwrap();
+        assert_eq!(v["agents"], serde_json::json!([{"agent":"claude","label":"Claude","windows":null}]));
+        assert!(v.get("rate_limits").is_none());
+
+        let limits = serde_json::json!({"five_hour": {"used_percentage": 82}});
+        *app.usage.lock().unwrap() = Some(UsageReport {
+            at: chrono::Utc::now(),
+            task: "P-1".into(),
+            rate_limits: limits.clone(),
+        });
+        let Json(some) = usage(State(app)).await;
+        let v = serde_json::to_value(some).unwrap();
+        assert_eq!(v["rate_limits"], limits);
+        assert_eq!(v["task"], "P-1");
+        assert!(v["at"].is_string());
+        assert_eq!(v["agents"][0]["windows"], limits);
+    }
+
+    #[tokio::test]
+    async fn stop_all_stops_only_the_working_claude_sessions() {
+        use crate::store_sessions::SessionRecord;
+        let (app, _) = setup().await;
+        app.store
+            .create_task(&Task::new(TaskKey::new("PROJ-1"), "x", "project"))
+            .await
+            .unwrap();
+        let mut lives = Vec::new();
+        for (id, kind, state) in [
+            ("a", SessionKind::Claude, LiveState::Working),
+            ("b", SessionKind::Claude, LiveState::Working),
+            ("c", SessionKind::Claude, LiveState::Waiting),
+            ("d", SessionKind::Shell, LiveState::Working),
+        ] {
+            app.store
+                .create_session(&SessionRecord {
+                    id: id.into(),
+                    task: "PROJ-1".into(),
+                    kind,
+                    label: id.into(),
+                    primary: false,
+                    closed: false,
+                    read_only: false,
+                    conversation: false,
+                    step: None,
+                })
+                .await
+                .unwrap();
+            let mut cmd = portable_pty::CommandBuilder::new("sleep");
+            cmd.arg("30");
+            let pty = delilah_agents::pty::PtySession::spawn(cmd, 80, 24, None).unwrap();
+            let live = app.sessions.insert(id, "PROJ-1", kind, false, pty);
+            live.set_state(state);
+            lives.push(live);
+        }
+
+        let Json(out) = stop_all(State(app.clone())).await;
+
+        assert_eq!(out.stopped, 2);
+        assert_eq!(lives[0].state(), LiveState::Waiting);
+        assert_eq!(lives[1].state(), LiveState::Waiting);
+        assert_eq!(
+            lives[3].state(),
+            LiveState::Working,
+            "a shell is left alone"
+        );
+        let Json(again) = stop_all(State(app)).await;
+        assert_eq!(again.stopped, 0);
     }
 
     #[tokio::test]

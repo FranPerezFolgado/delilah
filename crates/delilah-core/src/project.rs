@@ -126,7 +126,23 @@ pub struct ProjectSettings {
     pub workflow: Option<ProjectWorkflow>,
     /// Merge method for a parent task's PR.
     pub parent_task_merge: MergePreference,
+    /// Starting texts the phone offers as chips when a task is written (at most
+    /// [`MAX_TEMPLATES`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub templates: Vec<Template>,
 }
+
+/// A saved starting text of a project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Template {
+    pub name: String,
+    pub text: String,
+}
+
+/// The most templates a project keeps.
+pub const MAX_TEMPLATES: usize = 20;
+const TEMPLATE_NAME_MAX: usize = 40;
+const TEMPLATE_TEXT_MAX: usize = 4000;
 
 impl ProjectSettings {
     /// The workflow in force: the setting, or a single built-in start.
@@ -262,6 +278,31 @@ pub fn validate(settings: &ProjectSettings, kind: ProjectKind) -> Vec<FieldError
         errors.extend(validate_workflow(w));
     }
 
+    if settings.templates.len() > MAX_TEMPLATES {
+        errors.push(err(
+            "templates",
+            "templates.too_many",
+            format!("At most {MAX_TEMPLATES} templates."),
+        ));
+    }
+    for (i, tpl) in settings.templates.iter().enumerate() {
+        let name_len = tpl.name.trim().chars().count();
+        if name_len == 0 || name_len > TEMPLATE_NAME_MAX {
+            errors.push(err(
+                format!("templates[{i}].name"),
+                "templates.name",
+                format!("The name must be 1 to {TEMPLATE_NAME_MAX} characters."),
+            ));
+        }
+        if tpl.text.chars().count() > TEMPLATE_TEXT_MAX {
+            errors.push(err(
+                format!("templates[{i}].text"),
+                "templates.text",
+                format!("The text must be at most {TEMPLATE_TEXT_MAX} characters."),
+            ));
+        }
+    }
+
     errors
 }
 
@@ -322,6 +363,44 @@ pub fn branch_name(template: &str, key: &str, title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_templates_are_not_written_and_non_empty_round_trip() {
+        let s = ProjectSettings::default();
+        let v = serde_json::to_value(&s).unwrap();
+        assert!(v.get("templates").is_none(), "{v}");
+        // An old file without the key still loads.
+        let old: ProjectSettings = serde_json::from_value(v).unwrap();
+        assert_eq!(old, s);
+        let s = ProjectSettings {
+            templates: vec![Template {
+                name: "Bug".into(),
+                text: "Fix it".into(),
+            }],
+            ..ProjectSettings::default()
+        };
+        let back: ProjectSettings =
+            serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
+    }
+
+    #[test]
+    fn templates_default_to_none_and_are_validated() {
+        let s: ProjectSettings = serde_json::from_str("{}").unwrap();
+        assert!(s.templates.is_empty());
+        let t = |name: &str, text: &str| Template {
+            name: name.into(),
+            text: text.into(),
+        };
+        let mut s = ProjectSettings::default();
+        s.templates = vec![t("Bug", "Fix it")];
+        assert!(validate(&s, ProjectKind::Repo).is_empty());
+        s.templates = vec![t(" ", "x"), t(&"n".repeat(41), "x"), t("ok", &"x".repeat(4001))];
+        let fields: Vec<_> = validate(&s, ProjectKind::Repo).into_iter().map(|e| e.field).collect();
+        assert_eq!(fields, ["templates[0].name", "templates[1].name", "templates[2].text"]);
+        s.templates = (0..21).map(|i| t(&format!("n{i}"), "x")).collect();
+        assert_eq!(validate(&s, ProjectKind::Repo)[0].code, "templates.too_many");
+    }
 
     #[test]
     fn old_settings_json_reads_merge_preference_merge() {

@@ -17,6 +17,7 @@ use serde_json::Value;
 
 use crate::actions::type_prompt;
 use crate::api::ApiError;
+use crate::auth::caller::DeviceCaller;
 use crate::archive::{KIND_BLOCKED, KIND_PARTIAL};
 use crate::state::AppState;
 use crate::store_prs::{KIND_BASE_STALE, KIND_PR_OPENED, KIND_TURN_DONE, NoticeRow};
@@ -306,7 +307,7 @@ pub struct PermissionView {
 
 impl InboxItem {
     /// An item with only what every item has; the rest is set with `..`.
-    fn new(kind: ItemKind, task: String, title: String) -> Self {
+    pub(crate) fn new(kind: ItemKind, task: String, title: String) -> Self {
         Self {
             id: String::new(),
             kind,
@@ -479,10 +480,109 @@ pub async fn restore(
 /// Dismissed items are left out.
 pub async fn list(State(app): State<AppState>) -> Result<Json<Vec<InboxItem>>, ApiError> {
     purge_if_due(&app, &LAST_PURGE, Instant::now()).await;
+    Ok(Json(pending(&app).await?))
+}
+
+/// The items `GET /inbox` lists: every item but the dismissed ones.
+pub(crate) async fn pending(app: &AppState) -> Result<Vec<InboxItem>, ApiError> {
     let dismissed = app.store.dismissed().await?;
-    let mut items = collect(&app).await?;
+    let mut items = collect(app).await?;
     items.retain(|i| !dismissed.contains(&i.id));
-    Ok(Json(items))
+    Ok(items)
+}
+
+/// Most tasks one digest names.
+const DIGEST_MAX: usize = 50;
+/// Most events one digest reads.
+const DIGEST_EVENTS: i64 = 1000;
+
+#[derive(Debug, Serialize)]
+pub struct DigestItem {
+    pub task: String,
+    pub title: String,
+    /// The task event it stands for (`mark-done`, `fail`, `agent-asked`…).
+    pub kind: String,
+    /// `done`, `failed`, `waiting` or `progress`.
+    pub outcome: String,
+    pub at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Digest {
+    /// The mark the digest counts from: when the device last saw it, or was paired.
+    pub since: String,
+    pub items: Vec<DigestItem>,
+}
+
+/// How an event shows in the digest; `None` for the ones that are not news.
+fn digest_outcome(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "mark-done" | "agent-finished" | "autopilot-finished" => "done",
+        "fail" | "setup-failed" => "failed",
+        "agent-asked" => "waiting",
+        "reopened" | "user-answered" | "limit-reached" => "progress",
+        _ => return None,
+    })
+}
+
+/// `GET /api/v1/inbox/digest`: device only. What happened to the tasks since the device
+/// last marked the digest seen, one line per task (its latest news), newest first.
+pub async fn digest(
+    device: DeviceCaller,
+    State(app): State<AppState>,
+) -> Result<Json<Digest>, ApiError> {
+    let row = app
+        .devices
+        .get(&device.id)
+        .await
+        .map_err(|e| ApiError::internal(format!("could not read the device: {e}")))?
+        .ok_or_else(|| ApiError::not_found("unknown device"))?;
+    let since = row.digest_seen_at.unwrap_or(row.created_at);
+    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT e.task_key, t.title, e.at, e.event FROM task_events e \
+         JOIN tasks t ON t.key = e.task_key WHERE e.at > ? ORDER BY e.id DESC LIMIT ?",
+    )
+    .bind(&since)
+    .bind(DIGEST_EVENTS)
+    .fetch_all(&app.store.pool)
+    .await
+    .map_err(|e| ApiError::internal(format!("could not read the events: {e}")))?;
+    let mut items: Vec<DigestItem> = Vec::new();
+    for (task, title, at, event) in rows {
+        if items.len() >= DIGEST_MAX {
+            break;
+        }
+        if items.iter().any(|i| i.task == task) {
+            continue;
+        }
+        let event: Value = serde_json::from_str(&event).unwrap_or_default();
+        let kind = event["type"].as_str().unwrap_or_default();
+        let Some(outcome) = digest_outcome(kind) else {
+            continue;
+        };
+        items.push(DigestItem {
+            task,
+            title,
+            kind: kind.to_string(),
+            outcome: outcome.to_string(),
+            at,
+        });
+    }
+    Ok(Json(Digest { since, items }))
+}
+
+/// `POST /api/v1/inbox/digest/seen`: device only. The digest starts again from now.
+pub async fn digest_seen(
+    device: DeviceCaller,
+    State(app): State<AppState>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    sqlx::query("UPDATE devices SET digest_seen_at = ? WHERE id = ?")
+        .bind(Utc::now().to_rfc3339())
+        .bind(&device.id)
+        .execute(&app.store.pool)
+        .await
+        .map_err(|e| ApiError::internal(format!("could not save the mark: {e}")))?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 /// Every item, dismissed or not, with its id.
@@ -935,6 +1035,15 @@ pub async fn reply(
     if text.is_empty() {
         return Err(ApiError::bad_request("the reply is empty"));
     }
+    // As in `conversation::send`: a shell is not answered, whoever asks.
+    if app
+        .store
+        .session(&id)
+        .await?
+        .is_some_and(|r| r.kind == crate::store_sessions::SessionKind::Shell)
+    {
+        return Err(ApiError::conflict("a shell session cannot be answered"));
+    }
     let live = app
         .sessions
         .get(&id)
@@ -1032,6 +1141,54 @@ mod tests {
             ),
             Change::Clear
         );
+    }
+
+    #[tokio::test]
+    async fn a_reply_to_a_shell_session_is_refused() {
+        use crate::config::Config;
+        use crate::store::Store;
+        use crate::store_sessions::SessionRecord;
+
+        let config = Config {
+            home: std::env::temp_dir().join(format!("delilah-reply-{}", uuid::Uuid::new_v4())),
+            ..crate::config::Config::test_defaults()
+        };
+        let app = AppState::new(Store::in_memory().await.unwrap(), config);
+        app.store
+            .create_project(&delilah_core::Project {
+                name: "web".into(),
+                path: "/w/web".into(),
+                kind: delilah_core::ProjectKind::Repo,
+                workflow: "project".into(),
+                settings: Default::default(),
+                preview_command: None,
+            })
+            .await
+            .unwrap();
+        app.store
+            .create_session(&SessionRecord {
+                id: "sh".into(),
+                task: "@web".into(),
+                kind: SessionKind::Shell,
+                label: "Terminal".into(),
+                primary: false,
+                closed: false,
+                read_only: false,
+                conversation: false,
+                step: None,
+            })
+            .await
+            .unwrap();
+        let Err(err) = reply(
+            State(app),
+            Path("sh".into()),
+            Json(Reply { text: "rm -rf ~".into() }),
+        )
+        .await
+        else {
+            panic!("a shell was answered")
+        };
+        assert_eq!(err.status, axum::http::StatusCode::CONFLICT);
     }
 
     #[tokio::test]
@@ -2208,5 +2365,101 @@ mod tests {
         ));
         let Json(items) = list(State(app)).await.ok().unwrap();
         assert!(items.iter().all(|i| i.kind != ItemKind::Autopilot));
+    }
+
+    mod digest {
+        use axum::Router;
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use delilah_core::{Event, Task, TaskKey};
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+
+        use super::*;
+        use crate::auth::caller::MobileConfig;
+
+        const TAILNET: &str = "mac.tail1.ts.net";
+
+        async fn setup() -> (AppState, Router, String, String) {
+            let config = crate::config::Config {
+                home: std::env::temp_dir().join(format!("delilah-digest-{}", uuid::Uuid::new_v4())),
+                ..crate::config::Config::test_defaults()
+            };
+            let app = AppState::new(crate::store::Store::in_memory().await.unwrap(), config);
+            app.set_mobile_config(MobileConfig {
+                enabled: true,
+                tailnet_host: Some(TAILNET.into()),
+            });
+            // Paired in the past, so what happens now is after it.
+            let past = Utc::now() - chrono::Duration::hours(2);
+            let (d, token) = app.devices.create_at("phone", "en", past).await.unwrap();
+            let router = crate::api::router(app.clone());
+            (app, router, d.id, token)
+        }
+
+        async fn call(router: &Router, token: Option<&str>, method: &str, uri: &str) -> (StatusCode, Value) {
+            let mut req = Request::builder().method(method).uri(uri);
+            if let Some(t) = token {
+                req = req.header("host", TAILNET).header("authorization", format!("Bearer {t}"));
+            }
+            let res = router.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+            let status = res.status();
+            let bytes = res.into_body().collect().await.unwrap().to_bytes();
+            (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        }
+
+        async fn task_with(app: &AppState, key: &str, events: Vec<Event>) {
+            let k = TaskKey::new(key);
+            app.store.create_task(&Task::new(k.clone(), format!("title {key}"), "project")).await.unwrap();
+            for e in events {
+                app.store.apply_event(&k, e, Utc::now()).await.unwrap();
+            }
+        }
+
+        #[tokio::test]
+        async fn the_digest_names_each_task_once_with_its_latest_news() {
+            let (app, router, _, token) = setup().await;
+            task_with(&app, "A-1", vec![Event::Start, Event::WorkspaceReady, Event::MarkDone]).await;
+            task_with(&app, "B-2", vec![
+                Event::Start,
+                Event::WorkspaceReady,
+                Event::Fail { reason: "x".into() },
+            ]).await;
+            task_with(&app, "C-3", vec![Event::Start]).await;
+            let (s, d) = call(&router, Some(&token), "GET", "/api/v1/inbox/digest").await;
+            assert_eq!(s, StatusCode::OK);
+            let items = d["items"].as_array().unwrap();
+            assert_eq!(items.len(), 2, "a task with no news is left out: {items:?}");
+            assert_eq!(items[0]["task"], "B-2");
+            assert_eq!(items[0]["outcome"], "failed");
+            assert_eq!(items[0]["kind"], "fail");
+            assert_eq!(items[0]["title"], "title B-2");
+            assert_eq!(items[1]["task"], "A-1");
+            assert_eq!(items[1]["outcome"], "done");
+            assert!(d["since"].is_string());
+        }
+
+        #[tokio::test]
+        async fn seen_moves_the_mark_and_the_digest_starts_empty() {
+            let (app, router, id, token) = setup().await;
+            task_with(&app, "A-1", vec![Event::Start, Event::WorkspaceReady, Event::MarkDone]).await;
+            let (s, _) = call(&router, Some(&token), "POST", "/api/v1/inbox/digest/seen").await;
+            assert_eq!(s, StatusCode::NO_CONTENT);
+            assert!(app.devices.get(&id).await.unwrap().unwrap().digest_seen_at.is_some());
+            let (_, d) = call(&router, Some(&token), "GET", "/api/v1/inbox/digest").await;
+            assert!(d["items"].as_array().unwrap().is_empty());
+            task_with(&app, "B-2", vec![Event::Start, Event::WorkspaceReady, Event::MarkDone]).await;
+            let (_, d) = call(&router, Some(&token), "GET", "/api/v1/inbox/digest").await;
+            assert_eq!(d["items"].as_array().unwrap().len(), 1);
+        }
+
+        #[tokio::test]
+        async fn the_digest_is_for_devices_only() {
+            let (_, router, _, _) = setup().await;
+            let (s, _) = call(&router, None, "GET", "/api/v1/inbox/digest").await;
+            assert_eq!(s, StatusCode::NOT_FOUND);
+            let (s, _) = call(&router, None, "POST", "/api/v1/inbox/digest/seen").await;
+            assert_eq!(s, StatusCode::NOT_FOUND);
+        }
     }
 }

@@ -770,6 +770,33 @@ any text without a translation.
 **Help.** Help › View logs (⌘⇧L) shows the daemon's last lines live, to see what is
 going on while testing.
 
+## Phone access (Tailscale)
+
+The phone reaches the daemon over your own Tailscale network; nothing is opened to the internet.
+
+1. Install Tailscale on the Mac and on the phone and sign in to the same tailnet.
+2. In Settings › General › "Mobile access", type the Mac's tailnet name (`machine.tailnet.ts.net`) and turn the switch on. The daemon then serves the phone app at `/m/`.
+3. Run the command shown there in a terminal on the Mac (`tailscale serve --bg <port>`), or press "Copy" first. It publishes the daemon to the tailnet over HTTPS.
+4. In Settings › General › "Devices", press "Pair a phone", then scan the QR with the phone's camera or open `https://<tailnet name>/m/` and type the 6-digit code. The code lapses after five minutes.
+5. To remove a phone, press "Revoke" next to it: its next call is refused and it has to be paired again.
+
+The panel also shows when the last remote request arrived. With the switch off, `/m/` answers 404. If the phone app was not built (`npm --prefix app run build:mobile`), `/m/` answers 503; the release bundle ships it.
+
+### The phone app (`/m/`)
+
+Open `https://<tailnet name>/m/` and pair; then "Add to Home Screen" so Delilah opens like an app (notices need that on iPhone). The phone shows Spanish or English depending on the phone's language. A bar at the top says "Connected" or "Offline · last seen at …"; while offline, or when what you see may be old, the buttons that act are disabled. Bottom navigation: Inbox, Tasks, New, More.
+
+- **Inbox ("Bandeja").** The same cards as the desktop Inbox. "Waiting" (default) holds what blocks an agent: permission requests (Approve / Deny), questions (tap an option, or write your own answer; several questions or multiple choice end with "Send") and plans (Approve plan / Ask for changes). "All" also shows finished work and notices, which you open or dismiss. A card you answer leaves "Waiting" and stays in "All" as a result line; one answered on the desktop disappears. "Stop all" (shown only when agents are working) asks for confirmation and stops every working Claude session at its current turn; what is queued stays. "+ Idea" saves a quick idea to a project's backlog. While you were away, a "While you were away" card sums up what arrived since the last time you pressed "Got it".
+- **Tasks and a task.** A list of tasks with a phase filter, subtasks nested, and live state; tapping "Move" changes a task's phase (after a confirmation). A task has four tabs: *Conversation* (the chat, with a box to write to the agent; Markdown is shown safely, with no HTML or images), *Changes* (files and diff), *History* (events, loaded in pages) and *Details* (PR and CI, Jira ticket, stop the agent, mark done or reopen, resume the autopilot). A *Terminal* tab shows read-only output when the agent runs in a terminal; nothing you type reaches it.
+- **New.** Start a task from the phone: project, base branch (the default one first), a title or prompt, templates saved per project (Settings › project), and images from the camera or library. "Review and start" shows what will run; "Save to backlog" keeps it for later.
+- **More.** The Mac (awake or may sleep, "Keep awake", usage bars with the 80 % mark), links to Notices and Face ID, and what stays desktop-only: the interactive terminal, editing settings and projects, deleting or archiving tasks, opening pull requests.
+- **Notices ("Avisos").** "Turn on notices" asks the phone for permission and subscribes it to web push. Choose what to be told (permissions, questions, plans, finished, failures), quiet hours (the Mac's local time), "Send a test" and "Turn off notices". A notice carries the task key, never its content, and tapping it opens that card in the Inbox. The app icon shows how many cards wait. It needs the home-screen app over HTTPS.
+- **Face ID.** More › Face ID › "Lock with Face ID" creates a passkey on the phone; from then on the app asks for it on opening and when you come back to it. It only locks the screen of the app: it does **not** protect the access token, so anyone who gets into the phone's browser storage still holds the token (revoke the phone if it is lost). If the Mac turns mobile access off, or loses the passkey, the lock is dropped instead of leaving the phone stuck.
+- **Pairing a phone.** Settings › General › Devices › "Pair a phone" shows a QR and a 6-digit code (five minutes, five wrong tries). The QR opens the app with the secret in the address, which is removed from it right after use; you then only name the phone. The phone stays signed in for 30 days from its last use. The list shows each phone with its last activity and a "Revoke" button.
+- **The mobile switch.** Settings › General › "Mobile access": the tailnet name, the on/off switch, the `tailscale serve` command and when the last remote request came. Off means a phone gets 403 and `/m/` answers 404.
+
+What a paired phone can do: read everything, answer permissions and questions (which includes approving what an agent asks to run, and sending it messages), start tasks and stop agents. It cannot change settings or projects, delete or archive tasks, open pull requests or see the devices list (403).
+
 ## Parent tasks and subtasks
 
 For a feature split into several pieces that land together, Delilah supports the
