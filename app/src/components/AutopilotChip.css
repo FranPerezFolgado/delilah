@@ -1,0 +1,17 @@
+.apchip-wrap { position: relative; display: inline-flex; }
+.apchip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--ctl);
+  background: transparent; color: var(--tx); font: inherit; font-size: 12px; cursor: pointer; }
+.apchip:hover, .apchip:focus-visible { background: var(--hov); outline: none; }
+.apchip.paused { color: var(--pause-tx); }
+.apchip-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 70; width: 260px; padding: 12px; border-radius: 10px;
+  background: var(--dialog); border: 1px solid var(--ctl); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; }
+.apchip-trail { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.apchip-trail li { display: flex; align-items: center; gap: 8px; color: var(--tx3); }
+.apchip-trail li::before { content: "○"; }
+.apchip-trail li[data-state="done"] { color: var(--tx); }
+.apchip-trail li[data-state="done"]::before { content: "✓"; }
+.apchip-trail li[data-state="current"] { color: var(--tx); font-weight: 600; }
+.apchip-trail li[data-state="current"]::before { content: "●"; }
+.apchip-step { flex: 1; }
+.apchip-trail time { color: var(--tx3); font-size: 12px; }
+.apchip-reason, .apchip-stop { margin: 0; color: var(--tx3); font-size: 12px; }
