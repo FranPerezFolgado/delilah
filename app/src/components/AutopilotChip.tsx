@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type SpecPhase, type Task } from "../api";
 import { t } from "../i18n";
-import { Button } from "./ui";
+import { Button, pushToast } from "./ui";
 import "./AutopilotChip.css";
 
 const STEPS: SpecPhase[] = ["specify", "plan", "implement", "review"];
@@ -53,6 +53,7 @@ export function AutopilotChip({ task, times, onChanged }: AutopilotChipProps) {
     try {
       await api.setAutopilot(task.key, action);
       setOpen(false);
+      if (action === "off") pushToast({ text: t("Autopiloto pausado: decides tú el siguiente paso.") });
       onChanged?.();
     } finally {
       setBusy(false);

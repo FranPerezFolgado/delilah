@@ -3,11 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { setLanguage } from "../i18n";
 import { api, type Task } from "../api";
+import { clearToasts, ToastHost } from "./ui";
 import { AutopilotChip } from "./AutopilotChip";
 
 beforeEach(() => setLanguage("es"));
 afterEach(() => {
   cleanup();
+  clearToasts();
   vi.restoreAllMocks();
 });
 
@@ -41,11 +43,12 @@ it("the popover lists done, current and pending steps and the stop conditions", 
 it("Pausar autopiloto turns it off", async () => {
   const setAutopilot = vi.spyOn(api, "setAutopilot").mockResolvedValue(task());
   const onChanged = vi.fn();
-  render(<AutopilotChip task={task()} onChanged={onChanged} />);
+  render(<><AutopilotChip task={task()} onChanged={onChanged} /><ToastHost /></>);
   fireEvent.click(screen.getByRole("button", { name: /Autopiloto · 3\/4/ }));
   fireEvent.click(screen.getByRole("button", { name: "Pausar autopiloto" }));
   await waitFor(() => expect(setAutopilot).toHaveBeenCalledWith("T-1", "off"));
   await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(screen.getAllByText("Autopiloto pausado: decides tú el siguiente paso.").length).toBeGreaterThan(0);
 });
 
 it("when paused the popover offers Reanudar", async () => {
