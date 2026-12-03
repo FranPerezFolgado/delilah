@@ -14,4 +14,8 @@ export const EN: Record<string, string> = {
   "La sesión ya está en ese modo.": "The session is already in that mode.",
   "Ya no existe.": "It no longer exists.",
   "No se pudo completar la acción": "Could not complete the action",
+  Dividir: "Split",
+  "Junto a": "Next to",
+  "Necesita una sesión de terminal y otra de chat": "Needs a terminal session and a chat session",
+  "Dividir necesita una ventana de al menos {n} px": "Split needs a window of at least {n} px",
 };
