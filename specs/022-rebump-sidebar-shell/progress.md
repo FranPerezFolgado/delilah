@@ -7,7 +7,7 @@ Mode: format=html commits=yes autonomy=auto
 |----|-------|-------|--------|----------|--------|-------|
 | WP-01 | 1 | 1A | done | 1 | 9856cc9 | |
 | WP-02 | 2 | 2A | done | 1 | bfa0f34 | |
-| WP-03 | 3 | 3A | verified | 1 | | tests written with code, no separate RED run |
+| WP-03 | 3 | 3A | done | 1 | d072c81 | tests written with code, no separate RED run |
 | WP-04 | 4 | 4A | pending | 0 | | |
 | WP-05 | 5 | 5A | pending | 0 | | |
 | WP-06 | 6 | 6A | pending | 0 | | |
@@ -21,3 +21,4 @@ Mode: format=html commits=yes autonomy=auto
 |-------|----------|----------|---------|------|
 | 2 | architecture | LOW | 180/640 duplicated as TS constants and CSS literals (can drift) | SidebarShell.tsx, Sidebar.css |
 | 2 | spec-compliance | LOW | layout CSS untested until the After captures (WP-09) | Sidebar.css |
+| 3 | spec-compliance | LOW | focus handoff tested only wide→rail; rail→wide and the resizer-separator case (T012) untested | Sidebar.test.tsx |
