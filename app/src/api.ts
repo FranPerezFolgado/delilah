@@ -716,6 +716,8 @@ export interface InboxItem {
   session: { id: string; label: string; primary: boolean; live: boolean } | null;
   text: string | null;
   since: string | null;
+  /** When the item lapses by itself (a re-bump of the daemon's own making); absent otherwise. */
+  expires_at?: string;
   /** A question with options, answered from Delilah. */
   ask?: { id: string; questions: AskQuestion[]; proposal?: { title: string; brief: string } | null };
   /** The PR notice behind a pr-* item. */
@@ -743,6 +745,11 @@ export function parseAskPosition(v: unknown): AskPosition {
 
 /** The kinds that block an agent until you act: they count in the badge. */
 export const BLOCKING: InboxKind[] = ["permission", "question", "error", "waiting", "pr-failed", "pr-review", "pr-autofix", "pr-blocked"];
+
+/** The kinds of the NEEDS_YOU list: BLOCKING plus the ones that still wait for a decision (mirrors needs_you_kinds.json). */
+export const NEEDS_YOU: InboxKind[] = [
+  ...BLOCKING, "failed", "branch", "base-stale", "suggest-review", "handoff",
+];
 
 /** The stale-base warnings of one task, for its screen's banner. */
 export const baseStaleNotices = (inbox: InboxItem[], task: string): InboxItem[] =>

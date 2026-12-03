@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BLOCKING, type InboxKind, type PullRequest, type Session } from "./api";
+import { BLOCKING, NEEDS_YOU, type InboxKind, type PullRequest, type Session } from "./api";
 import { setLanguage } from "./i18n";
 import { kindOf, prStateOf, sessionDot, statusOf } from "./vocab";
 
@@ -16,6 +16,10 @@ describe("kindOf", () => {
   it("BLOCKING equals the daemon fixture", () => {
     const fixture = JSON.parse(readFileSync("../crates/delilah-daemon/tests/fixtures/blocking_kinds.json", "utf8"));
     expect([...BLOCKING].sort()).toEqual([...fixture].sort());
+  });
+  it("NEEDS_YOU equals the daemon fixture", () => {
+    const fixture = JSON.parse(readFileSync("../crates/delilah-daemon/tests/fixtures/needs_you_kinds.json", "utf8"));
+    expect([...NEEDS_YOU].sort()).toEqual([...fixture].sort());
   });
   it("maps every InboxKind; blocking matches BLOCKING; waiting kinds are not clearable", () => {
     for (const k of ALL_KINDS) {
