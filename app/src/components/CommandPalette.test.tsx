@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Dialog } from "./ui";
 import { CommandPalette, useBuiltinCommands } from "./CommandPalette";
 import { registerCommand, resetCommands, useCommands } from "../commands";
 import type { Task } from "../api";
@@ -10,7 +12,7 @@ const task = (n: number): Task =>
 
 const tasks = [1, 2, 3, 4, 5, 6].map(task);
 
-const cmd = (id: string, label: string, run = vi.fn()) => registerCommand({ id, label, run });
+const cmd = (id: string, label: string, run: () => void = vi.fn()) => registerCommand({ id, label, run });
 
 beforeEach(() => {
   resetCommands();
@@ -54,22 +56,72 @@ describe("CommandPalette", () => {
     expect(document.getElementById(input.getAttribute("aria-activedescendant")!)!.textContent).toBe("Tarea 2");
   });
 
-  it("Enter on a command closes and runs it", () => {
+  it("Enter on a command closes and runs it", async () => {
     const run = vi.fn();
     cmd("x", "Hacer algo", run);
     const { input, onClose } = open();
     fireEvent.change(input, { target: { value: "hacer" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onClose).toHaveBeenCalled();
-    expect(run).toHaveBeenCalled();
+    await vi.waitFor(() => expect(run).toHaveBeenCalled());
   });
 
-  it("Enter on a task opens its chat", () => {
+  it("Enter on a task opens its chat", async () => {
     const { input, onOpenTask, onClose } = open();
     fireEvent.change(input, { target: { value: "DL-4" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onOpenTask).toHaveBeenCalledWith("DL-4");
+    await vi.waitFor(() => expect(onOpenTask).toHaveBeenCalledWith("DL-4"));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("CommandPalette app commands", () => {
+  it('"ajus" + Enter opens settings, "logs" + Enter opens the logs', async () => {
+    const onOpenSettings = vi.fn();
+    const onOpenLogs = vi.fn();
+    const { input } = open({ onOpenSettings, onOpenLogs });
+    fireEvent.change(input, { target: { value: "ajus" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await vi.waitFor(() => expect(onOpenSettings).toHaveBeenCalled());
+    fireEvent.change(input, { target: { value: "logs" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await vi.waitFor(() => expect(onOpenLogs).toHaveBeenCalled());
+  });
+});
+
+describe("CommandPalette focus", () => {
+  it("a command that opens a Dialog leaves focus on the pre-palette element after closing it", async () => {
+    cmd("dlg", "Abrir dialogo", () => window.dispatchEvent(new Event("test:open")));
+    function Host() {
+      const [pal, setPal] = useState(true);
+      const [dlg, setDlg] = useState(false);
+      window.onmessage = null;
+      (window as unknown as { __open: () => void }).__open = () => setDlg(true);
+      return (
+        <>
+          <button data-testid="before">before</button>
+          {pal && <CommandPalette tasks={[]} onOpenTask={() => {}} onClose={() => setPal(false)} />}
+          {dlg && <Dialog title="D" onClose={() => setDlg(false)}><button>x</button></Dialog>}
+        </>
+      );
+    }
+    const open = () => (window as unknown as { __open: () => void }).__open();
+    window.addEventListener("test:open", open);
+    const before = (render(<Host />), screen.getByTestId("before"));
+    before.focus();
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "dialogo" } });
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Enter" });
+    });
+    const dialog = screen.getByRole("dialog", { name: "D" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await act(async () => {
+      fireEvent.keyDown(dialog, { key: "Escape" });
+    });
+    window.removeEventListener("test:open", open);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(before);
   });
 });
 

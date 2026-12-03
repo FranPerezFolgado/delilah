@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fuzzyFilter, fuzzyScore } from "./fuzzy";
+import { fuzzyScore } from "./fuzzy";
 
 describe("fuzzyScore", () => {
   it("matches a subsequence", () => {
@@ -27,15 +27,5 @@ describe("fuzzyScore", () => {
   it("empty query matches everything with the same score", () => {
     expect(fuzzyScore("", "A")).toBe(fuzzyScore("", "Zeta"));
     expect(fuzzyScore("", "A")).not.toBeNull();
-  });
-});
-
-describe("fuzzyFilter", () => {
-  const items = ["Zeta", "Alfa", "Beta"];
-  it("keeps the order for an empty query", () => {
-    expect(fuzzyFilter("", items, (x) => x)).toEqual(items);
-  });
-  it("drops non-matches and sorts best first", () => {
-    expect(fuzzyFilter("al", ["Abrir la", "Alfa", "xyz"], (x) => x)).toEqual(["Alfa", "Abrir la"]);
   });
 });

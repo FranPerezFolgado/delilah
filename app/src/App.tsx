@@ -544,7 +544,7 @@ export function App() {
       </StatusBar>
       {showLogs && <LogsView onClose={() => setShowLogs(false)} />}
       <ToastHost />
-      {palette && <CommandPalette tasks={tasks} onOpenTask={(key) => openTask(key)} onClose={() => setPalette(false)} run={run} />}
+      {palette && <CommandPalette tasks={tasks} onOpenTask={(key) => openTask(key)} onClose={() => setPalette(false)} run={run} onOpenSettings={() => setView("settings")} onOpenLogs={() => setShowLogs(true)} />}
       {newTask && (
         <NewTaskDialog
           projects={projects}

@@ -24,13 +24,3 @@ export function fuzzyScore(query: string, text: string): number | null {
   }
   return score - t.length * 0.01;
 }
-
-/** Items matching `query`, best first; an empty query keeps the original order. */
-export function fuzzyFilter<T>(query: string, items: T[], label: (item: T) => string): T[] {
-  if (!query.trim()) return items;
-  return items
-    .map((item, i) => ({ item, i, s: fuzzyScore(query, label(item)) }))
-    .filter((x): x is { item: T; i: number; s: number } => x.s !== null)
-    .sort((a, b) => b.s - a.s || a.i - b.i)
-    .map((x) => x.item);
-}

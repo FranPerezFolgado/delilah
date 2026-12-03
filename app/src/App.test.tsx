@@ -86,6 +86,20 @@ describe("App shell", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
+  it("the palette offers Ajustes and Logs", async () => {
+    await mount();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.change(screen.getByRole("combobox", { name: "Paleta de comandos" }), { target: { value: "ajus" } });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Paleta de comandos" }), { key: "Enter" });
+    await act(async () => {});
+    expect(document.querySelector(".crumbs")!.textContent).toContain("Ajustes");
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.change(screen.getByRole("combobox", { name: "Paleta de comandos" }), { target: { value: "logs" } });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Paleta de comandos" }), { key: "Enter" });
+    await act(async () => {});
+    expect(screen.getByText("Logs de delilahd")).toBeTruthy();
+  });
+
   it("greys and disables the content while disconnected, with the banner over main", async () => {
     conn.status = "down";
     await mount();

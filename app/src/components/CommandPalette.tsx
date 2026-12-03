@@ -43,11 +43,23 @@ interface Props {
   onClose: () => void;
   /** Runs an app action: the palette registers the General ones as commands while open. */
   run?: (action: ActionId) => void;
+  /** Open the Settings view / the daemon logs: offered as the "Ajustes" and "Logs" commands. */
+  onOpenSettings?: () => void;
+  onOpenLogs?: () => void;
 }
 
 /** ⌘K: commands from the registry plus the tasks, filtered by a fuzzy match on the label. */
-export function CommandPalette({ tasks, onOpenTask, onClose, run: runAction }: Props) {
+export function CommandPalette({ tasks, onOpenTask, onClose, run: runAction, onOpenSettings, onOpenLogs }: Props) {
   useBuiltinCommands(runAction);
+  const opens = useRef({ onOpenSettings, onOpenLogs });
+  opens.current = { onOpenSettings, onOpenLogs };
+  useEffect(() => {
+    const offs = [
+      registerCommand({ id: "open-settings", label: t("Ajustes"), keywords: ["ajustes", "settings"], run: () => opens.current.onOpenSettings?.() }),
+      registerCommand({ id: "open-logs", label: t("Logs"), keywords: ["logs", "registro"], run: () => opens.current.onOpenLogs?.() }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
   const commands = useCommands();
   const latest = useMemo(
     () => [...tasks].sort((a, b) => b.created_at.localeCompare(a.created_at)),
@@ -79,7 +91,9 @@ export function CommandPalette({ tasks, onOpenTask, onClose, run: runAction }: P
   const run = (entry: PaletteEntry) => {
     const hit = shown.find((x) => x.entry.id === entry.id);
     onClose();
-    hit?.go();
+    // After the close commit, so a Dialog the command opens takes the element focused before ⌘K
+    // as its opener, not this palette's input (which is about to unmount).
+    if (hit) queueMicrotask(hit.go);
   };
 
   return (
