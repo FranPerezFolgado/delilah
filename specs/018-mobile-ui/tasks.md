@@ -178,10 +178,10 @@ served, API needs a token.
 
 **Independent Test**: subscribe the installed app, send a test push from Avisos, receive it without work content, tap it and land on the card.
 
-- [ ] T066 [US5] Add `web-push` to `crates/delilah-daemon/Cargo.toml`; tests then VAPID key pair created once and kept in the Keychain (fake keychain in tests) in `crates/delilah-daemon/src/push/keys.rs`
-- [ ] T067 [US5] Migration `NNNN_push_subscriptions.sql` + tests then store in `crates/delilah-daemon/src/push/subscriptions.rs` (`PUT/DELETE /api/v1/push/subscription`, `GET /api/v1/push/vapid`; 404/410 from the push service deletes the row)
-- [ ] T068 [US5] Tests then the sender in `crates/delilah-daemon/src/push/send.rs` hooked on inbox events (permission, question, plan, done, failed): per-type toggles, quiet hours, badge = waiting count, payload `{title (device lang, no content), tag, url}`; `POST /api/v1/push/test` (409 without subscription)
-- [ ] T069 [US5] Tests then digest: `GET /api/v1/inbox/digest` and `POST /api/v1/inbox/digest/seen` from `task_events` since `devices.digest_seen_at` in `crates/delilah-daemon/src/inbox.rs`
+- [X] T066 [US5] Add `web-push` to `crates/delilah-daemon/Cargo.toml`; tests then VAPID key pair created once and kept in the Keychain (fake keychain in tests) in `crates/delilah-daemon/src/push/keys.rs`
+- [X] T067 [US5] Migration `NNNN_push_subscriptions.sql` + tests then store in `crates/delilah-daemon/src/push/subscriptions.rs` (`PUT/DELETE /api/v1/push/subscription`, `GET /api/v1/push/vapid`; 404/410 from the push service deletes the row)
+- [X] T068 [US5] Tests then the sender in `crates/delilah-daemon/src/push/send.rs` hooked on inbox events (permission, question, plan, done, failed): per-type toggles, quiet hours, badge = waiting count, payload `{title (device lang, no content), tag, url}`; `POST /api/v1/push/test` (409 without subscription)
+- [X] T069 [US5] Tests then digest: `GET /api/v1/inbox/digest` and `POST /api/v1/inbox/digest/seen` from `task_events` since `devices.digest_seen_at` in `crates/delilah-daemon/src/inbox.rs`
 - [ ] T070 [P] [US5] `app/public/m/manifest.webmanifest`, icons, and `app/public/m/sw.js` (shell cache, network-first API, push, `notificationclick` → `/m/#/inbox/<id>`, `setAppBadge`); registration in `app/src/mobile/main.tsx`
 - [ ] T071 [US5] Tests then `app/src/mobile/screens/Notices.tsx` (Avisos: permission request, per-type toggles, quiet hours, test push) and the "Mientras no estabas" digest card in `screens/Inbox.tsx`
 - [ ] T072 [US5] Add `webauthn-rs`; migration `NNNN_device_passkeys.sql`; tests then `crates/delilah-daemon/src/passkey.rs` (register/verify start/finish per device, RP id = tailnet host)

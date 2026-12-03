@@ -92,6 +92,8 @@ pub struct AppState {
     /// Set when the log grew without the `Activity` view changing; the watcher's tick
     /// announces it.
     pub activity_dirty: Arc<AtomicBool>,
+    /// Web Push: the VAPID key, what the inbox showed last, the sender (see `push/`).
+    pub(crate) push: Arc<crate::push::PushState>,
     /// The paired devices (see `auth/devices.rs`).
     pub devices: Arc<crate::auth::devices::DeviceStore>,
     /// The open pairing and the redeem rate limit (see `auth/pairing.rs`).
@@ -136,6 +138,7 @@ impl AppState {
         let devices = Arc::new(crate::auth::devices::DeviceStore::new(store.pool.clone()));
         Self {
             devices,
+            push: Arc::default(),
             pairings: Arc::default(),
             mobile: Arc::new(tokio::sync::watch::channel(Default::default()).0),
             mobile_dir: Arc::new(std::sync::RwLock::new(crate::config::mobile_dir_from(
@@ -182,6 +185,11 @@ impl AppState {
             )),
             activity_dirty: Arc::default(),
         }
+    }
+
+    /// The devices' Web Push subscriptions.
+    pub(crate) fn push_subscriptions(&self) -> crate::push::subscriptions::Subscriptions {
+        crate::push::subscriptions::Subscriptions::new(self.store.pool.clone())
     }
 
     /// Where the built mobile app is, if anywhere.

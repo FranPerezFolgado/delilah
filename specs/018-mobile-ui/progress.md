@@ -17,8 +17,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-10 | 5 | 5A | done | 1 | 6910bcc | CSS 10F f6c23ef | |
 | WP-11 | 6 | 6A | done | 1 | 51bd113 | |
 | WP-12 | 7 | 7A | done | 1 | 6b0c189 | |
-| WP-13 | 8 | 8A | verified | 1 | ec38ec6 | |
-| WP-14 | 9 | 9A | pending | 0 | | |
+| WP-13 | 8 | 8A | done | 1 | ec38ec6 | fix 13F 55d8d2e | |
+| WP-14 | 9 | 9A | implementing | 0 | | |
 | WP-15 | 9 | 9B | pending | 0 | | |
 | WP-16 | 9 | 9C | pending | 0 | | |
 | WP-17 | 10 | 10A | pending | 0 | | |

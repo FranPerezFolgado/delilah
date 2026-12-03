@@ -29,6 +29,7 @@ const APP_ORIGINS: &[&str] = &[
 ];
 
 pub fn router(state: AppState) -> Router {
+    crate::push::spawn(state.clone());
     let preview = state.config.ui_origin.clone();
     let origins = APP_ORIGINS
         .iter()
@@ -160,6 +161,15 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/inbox/{id}/dismiss", post(inbox::dismiss))
         .route("/api/v1/inbox/clear", post(inbox::clear))
         .route("/api/v1/inbox/restore", post(inbox::restore))
+        .route("/api/v1/inbox/digest", get(inbox::digest))
+        .route("/api/v1/inbox/digest/seen", post(inbox::digest_seen))
+        .route(
+            "/api/v1/push/subscription",
+            axum::routing::put(crate::push::subscriptions::put)
+                .delete(crate::push::subscriptions::delete),
+        )
+        .route("/api/v1/push/vapid", get(crate::push::subscriptions::vapid))
+        .route("/api/v1/push/test", post(crate::push::send::test))
         .route("/api/v1/jira/issues/{key}/subtasks", get(jira::subtasks))
         .route(
             "/api/v1/jira/issues/{key}/import",
