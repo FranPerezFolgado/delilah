@@ -1090,6 +1090,10 @@ export interface PairResult {
   token: string;
 }
 
+/** A WebAuthn ceremony as JSON (`/api/v1/passkey/*`): options out, credential in. Binary fields are base64url. */
+export type PasskeyOptions = { publicKey: Record<string, unknown> };
+export type PasskeyCredential = Record<string, unknown>;
+
 export const api = {
   pair: (body: { code?: string; secret?: string; name: string; lang: string }) =>
     post<PairResult>("/api/v1/devices/pair", body),
@@ -1102,6 +1106,11 @@ export const api = {
   pushTest: () => post<null>("/api/v1/push/test"),
   digest: () => request<Digest>("/api/v1/inbox/digest"),
   digestSeen: () => post<null>("/api/v1/inbox/digest/seen"),
+  passkeyRegisterStart: () => post<PasskeyOptions>("/api/v1/passkey/register/start"),
+  passkeyRegisterFinish: (c: PasskeyCredential) => post<{ ok: boolean }>("/api/v1/passkey/register/finish", c),
+  /** 409 when this device has no passkey. */
+  passkeyVerifyStart: () => post<PasskeyOptions>("/api/v1/passkey/verify/start"),
+  passkeyVerifyFinish: (c: PasskeyCredential) => post<{ ok: boolean }>("/api/v1/passkey/verify/finish", c),
   reopen: (key: string) => post<Task>(`/api/v1/tasks/${key}/reopen`),
   /** Merges a task's PR; `method` omitted: the daemon picks. */
   mergePr: (key: string, id: number, method?: MergeMethod, confirmLiveSubtasks?: boolean) =>

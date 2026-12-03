@@ -19,8 +19,8 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-12 | 7 | 7A | done | 1 | 6b0c189 | |
 | WP-13 | 8 | 8A | done | 1 | ec38ec6 | fix 13F 55d8d2e | |
 | WP-14 | 9 | 9A | done | 1 | d66f79e | fix 14F 3789030 | |
-| WP-15 | 9 | 9B | implementing | 0 | | |
-| WP-16 | 9 | 9C | pending | 0 | | |
+| WP-15 | 9 | 9B | verified | 1 | a75bb45 | |
+| WP-16 | 9 | 9C | implementing | 0 | | |
 | WP-17 | 10 | 10A | pending | 0 | | |
 | WP-18 | 10 | 10B | pending | 0 | | |
 
@@ -51,3 +51,4 @@ Mode: format=markdown commits=yes autonomy=auto
 | 9 | migration | LOW | revoke is soft delete so cascade never fires (harmless); subscriptions get() filters in Rust; corrupt `kinds` JSON silently = all on | 0029:4, subscriptions.rs:93,178 |
 | 9 | contract | LOW | contract doc silent on: 422 for invalid PUT body; /push/test 409 also for expired subscription; quiet hours use daemon local time; no GET for push settings (PUT replaces all) | contracts/api.md |
 | 9 | decision | NOTE | Push endpoints are allowlisted push-service hosts only (decision to record in docs/decisions.md in WP-17); VAPID sub is mailto:delilah@example.com (Apple may reject) | push/subscriptions.rs |
+| 9 | security | LOW | push subscriptions stored before the allowlist fix aren't re-validated on send; sw inboxUrl could force /m/#/inbox prefix; API cache not cleared on unpair | send.rs, sw.js |

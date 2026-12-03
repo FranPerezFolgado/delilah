@@ -170,6 +170,22 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/push/vapid", get(crate::push::subscriptions::vapid))
         .route("/api/v1/push/test", post(crate::push::send::test))
+        .route(
+            "/api/v1/passkey/register/start",
+            post(crate::passkey::register_start),
+        )
+        .route(
+            "/api/v1/passkey/register/finish",
+            post(crate::passkey::register_finish),
+        )
+        .route(
+            "/api/v1/passkey/verify/start",
+            post(crate::passkey::verify_start),
+        )
+        .route(
+            "/api/v1/passkey/verify/finish",
+            post(crate::passkey::verify_finish),
+        )
         .route("/api/v1/jira/issues/{key}/subtasks", get(jira::subtasks))
         .route(
             "/api/v1/jira/issues/{key}/import",

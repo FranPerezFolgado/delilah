@@ -184,9 +184,9 @@ served, API needs a token.
 - [X] T069 [US5] Tests then digest: `GET /api/v1/inbox/digest` and `POST /api/v1/inbox/digest/seen` from `task_events` since `devices.digest_seen_at` in `crates/delilah-daemon/src/inbox.rs`
 - [X] T070 [P] [US5] `app/public/m/manifest.webmanifest`, icons, and `app/public/m/sw.js` (shell cache, network-first API, push, `notificationclick` → `/m/#/inbox/<id>`, `setAppBadge`); registration in `app/src/mobile/main.tsx`
 - [X] T071 [US5] Tests then `app/src/mobile/screens/Notices.tsx` (Avisos: permission request, per-type toggles, quiet hours, test push) and the "Mientras no estabas" digest card in `screens/Inbox.tsx`
-- [ ] T072 [US5] Add `webauthn-rs`; migration `NNNN_device_passkeys.sql`; tests then `crates/delilah-daemon/src/passkey.rs` (register/verify start/finish per device, RP id = tailnet host)
-- [ ] T073 [US5] Tests then `app/src/mobile/screens/Lock.tsx`: Face ID switch in Más, lock on open and on `visibilitychange` hidden, unlock by passkey assertion; the token is never gated by it
-- [ ] T074 [US5] Strings in `app/src/i18n/en/mobile.ts`; coverage test green
+- [X] T072 [US5] Add `webauthn-rs`; migration `NNNN_device_passkeys.sql`; tests then `crates/delilah-daemon/src/passkey.rs` (register/verify start/finish per device, RP id = tailnet host)
+- [X] T073 [US5] Tests then `app/src/mobile/screens/Lock.tsx`: Face ID switch in Más, lock on open and on `visibilitychange` hidden, unlock by passkey assertion; the token is never gated by it
+- [X] T074 [US5] Strings in `app/src/i18n/en/mobile.ts`; coverage test green
 
 ---
 

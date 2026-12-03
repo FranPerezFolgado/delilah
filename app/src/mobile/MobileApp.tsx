@@ -4,6 +4,7 @@ import { useState } from "react";
 import { t } from "../i18n";
 import { currentToken, takePairSecret } from "./auth";
 import { useLive } from "./live";
+import { LockGate, FaceId } from "./screens/Lock";
 import { Inbox } from "./screens/Inbox";
 import { More } from "./screens/More";
 import { Notices } from "./screens/Notices";
@@ -32,6 +33,8 @@ function Paired() {
         <More live={live} />
       ) : route.name === "notices" ? (
         <Notices />
+      ) : route.name === "face-id" ? (
+        <FaceId />
       ) : route.name === "task" ? (
         <Task key={route.key} taskKey={route.key} live={live} />
       ) : (
@@ -60,5 +63,9 @@ export function MobileApp() {
       />
     );
   }
-  return <Paired />;
+  return (
+    <LockGate>
+      <Paired />
+    </LockGate>
+  );
 }

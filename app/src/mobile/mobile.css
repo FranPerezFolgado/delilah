@@ -128,3 +128,8 @@ input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px
 .m-check { display: flex; align-items: center; gap: 10px; min-height: 36px; }
 .m-notices input[type="time"] { margin-left: 10px; }
 .m-digest ul { margin: 0; padding-left: 18px; }
+
+/* Face ID: the settings card and the lock screen over the hidden app. */
+.m-faceid { display: flex; flex-direction: column; gap: 12px; }
+.m-gate[hidden] { display: none; }
+.m-lock { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--bg); color: var(--tx-strong); }

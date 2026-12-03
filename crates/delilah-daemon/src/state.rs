@@ -94,6 +94,8 @@ pub struct AppState {
     pub activity_dirty: Arc<AtomicBool>,
     /// Web Push: the VAPID key, what the inbox showed last, the sender (see `push/`).
     pub(crate) push: Arc<crate::push::PushState>,
+    /// Face ID passkey ceremonies in flight (see `passkey.rs`).
+    pub(crate) passkeys: Arc<crate::passkey::Ceremonies>,
     /// The paired devices (see `auth/devices.rs`).
     pub devices: Arc<crate::auth::devices::DeviceStore>,
     /// The open pairing and the redeem rate limit (see `auth/pairing.rs`).
@@ -139,6 +141,7 @@ impl AppState {
         Self {
             devices,
             push: Arc::default(),
+            passkeys: Arc::default(),
             pairings: Arc::default(),
             mobile: Arc::new(tokio::sync::watch::channel(Default::default()).0),
             mobile_dir: Arc::new(std::sync::RwLock::new(crate::config::mobile_dir_from(

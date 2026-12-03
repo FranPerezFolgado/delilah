@@ -48,6 +48,7 @@ pub mod preview;
 mod preview_api;
 mod progress;
 mod projects;
+mod passkey;
 mod push;
 pub mod proposals;
 pub mod prs;

@@ -12,6 +12,7 @@ describe("parseHash", () => {
     ["#/more", { name: "more" }],
     ["#/pair", { name: "pair" }],
     ["#/notices", { name: "notices" }],
+    ["#/face-id", { name: "face-id" }],
   ])("%s", (hash, route) => expect(parseHash(hash)).toEqual(route));
 
   it("falls back to the inbox for empty, unknown or malformed fragments", () => {

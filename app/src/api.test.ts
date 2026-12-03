@@ -386,3 +386,23 @@ describe("configureApi (phone base URL and auth)", () => {
     expect(ws).toHaveBeenCalledWith("wss://phone.ts.net/api/v1/sessions/s1/live", ["delilah.v1", "dlh_x"]);
   });
 });
+
+describe("passkey ceremonies", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("posts each step to its route, the credential as the body", async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    await api.passkeyRegisterStart();
+    await api.passkeyRegisterFinish({ id: "a" });
+    await api.passkeyVerifyStart();
+    await api.passkeyVerifyFinish({ id: "b" });
+    const calls = f.mock.calls.map(([u, i]) => [new URL(u, "http://x").pathname, i?.method, i?.body]);
+    expect(calls).toEqual([
+      ["/api/v1/passkey/register/start", "POST", "{}"],
+      ["/api/v1/passkey/register/finish", "POST", '{"id":"a"}'],
+      ["/api/v1/passkey/verify/start", "POST", "{}"],
+      ["/api/v1/passkey/verify/finish", "POST", '{"id":"b"}'],
+    ]);
+  });
+});

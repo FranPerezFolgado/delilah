@@ -9,6 +9,7 @@ export type Route =
   | { name: "new" }
   | { name: "more" }
   | { name: "notices" }
+  | { name: "face-id" }
   | { name: "pair" };
 
 export const DEFAULT_ROUTE: Route = { name: "inbox" };
@@ -35,6 +36,7 @@ export function parseHash(hash: string): Route {
     case "new":
     case "more":
     case "notices":
+    case "face-id":
     case "pair":
       return arg ? DEFAULT_ROUTE : { name: head };
     default:
