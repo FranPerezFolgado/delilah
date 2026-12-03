@@ -9,7 +9,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-02 | 2 | 2B | verified | 1 | c765965 | |
 | WP-03 | 3 | 3A | verified | 1 | f3bb480 | |
 | WP-04 | 3 | 3A | verified | 1 | c727710 | |
-| WP-05 | 4 | 4A | pending | 0 | | |
+| WP-05 | 4 | 4A | verified | 1 | a60ec33 | contract: needs care, see findings |
 | WP-06 | 4 | 4B | pending | 0 | | |
 | WP-07 | 5 | 5A | pending | 0 | | |
 | WP-08 | 6 | 6A | pending | 0 | | |
