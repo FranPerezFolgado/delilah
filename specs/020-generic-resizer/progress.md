@@ -9,7 +9,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-02 | 2 | 2A | done | 1 | 8d7cea7 | |
 | WP-03 | 3 | 3A | done | 1 | 4d5cf0f | MVP |
 | WP-04 | 4 | 4A | done | 2 | ced0869, fd5cb22 | |
-| WP-05 | 5 | 5A | verified | 1 | | Sidebar+Inbox: reorder already GREEN, disappear-fix needed (useKeptFocus, duplicated in both; extract to ui/focus.ts later); TaskScreen: aria-controls on tree toggle. Scroll not testable in jsdom. |
+| WP-05 | 5 | 5A | verified | 1 | bc113a5 | Sidebar+Inbox: reorder already GREEN, disappear-fix needed (useKeptFocus, duplicated in both; extract to ui/focus.ts later); TaskScreen: aria-controls on tree toggle. Scroll not testable in jsdom. |
 | WP-06 | 6 | 6A | pending | 0 | | separable; after spec 019 |
 | WP-07 | 7 | 7A | pending | 0 | | |
 
