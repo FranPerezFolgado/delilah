@@ -608,3 +608,67 @@ describe("InboxView ready for review", () => {
     expect(container.querySelector(".ib-ready")).toBeNull();
   });
 });
+
+describe("InboxView expiring notices", () => {
+  const inDays = (d: number) => new Date(Date.now() + d * 86_400_000 + 60_000).toISOString();
+  const n = (id: string, extra: Partial<InboxItem> = {}): InboxItem => ({
+    kind: "turn-done", task: "PROJ-1", title: "Reintentos", session: null, text: `Text ${id}`, since: null, id, ...extra,
+  });
+  const renderView = (items: InboxItem[], onChanged = () => {}) =>
+    render(<><InboxView items={items} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={onChanged} /><ToastHost /></>);
+
+  it("asks for expired notices only when told to", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => { calls.push(url); return new Response("[]", { status: 200 }); }));
+    await api.inbox();
+    await api.inbox(true);
+    vi.unstubAllGlobals();
+    expect(calls[0].endsWith("/api/v1/inbox")).toBe(true);
+    expect(calls[1].endsWith("/api/v1/inbox?include_expired=1")).toBe(true);
+  });
+
+  it("shows the remaining time on a notice that expires, and not on one that does not", () => {
+    renderView([n("a", { expires_at: inDays(2) }), n("b", { text: "No expiry" })]);
+    expect(screen.getAllByText("expires in 2 d").length).toBe(1);
+  });
+
+  it("never shows a hint on a decision item, even with an expires_at", () => {
+    renderView([{ ...item, id: "pr-failed:PROJ-1:7:1", expires_at: inDays(2) }]);
+    expect(screen.queryByText(/expires in/)).toBeNull();
+  });
+
+  it("dismisses a notice from the cross in its row", async () => {
+    const dis = vi.spyOn(api, "dismissInbox").mockResolvedValue(null);
+    const onChanged = vi.fn();
+    renderView([n("a", { expires_at: inDays(2) })], onChanged);
+    fireEvent.click(screen.getByLabelText("Dismiss notice"));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(dis).toHaveBeenCalledWith("a");
+  });
+
+  it("has no cross on items that await a decision", () => {
+    renderView([{ ...item, id: "pr-failed:PROJ-1:7:1" }]);
+    expect(screen.queryByLabelText("Dismiss notice")).toBeNull();
+  });
+
+  it("keeps Clear notices in the notices header", () => {
+    renderView([n("a")]);
+    const head = screen.getByText("Clear notices").closest(".ib-nhead");
+    expect(head).toBeTruthy();
+  });
+
+  it("lists expired notices in a collapsed group, without hint, cross or count", async () => {
+    const inbox = vi.spyOn(api, "inbox").mockResolvedValue([
+      n("old", { text: "Gone notice", expires_at: new Date(Date.now() - 3_600_000).toISOString() }),
+    ]);
+    renderView([n("a")]);
+    expect(screen.queryByText("Gone notice")).toBeNull();
+    expect(inbox).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Expired"));
+    expect(await screen.findByText("Gone notice")).toBeTruthy();
+    expect(inbox).toHaveBeenCalledWith(true);
+    expect(screen.queryByText(/expires in/)).toBeNull();
+    expect(screen.getAllByLabelText("Dismiss notice").length).toBe(1);
+    expect(screen.getAllByRole("option").length).toBe(1);
+  });
+});

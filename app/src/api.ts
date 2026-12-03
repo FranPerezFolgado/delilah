@@ -1060,7 +1060,8 @@ export const api = {
     if (after !== undefined) q.set("after", String(after));
     return request<HistoryResponse>(`/api/v1/activity/history?${q}`);
   },
-  inbox: () => request<InboxItem[]>("/api/v1/inbox"),
+  inbox: (includeExpired?: boolean) =>
+    request<InboxItem[]>(includeExpired ? "/api/v1/inbox?include_expired=1" : "/api/v1/inbox"),
   reply: (sessionId: string, text: string) => post<null>(`/api/v1/sessions/${sessionId}/reply`, { text }),
   answerAsk: (id: string, answers: Record<string, string>, launch?: "autopilot") =>
     post<{ task: string | null; error?: string }>(`/api/v1/asks/${id}/answer`, launch ? { answers, launch } : { answers }),

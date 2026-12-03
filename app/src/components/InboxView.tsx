@@ -38,6 +38,14 @@ const NOTICE_TITLE: Partial<Record<InboxItem["kind"], string>> = {
   permission: "Necesita un permiso",
 };
 
+/** Time left until `at` as «30 min», «5 h» or «2 d». */
+function remaining(at: string): string {
+  const ms = Math.max(0, Date.parse(at) - Date.now());
+  if (ms < 3_600_000) return `${Math.max(1, Math.round(ms / 60_000))} min`;
+  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} h`;
+  return `${Math.floor(ms / 86_400_000)} d`;
+}
+
 const idOf = (i: InboxItem) => i.id ?? `${i.kind}:${i.task}:${i.session?.id ?? ""}`;
 
 interface Props {
@@ -171,26 +179,35 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
       <div className="view-head" data-tauri-drag-region>
         <h1 data-tauri-drag-region>{t("Bandeja")}</h1>
         <span className="muted ib-sub">{t("lo que te espera, de todas las tareas")}</span>
-        <Button
-          variant="secondary"
-          size={28}
-          className="ib-clear"
-          disabled={clearable.length === 0}
-          title={clearable.length === 0 ? t("Solo quedan elementos que esperan una respuesta tuya.") : undefined}
-          onClick={clear}
-        >
-          {t("Limpiar avisos")}
-        </Button>
       </div>
       {loading && items.length === 0 ? (
         <div className="ib-loading">
           <Skeleton lines={4} />
         </div>
       ) : items.length === 0 ? (
-        <Empty />
+        <>
+          <Empty />
+          <div className="ib-list">
+            <Expired />
+          </div>
+        </>
       ) : (
         <div className={`ib-root ${overlays ? "ib-narrow" : ""}`}>
           <div className="ib-list" role="listbox" aria-label={t("Bandeja")} ref={listRef} {...keptFocus}>
+          <div className="ib-nhead">
+            <span>{t("Avisos")}</span>
+            <Count n={clearable.length} showZero />
+            <Button
+              variant="secondary"
+              size={28}
+              className="ib-clear"
+              disabled={clearable.length === 0}
+              title={clearable.length === 0 ? t("Solo quedan elementos que esperan una respuesta tuya.") : undefined}
+              onClick={clear}
+            >
+              {t("Limpiar avisos")}
+            </Button>
+          </div>
             {groups.map((g) => (
               <div key={g.task} className="ib-group" role="group" aria-label={g.task}>
                 <div className="ib-ghead">
@@ -206,7 +223,13 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                     selected={idOf(i) === currentId}
                     title={<InboxKind kind={i.kind} />}
                     sub={<span className="trunc">{i.text ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span>}
-                    trailing={i.since && i.kind !== "paused" ? <span className="ib-when">{relativeTime(i.since)}</span> : undefined}
+                    trailing={
+                      <>
+                        {i.expires_at && kindOf(i.kind).clearable && <span className="ib-expiry">{t("caduca en {time}", { time: remaining(i.expires_at) })}</span>}
+                        {i.since && i.kind !== "paused" && <span className="ib-when">{relativeTime(i.since)}</span>}
+                        {i.id && kindOf(i.kind).clearable && <DismissX id={i.id} onChanged={onChanged} />}
+                      </>
+                    }
                     onClick={() => {
                       setSelected(idOf(i));
                       setDetailOpen(true);
@@ -215,6 +238,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                 ))}
               </div>
             ))}
+            <Expired />
           </div>
           {(!overlays || showOverlay) && (
             <>
@@ -252,6 +276,71 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
         </div>
       )}
     </>
+  );
+}
+
+/** The ✕ of a notice's row: not a button, because the row is one. */
+function DismissX({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const go = () =>
+    api
+      .dismissInbox(id)
+      .then(onChanged)
+      .catch((e) => pushToast({ kind: "error", text: (e as Error).message }));
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      className="ib-x"
+      aria-label={t("Quitar aviso")}
+      onClick={(e) => {
+        e.stopPropagation();
+        go();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          go();
+        }
+      }}
+    >
+      ✕
+    </span>
+  );
+}
+
+/** Notices that lapsed in the last 7 days: collapsed, fetched when opened, and counted nowhere. */
+function Expired() {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<InboxItem[] | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api
+      .inbox(true)
+      .then((all) => live && setRows(all.filter((i) => i.expires_at && Date.parse(i.expires_at) <= Date.now())))
+      .catch(() => live && setRows([]));
+    return () => {
+      live = false;
+    };
+  }, [open]);
+  return (
+    <div className="ib-expired">
+      <button type="button" className="ib-expired-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span aria-hidden>{open ? "▾" : "▸"}</span>
+        {t("Caducados")}
+      </button>
+      {open && rows && rows.length === 0 && <div className="muted ib-expired-empty">{t("Nada ha caducado en los últimos 7 días.")}</div>}
+      {open &&
+        rows?.map((i) => (
+          <Row
+            key={idOf(i)}
+            title={<InboxKind kind={i.kind} />}
+            sub={<span className="trunc">{i.text ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span>}
+            trailing={i.since ? <span className="ib-when">{relativeTime(i.since)}</span> : undefined}
+          />
+        ))}
+    </div>
   );
 }
 

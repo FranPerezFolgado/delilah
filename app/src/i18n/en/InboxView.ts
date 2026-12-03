@@ -15,4 +15,9 @@ export const EN: Record<string, string> = {
   "El autofix de CI se detuvo": "CI autofix stopped",
   "Reintentar autofix": "Retry autofix",
   "Listo para revisar": "Ready to review",
+  Avisos: "Notices",
+  "Quitar aviso": "Dismiss notice",
+  "caduca en {time}": "expires in {time}",
+  Caducados: "Expired",
+  "Nada ha caducado en los últimos 7 días.": "Nothing expired in the last 7 days.",
 };

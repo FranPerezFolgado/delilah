@@ -27,7 +27,7 @@
 
 - [X] T010 [US3] Failing tests: `expires_at` per kind (24 h / 2 d / 7 d), none for `needs_you`, expired dropped from `/inbox`, `?include_expired=1` returns the last 7 days, in `crates/delilah-daemon/src/inbox.rs` tests
 - [X] T011 [US3] Implement `expires_at`, filter in `collect()`, `include_expired` query in `crates/delilah-daemon/src/inbox.rs` and `crates/delilah-daemon/src/api.rs` handler wiring
-- [ ] T012 [US3] UI (FR-014: "Limpiar avisos" moves into the notices group header): remaining-time hint, ✕ per notice, "Limpiar avisos" only for notices, Deshacer, collapsed "Caducados" group (tests first) in `app/src/components/InboxView.tsx`, `app/src/api.ts` (`inbox(includeExpired)`), `app/src/i18n/en/InboxView.ts`
+- [X] T012 [US3] UI (FR-014: "Limpiar avisos" moves into the notices group header): remaining-time hint, ✕ per notice, "Limpiar avisos" only for notices, Deshacer, collapsed "Caducados" group (tests first) in `app/src/components/InboxView.tsx`, `app/src/api.ts` (`inbox(includeExpired)`), `app/src/i18n/en/InboxView.ts`
 
 ## Phase 5: US4 — One number, one unit (P2)
 
