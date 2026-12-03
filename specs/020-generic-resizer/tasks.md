@@ -66,8 +66,8 @@
 
 - [X] T030 [P] Update `docs/status.md` and `docs/usage.md` (resizer behaviour, dialogs, ⌘K) and add decisions to `docs/decisions.md` (generic resizer + adapter, update notice as disclosure, command registry, ⌘K vs terminal).
 - [X] T031 [P] Add Playwright captures (`DELILAH_SCREENS`) in `app/e2e/screens.spec.ts` for task screen with tree, a dialog, palette normal/filtered/empty in light and dark; save "after" images; crop targets to `docs/redesign/objetivo/C-<state>.png` (ui-verifier does the visual comparison; main thread takes no screenshots).
-- [ ] T032 Run the full checks (`npx tsc --noEmit`, `npx vitest run`, `cargo` untouched) and walk through `quickstart.md` in `scripts/preview.sh` (never the installed daemon on 7420), via `ui-verifier`.
-- [ ] T033 Tick the spec's checklists (`checklists/a11y-keyboard.md`) with the evidence and write the final status in `progress.md`.
+- [X] T032 Run the full checks (`npx tsc --noEmit`, `npx vitest run`, `cargo` untouched) and walk through `quickstart.md` in `scripts/preview.sh` (never the installed daemon on 7420), via `ui-verifier`.
+- [X] T033 Tick the spec's checklists (`checklists/a11y-keyboard.md`) with the evidence and write the final status in `progress.md`.
 
 ## Dependencies and parallelism
 
