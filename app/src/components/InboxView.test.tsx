@@ -400,6 +400,28 @@ describe("InboxView list and detail", () => {
     expect(dis).toHaveBeenCalledWith("turn-done:PROJ-1:s1:1");
   });
 
+  it("undoes the detail-pane Quitar from the toast", async () => {
+    clearToasts();
+    vi.spyOn(api, "dismissInbox").mockResolvedValue(null);
+    const restore = vi.spyOn(api, "restoreInbox").mockResolvedValue(null);
+    render(<><InboxView items={[notice(1)]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} /><ToastHost /></>);
+    fireEvent.click(screen.getByText("Remove"));
+    fireEvent.click(await screen.findByText("Undo"));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith(["turn-done:PROJ-1:s1:1"]));
+    clearToasts();
+  });
+
+  it("undoes the row ✕ from the toast", async () => {
+    clearToasts();
+    vi.spyOn(api, "dismissInbox").mockResolvedValue(null);
+    const restore = vi.spyOn(api, "restoreInbox").mockResolvedValue(null);
+    render(<><InboxView items={[notice(1)]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} /><ToastHost /></>);
+    fireEvent.click(document.querySelector(".ib-x")!);
+    fireEvent.click(await screen.findByText("Undo"));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith(["turn-done:PROJ-1:s1:1"]));
+    clearToasts();
+  });
+
   it("offers no Quitar on a blocking notice", () => {
     renderView([{ ...item, id: "pr-failed:PROJ-1:7:1" }]);
     expect(screen.queryByText("Remove")).toBeNull();

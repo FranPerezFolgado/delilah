@@ -281,13 +281,28 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
   );
 }
 
+/** Dismisses one notice and offers to bring it back, like «Limpiar avisos». */
+function dismissWithUndo(id: string, onChanged: () => void): Promise<void> {
+  return api.dismissInbox(id).then(() => {
+    onChanged();
+    pushToast({
+      text: t("1 aviso quitado"),
+      action: {
+        label: t("Deshacer"),
+        run: () =>
+          api
+            .restoreInbox([id])
+            .then(onChanged)
+            .catch((e) => pushToast({ kind: "error", text: (e as Error).message })),
+      },
+    });
+  });
+}
+
 /** The ✕ of a notice's row: not a button, because the row is one. */
 function DismissX({ id, onChanged }: { id: string; onChanged: () => void }) {
   const go = () =>
-    api
-      .dismissInbox(id)
-      .then(onChanged)
-      .catch((e) => pushToast({ kind: "error", text: (e as Error).message }));
+    dismissWithUndo(id, onChanged).catch((e) => pushToast({ kind: "error", text: (e as Error).message }));
   return (
     <span
       role="button"
@@ -485,7 +500,7 @@ function Item({ item, nav, projects, onOpenTask, onOpenChanges, onChanged }: { i
             nav={nav}
             notice={{
               text: item.kind === "branch" ? t("No se pudo crear la rama: {text}", { text: item.text }) : item.text,
-              onDismiss: view.clearable && item.id ? () => act(() => api.dismissInbox(item.id!)) : undefined,
+              onDismiss: view.clearable && item.id ? () => act(() => dismissWithUndo(item.id!, onChanged)) : undefined,
             }}
           />
         )

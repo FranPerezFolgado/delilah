@@ -32,3 +32,8 @@ Mode: format=html commits=yes autonomy=auto
 | 3 | spec-compliance | MEDIUM | "Listo para revisar" summary is the daemon notice text, not the agent's own summary; item carries no checks data (green icon dropped). Follow-up: carry CI state and the agent summary on the item | InboxView.tsx |
 | 3 | spec-compliance | MEDIUM | suggest-review and review share the "Listo para revisar" label | InboxView.tsx |
 | 5 | implementer | MEDIUM | `tray/TrayWindow.tsx:103,:155` still say "Te esperan" while its count is now the needsYou count; GlobalNotices.tsx:67 says "N tareas te esperan" with its own task count. Align label/unit (FR-016) | app/src/tray/TrayWindow.tsx |
+| 4-5 | spec-compliance | MEDIUM | SC-001 has no automated test (tasks vs Inbox items over all blocking states): covered by WP-13 | needsYou.test.ts |
+| 5 | architecture | MEDIUM | `waitingTasks` exported but unused: StatusBar counts waiting tasks in its own loop | StatusBar.tsx |
+| 5 | architecture | MEDIUM | Tray icon "attention" state now uses NEEDS_YOU instead of BLOCKING (behaviour change); stale `TrayState` comment | trayModel.ts |
+| 5 | architecture | MEDIUM | Expiry check duplicated in `needing()` and `Expired()`; each calls Date.now(): pill and Caducados can disagree at the boundary. Export `isExpired(item, now)` | needsYou.ts, InboxView.tsx |
+| 5 | architecture | LOW | GlobalNotices.tsx:67 third phrasing of the waiting-task unit; shared unit strings live in i18n/en/InboxView.ts; `clearable` follows BLOCKING while counting follows NEEDS_YOU (comment only) | various |

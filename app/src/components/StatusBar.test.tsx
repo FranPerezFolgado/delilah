@@ -81,3 +81,7 @@ it("counts the items that need you with the Inbox unit, apart from the tasks", (
   fireEvent.click(screen.getByRole("button", { name: "2 elementos por resolver" }));
   expect(onOpenInbox).toHaveBeenCalled();
 });
+it("shows no items pill when nothing needs you", () => {
+  render(<StatusBar status="up" tasks={tasks} inbox={[]} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
+  expect(screen.queryByText(/por resolver/)).toBeNull();
+});
