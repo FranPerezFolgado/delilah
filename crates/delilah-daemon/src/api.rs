@@ -176,6 +176,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/tasks/{key}/setup/skip", post(setup_skip))
         .route("/api/v1/tasks/{key}/setup/cancel", post(setup_cancel))
         .route("/api/v1/usage", get(actions::usage))
+        .route("/api/v1/mac", get(crate::mac::get))
+        .route("/api/v1/mac/keep-awake", post(crate::mac::keep_awake))
         .route("/api/v1/events", get(events::stream))
         .route("/api/v1/logs", get(crate::logs::tail))
         .route("/api/v1/specs", get(specs::list))

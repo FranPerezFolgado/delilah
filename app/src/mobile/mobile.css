@@ -106,3 +106,20 @@ input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px
 .m-review { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; font-size: 13.5px; }
 .m-review dt { color: var(--tx2); }
 .m-review dd { margin: 0; color: var(--tx-strong); overflow-wrap: anywhere; }
+
+/* Más: Mac, usage bars with the 80 % mark, desktop-only list, links. */
+.m-more { display: flex; flex-direction: column; gap: 12px; }
+.m-switch { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13.5px; color: var(--tx); }
+.m-switch input { width: 22px; height: 22px; }
+.m-usage { display: flex; flex-direction: column; gap: 6px; }
+.m-meter { display: grid; grid-template-columns: 56px 1fr 48px; align-items: center; gap: 8px; font-size: 12px; color: var(--tx2); }
+.m-bar { position: relative; display: block; height: 10px; }
+.m-bar progress { width: 100%; height: 10px; appearance: none; border: 0; border-radius: 7px; overflow: hidden; background: var(--panel); accent-color: var(--run); }
+.m-bar progress::-webkit-progress-bar { background: var(--panel); }
+.m-bar progress::-webkit-progress-value { background: var(--run); }
+.m-meter.hot .m-bar progress::-webkit-progress-value { background: var(--err); }
+.m-meter.hot .m-bar progress { accent-color: var(--err); }
+.m-bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: 80%; width: 2px; background: var(--tx2); }
+.m-desktop-only { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--tx2); }
+.m-links { display: flex; flex-direction: column; gap: 4px; }
+.m-links a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; background: var(--card); border: 1px solid var(--bd); border-radius: 10px; color: var(--tx-strong); text-decoration: none; }

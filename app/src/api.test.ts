@@ -270,6 +270,26 @@ describe("configureApi (phone base URL and auth)", () => {
     expect(f.mock.calls[1][1]?.headers).toEqual({ "content-type": "application/json" });
   });
 
+  it("usage keeps the old shape; usageAgents reads the providers", async () => {
+    const body = { at: "t", task: "P-1", rate_limits: { five_hour: { used_percentage: 5 } }, agents: [{ agent: "claude", label: "Claude", windows: null }] };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+    expect((await api.usage())?.rate_limits.five_hour.used_percentage).toBe(5);
+    expect(await api.usageAgents()).toEqual(body.agents);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"agents":[{"agent":"claude","label":"Claude","windows":null}]}', { status: 200 })));
+    expect(await api.usage()).toBeNull();
+    expect((await api.usageAgents())[0].windows).toBeNull();
+  });
+
+  it("mac reads and keep-awake posts the switch", async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"keep_awake":true,"since":"t"}', { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    expect(await api.mac()).toEqual({ keep_awake: true, since: "t" });
+    expect(f.mock.calls[0][0]).toBe(`${DAEMON_URL}/api/v1/mac`);
+    await api.setKeepAwake(false);
+    expect(f.mock.calls[1][0]).toBe(`${DAEMON_URL}/api/v1/mac/keep-awake`);
+    expect(f.mock.calls[1][1]?.body).toBe('{"on":false}');
+  });
+
   it("stopAll posts to stop-all and returns the count", async () => {
     const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"stopped":2}', { status: 200 }));
     vi.stubGlobal("fetch", f);

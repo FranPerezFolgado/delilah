@@ -238,8 +238,34 @@ pub async fn reopen(
     Ok(Json(task))
 }
 
-pub async fn usage(State(app): State<AppState>) -> Json<Option<UsageReport>> {
-    Json(app.usage.lock().unwrap().clone())
+/// The old report's fields as they were (`at`, `task`, `rate_limits`; none before the first
+/// reading), plus `agents`: one entry per provider that exists here, with its windows or
+/// `null` when nothing was reported.
+#[derive(serde::Serialize)]
+pub struct UsageAnswer {
+    #[serde(flatten)]
+    report: Option<UsageReport>,
+    agents: Vec<AgentUsage>,
+}
+
+#[derive(serde::Serialize)]
+struct AgentUsage {
+    agent: &'static str,
+    label: &'static str,
+    windows: Option<serde_json::Value>,
+}
+
+pub async fn usage(State(app): State<AppState>) -> Json<UsageAnswer> {
+    let report = app.usage.lock().unwrap().clone();
+    let claude = AgentUsage {
+        agent: "claude",
+        label: "Claude",
+        windows: report.as_ref().map(|r| r.rate_limits.clone()),
+    };
+    Json(UsageAnswer {
+        report,
+        agents: vec![claude],
+    })
 }
 
 /// Gets a resumed task's agents going again: the primary one, and any extra Claude
@@ -786,6 +812,28 @@ mod tests {
             Some(StatusCode::NO_CONTENT)
         );
         assert_eq!(git(&repo, &["branch", "--show-current"]), "main");
+    }
+
+    #[tokio::test]
+    async fn usage_lists_claude_with_its_windows_or_null_and_keeps_the_old_fields() {
+        let (app, _) = setup().await;
+        let Json(none) = usage(State(app.clone())).await;
+        let v = serde_json::to_value(none).unwrap();
+        assert_eq!(v["agents"], serde_json::json!([{"agent":"claude","label":"Claude","windows":null}]));
+        assert!(v.get("rate_limits").is_none());
+
+        let limits = serde_json::json!({"five_hour": {"used_percentage": 82}});
+        *app.usage.lock().unwrap() = Some(UsageReport {
+            at: chrono::Utc::now(),
+            task: "P-1".into(),
+            rate_limits: limits.clone(),
+        });
+        let Json(some) = usage(State(app)).await;
+        let v = serde_json::to_value(some).unwrap();
+        assert_eq!(v["rate_limits"], limits);
+        assert_eq!(v["task"], "P-1");
+        assert!(v["at"].is_string());
+        assert_eq!(v["agents"][0]["windows"], limits);
     }
 
     #[tokio::test]

@@ -16,7 +16,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-09 | 4 | 4A | done | 1 | 50e8a0d | fix 09F 3794928 | |
 | WP-10 | 5 | 5A | done | 1 | 6910bcc | CSS 10F f6c23ef | |
 | WP-11 | 6 | 6A | verified | 1 | 51bd113 | |
-| WP-12 | 7 | 7A | implementing | 0 | | |
+| WP-12 | 7 | 7A | verified | 1 | 6b0c189 | |
 | WP-13 | 8 | 8A | pending | 0 | | |
 | WP-14 | 9 | 9A | pending | 0 | | |
 | WP-15 | 9 | 9B | pending | 0 | | |
@@ -43,3 +43,4 @@ Mode: format=markdown commits=yes autonomy=auto
 | 4 | spec | LOW | FR-015 stale-disables-actions: only mechanism so far, recheck in US1-US4 screens | live.ts |
 | 5 | spec | LOW | no route-level test for stop-all; stop-all count can differ client vs server; PermissionCard gives no hint when buttons disabled (stale) | actions.rs, PermissionCard.tsx |
 | 5 | contract | LOW | stop-all always 200 even if some stops fail (no `failed` count); contracts/api.md:51 still says "ships in step 2" | actions.rs:50, contracts/api.md:51 |
+| 6-7 | impl | MEDIUM | Backlog does not persist base_branch (POST /tasks validates only; "Guardar en backlog" doesn't send it); agents list absent on this branch (Claude-only fallback; spec 016 on main) | tasks api, New.tsx |

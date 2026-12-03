@@ -21,6 +21,7 @@ pub mod events;
 mod files;
 pub mod gh;
 mod handoff;
+mod mac;
 mod history;
 mod hooks;
 mod idea;

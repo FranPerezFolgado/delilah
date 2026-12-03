@@ -164,11 +164,11 @@ served, API needs a token.
 
 **Independent Test**: with two providers configured, Uso shows two bars; stop the preview daemon and the app shows "visto por última vez" with actions disabled.
 
-- [ ] T061 [P] [US4] Tests then `usage.agents` (one entry per configured provider; `windows: null` when unknown; old fields unchanged) in `crates/delilah-daemon/src/actions.rs` and `state.rs`; type in `app/src/api.ts`
-- [ ] T062 [P] [US4] Tests then `crates/delilah-daemon/src/mac.rs`: `GET /api/v1/mac`, `POST /api/v1/mac/keep-awake` spawning `caffeinate -i -w <daemon pid>` with `kill_on_drop` (tests use a fake binary via config); answer class
-- [ ] T063 [US4] Tests then `app/src/mobile/screens/More.tsx`: Mac state + keep-awake, usage bars per agent with the 80 % mark and "sin datos de uso", Parar todos with count, list of desktop-only actions, links to Avisos and Face ID
-- [ ] T064 [US4] Tests for stale mode across screens (E2): "visto por última vez", last data kept, every action disabled while disconnected (`app/src/mobile/Shell.test.tsx`)
-- [ ] T065 [US4] Strings in `app/src/i18n/en/mobile.ts`; coverage test green
+- [X] T061 [P] [US4] Tests then `usage.agents` (one entry per configured provider; `windows: null` when unknown; old fields unchanged) in `crates/delilah-daemon/src/actions.rs` and `state.rs`; type in `app/src/api.ts`
+- [X] T062 [P] [US4] Tests then `crates/delilah-daemon/src/mac.rs`: `GET /api/v1/mac`, `POST /api/v1/mac/keep-awake` spawning `caffeinate -i -w <daemon pid>` with `kill_on_drop` (tests use a fake binary via config); answer class
+- [X] T063 [US4] Tests then `app/src/mobile/screens/More.tsx`: Mac state + keep-awake, usage bars per agent with the 80 % mark and "sin datos de uso", Parar todos with count, list of desktop-only actions, links to Avisos and Face ID
+- [X] T064 [US4] Tests for stale mode across screens (E2): "visto por última vez", last data kept, every action disabled while disconnected (`app/src/mobile/Shell.test.tsx`)
+- [X] T065 [US4] Strings in `app/src/i18n/en/mobile.ts`; coverage test green
 
 ---
 

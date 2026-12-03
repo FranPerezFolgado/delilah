@@ -100,6 +100,8 @@ pub const CLASSES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/tasks/{key}/setup/skip", Dest),
     ("POST", "/api/v1/tasks/{key}/setup/cancel", Dest),
     ("GET", "/api/v1/usage", Read),
+    ("GET", "/api/v1/mac", Read),
+    ("POST", "/api/v1/mac/keep-awake", Answer),
     ("GET", "/api/v1/events", Read),
     ("GET", "/api/v1/logs", Dest),
     ("GET", "/api/v1/specs", Read),

@@ -244,6 +244,21 @@ export interface UsageReport {
   rate_limits: Record<string, UsageWindow>;
 }
 
+/** One provider's usage on the phone's Más; `windows` is null when nothing was reported. */
+export interface AgentUsage {
+  agent: string;
+  label: string;
+  windows: Record<string, UsageWindow> | null;
+}
+
+/** `GET /usage`: the old report (absent before the first reading) plus one entry per provider. */
+export type UsageAnswer = Partial<UsageReport> & { agents?: AgentUsage[] };
+
+export interface MacState {
+  keep_awake: boolean;
+  since: string | null;
+}
+
 /** A task saved to a project's backlog, not started. */
 export interface NewBacklogTask {
   key?: string;
@@ -1168,7 +1183,14 @@ export const api = {
   /** Answers the offer to continue in a fresh session, or retries a failed one. */
   handoff: (key: string, action: "confirm" | "decline" | "retry") => post<Task>(`/api/v1/tasks/${key}/handoff`, { action }),
   dismissReviewHint: (key: string) => post<null>(`/api/v1/tasks/${key}/review-hint/dismiss`),
-  usage: () => request<UsageReport | null>("/api/v1/usage"),
+  // The desktop reads `null` before the first reading; the answer always has `agents`.
+  usage: async () => {
+    const r = await request<UsageAnswer | null>("/api/v1/usage");
+    return r?.rate_limits ? (r as UsageReport) : null;
+  },
+  usageAgents: async () => (await request<UsageAnswer | null>("/api/v1/usage"))?.agents ?? [],
+  mac: () => request<MacState>("/api/v1/mac"),
+  setKeepAwake: (on: boolean) => post<MacState>("/api/v1/mac/keep-awake", { on }),
   jira: () => request<{ settings: JiraSettings | null }>("/api/v1/jira"),
   connectJira: (c: JiraConnect) =>
     request<{ account: string; settings: JiraSettings }>("/api/v1/jira", { method: "PUT", body: JSON.stringify(c) }),

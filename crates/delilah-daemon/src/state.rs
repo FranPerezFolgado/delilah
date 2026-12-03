@@ -41,6 +41,8 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub sessions: Arc<Sessions>,
     pub usage: Arc<Mutex<Option<UsageReport>>>,
+    /// Keep-awake for the phone's Más screen (`mac.rs`).
+    pub mac: Arc<crate::mac::Mac>,
     pub notifier: Notifier,
     pub secrets: Secrets,
     /// Each task's spec as last read, by task key (see `specs.rs`).
@@ -144,6 +146,9 @@ impl AppState {
             previews: Arc::new(crate::preview::Previews::new(events.clone())),
             sessions: Arc::new(Sessions::new(events.clone())),
             usage: Arc::default(),
+            mac: Arc::new(crate::mac::Mac::new(crate::mac::caffeinate_from(|k| {
+                std::env::var_os(k)
+            }))),
             notifier,
             // Unit tests must never touch the real Keychain.
             secrets: if use_memory_secrets(secrets_in_memory, cfg!(test)) {
