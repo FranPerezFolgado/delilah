@@ -1,0 +1,15 @@
+export const EN: Record<string, string> = {
+  "Comentar línea {n}": "Comment on line {n}",
+  "Comentario sobre la línea": "Comment on the line",
+  "Escribe un comentario…": "Write a comment…",
+  "Añadir comentario": "Add comment",
+  "Quitar comentario": "Remove comment",
+  "Línea {n}": "Line {n}",
+  "ya no está en el diff": "no longer in the diff",
+  "Sin comentarios": "No comments",
+  "{n} comentario sin enviar": "{n} unsent comment",
+  "{n} comentarios sin enviar": "{n} unsent comments",
+  "Enviar al agente": "Send to the agent",
+  "Enviando…": "Sending…",
+  "No se pudo enviar: {error}": "Could not send: {error}",
+};

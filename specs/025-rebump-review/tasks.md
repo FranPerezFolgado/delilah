@@ -26,10 +26,10 @@ Daemon crate path shorthand: `D=crates/delilah-daemon`; UI shorthand: `A=app/src
 
 - [X] T007 [P] [US1] Failing tests for `POST /api/v1/tasks/{key}/review-comments` in `D/src/pr_api/review.rs`: validation (1–50, text ≤ 2000 bytes, file ≤ 300, control chars), one prompt containing every file/line/side/text, 413 `too-large` against the 16 KiB cap, 409 no-session/paused, 204 success.
 - [X] T008 [US1] Implement `D/src/pr_api/review.rs` (build prompt in the task's language, `forward::fit`, `forward::send`), register in `D/src/pr_api/mod.rs`, and add the route plus the new pair to the route table test in `D/src/api.rs`.
-- [ ] T009 [P] [US1] Failing vitest for `A/reviewDrafts.ts` (`useReviewDrafts(task)`: add/remove/clear, per-task key `delilah.review-drafts.<task>`, `storage` event mirroring across windows, stale marking when file/line is absent) then implement it.
-- [ ] T010 [P] [US1] Failing vitest in `A/components/DiffRows.test.tsx` that markup is byte-identical without the new props (ToolCard regression), then add optional `onComment` / `commentsAt` hooks and the keyboard-reachable `<button aria-label="Comentar línea N">` in `A/components/DiffRows.tsx`.
-- [ ] T011 [US1] Create `A/components/ReviewBar.tsx` (comment box with ⌘↵/Esc, draft card with remove, bar "N comentarios sin enviar" / "Sin comentarios", "Enviar al agente" with error display keeping drafts) and wire it in `A/components/ChangesView.tsx`; styles with tokens only in `A/components/PrView.css` or a sibling css.
-- [ ] T012 [P] [US1] Add Spanish-key/English-pair strings in `A/i18n/en/` for every new string of US1 (spec 019 glossary).
+- [X] T009 [P] [US1] Failing vitest for `A/reviewDrafts.ts` (`useReviewDrafts(task)`: add/remove/clear, per-task key `delilah.review-drafts.<task>`, `storage` event mirroring across windows, stale marking when file/line is absent) then implement it.
+- [X] T010 [P] [US1] Failing vitest in `A/components/DiffRows.test.tsx` that markup is byte-identical without the new props (ToolCard regression), then add optional `onComment` / `commentsAt` hooks and the keyboard-reachable `<button aria-label="Comentar línea N">` in `A/components/DiffRows.tsx`.
+- [X] T011 [US1] Create `A/components/ReviewBar.tsx` (comment box with ⌘↵/Esc, draft card with remove, bar "N comentarios sin enviar" / "Sin comentarios", "Enviar al agente" with error display keeping drafts) and wire it in `A/components/ChangesView.tsx`; styles with tokens only in `A/components/PrView.css` or a sibling css.
+- [X] T012 [P] [US1] Add Spanish-key/English-pair strings in `A/i18n/en/` for every new string of US1 (spec 019 glossary).
 - [ ] T013 [US1] Playwright scenario in `app/e2e/pr.spec.ts`: five comments, reload keeps them, send posts one request, drafts cleared; failure keeps drafts.
 
 ## Phase 4: User Story 2 — Checks and retry (P2)

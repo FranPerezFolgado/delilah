@@ -56,4 +56,23 @@ describe("ChangesView", () => {
     fireEvent.click(await findByText("Reload"));
     await waitFor(() => expect(changes).toHaveBeenCalledTimes(2));
   });
+
+  it("adds a line comment, keeps it under its line and sends it to the agent", async () => {
+    localStorage.clear();
+    vi.spyOn(api, "changes").mockResolvedValue([repo([file("src/a.ts")])]);
+    vi.spyOn(api, "diff").mockResolvedValue("@@ -1,1 +1,2 @@\n a\n+b\n");
+    const send = vi.spyOn(api, "sendReviewComments").mockResolvedValue(null);
+    const { findAllByRole, findByRole, getByText, container } = render(<ChangesView owner="K-1" onEdit={() => {}} />);
+    await findAllByRole("button", { name: "Comment on line 2" });
+    getByText("No comments");
+    fireEvent.click((await findAllByRole("button", { name: "Comment on line 2" }))[0]);
+    fireEvent.change(await findByRole("textbox"), { target: { value: "rename b" } });
+    fireEvent.keyDown(await findByRole("textbox"), { key: "Enter", metaKey: true });
+    expect(container.querySelector(".dl.add + .rv-card")?.textContent).toContain("rename b");
+    getByText("1 unsent comment");
+    expect(JSON.parse(localStorage.getItem("delilah.review-drafts.K-1")!)).toHaveLength(1);
+    fireEvent.click(await findByRole("button", { name: "Send to the agent" }));
+    await waitFor(() => getByText("No comments"));
+    expect(send).toHaveBeenCalledWith("K-1", [{ file: "src/a.ts", line: 2, side: "new", text: "rename b" }]);
+  });
 });

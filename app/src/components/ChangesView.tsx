@@ -4,6 +4,8 @@ import { Button, Icon, Skeleton } from "./ui";
 import "./ChangesView.css";
 import { DiffRows, type DiffRowData } from "./DiffRows";
 import { t, tn } from "../i18n";
+import { useReviewDrafts, type DraftSide, type ReviewDraft } from "../reviewDrafts";
+import { CommentBox, DraftCard, ReviewBar } from "./ReviewBar";
 
 const KIND: Record<ChangeKind, { letter: string; label: string; cls: string }> = {
   added: { letter: "A", label: "Añadido", cls: "c-done" },
@@ -46,6 +48,22 @@ export function ChangesView({ owner, onEdit }: Props) {
   const [selected, setSelected] = useState<Selected | null>(null);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState("");
+  // Line comments exist for a task's agent, not for a project's files.
+  const reviewable = !owner.startsWith("@");
+  // Lines of the files whose diff has been opened; a draft on a file that is not in the list, or on a
+  // line missing from a diff we know, is stale. A file never opened is given the benefit of the doubt.
+  const [seen, setSeen] = useState<Record<string, Set<string>>>({});
+  const plain = repos?.length === 1 && repos[0].repo === ".";
+  const where = useCallback((repo: string, path: string) => (plain ? path : `${repo}/${path}`), [plain]);
+  const present = useCallback(
+    (d: ReviewDraft) => {
+      if (!(repos ?? []).some((r) => r.files.some((f) => where(r.repo, f.path) === d.file))) return repos === null;
+      const lines = seen[d.file];
+      return !lines || lines.has(`${d.side === "del" ? "o" : "n"}${d.line}`);
+    },
+    [repos, seen, where],
+  );
+  const review = useReviewDrafts(owner, present);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -189,10 +207,21 @@ export function ChangesView({ owner, onEdit }: Props) {
             ))}
           </div>
           <div className="changes-diff">
-            {current && <Diff taskKey={owner} repo={current.repo} file={current.file} plainRepo={plainRepo} onEdit={onEdit} />}
+            {current && (
+              <Diff
+                taskKey={owner}
+                repo={current.repo}
+                file={current.file}
+                plainRepo={plainRepo}
+                onEdit={onEdit}
+                review={reviewable ? review : undefined}
+                onLines={(file, lines) => setSeen((s) => ({ ...s, [file]: lines }))}
+              />
+            )}
           </div>
         </div>
       )}
+      {reviewable && flat.length > 0 && <ReviewBar taskKey={owner} drafts={review.drafts} onSent={review.clear} />}
     </>
   );
 }
@@ -259,13 +288,18 @@ function Diff({
   file,
   plainRepo,
   onEdit,
+  review,
+  onLines,
 }: {
   taskKey: string;
   repo: string;
   file: FileChange;
   plainRepo: boolean;
   onEdit: (path: string) => void;
+  review?: ReturnType<typeof useReviewDrafts>;
+  onLines: (file: string, lines: Set<string>) => void;
 }) {
+  const [writing, setWriting] = useState<{ side: DraftSide; line: number } | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -286,6 +320,45 @@ function Diff({
   const lines = useMemo(() => (text ? parse(text) : []), [text]);
   const where = plainRepo ? file.path : `${repo}/${file.path}`;
 
+  useEffect(() => setWriting(null), [where]);
+  useEffect(() => {
+    if (text === null) return;
+    const set = new Set<string>();
+    for (const l of lines) {
+      if (l.old !== null && l.kind !== "add") set.add(`o${l.old}`);
+      if (l.new !== null && l.kind !== "del") set.add(`n${l.new}`);
+    }
+    onLines(where, set);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, text, where]);
+
+  const lineOf = (r: DiffRowData) => (r.kind === "del" ? r.old : r.new);
+  const commentsAt = review
+    ? (r: DiffRowData) => {
+        if (r.kind === "hunk" || r.kind === "note") return null;
+        const n = lineOf(r);
+        const mine = review.drafts.filter((d) => d.file === where && d.line === n && (d.side === "del") === (r.kind === "del"));
+        const open = writing && writing.line === n && writing.side === r.kind;
+        if (mine.length === 0 && !open) return null;
+        return (
+          <>
+            {mine.map((d) => (
+              <DraftCard key={d.id} draft={d} onRemove={review.remove} />
+            ))}
+            {open && (
+              <CommentBox
+                onCancel={() => setWriting(null)}
+                onSave={(text) => {
+                  review.add({ file: where, line: writing.line, side: writing.side, text });
+                  setWriting(null);
+                }}
+              />
+            )}
+          </>
+        );
+      }
+    : undefined;
+
   return (
     <>
       <div className="diff-head">
@@ -303,7 +376,7 @@ function Diff({
       {error && <div className="error changes-error">{error}</div>}
       {text !== null && lines.length === 0 && <div className="muted changes-error">{t("Sin cambios de contenido.")}</div>}
       <div className="diff selectable">
-        <DiffRows rows={lines} />
+        <DiffRows rows={lines} onComment={review ? (_r, side, line) => setWriting({ side, line }) : undefined} commentsAt={commentsAt} />
       </div>
     </>
   );
