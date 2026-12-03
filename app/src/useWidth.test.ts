@@ -2,7 +2,7 @@
 import { createElement, useRef } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COMPACT_MAIN, useBreakpoints, useContainerWidth } from "./useWidth";
+import { BREAKPOINTS, COMPACT_MAIN, FILTERS_COLLAPSE_BELOW, OVERLAYS_BELOW, RAIL_BELOW, query, useBreakpoints, useContainerWidth } from "./useWidth";
 
 let listeners: Array<() => void> = [];
 let width = 1400;
@@ -35,6 +35,25 @@ describe("useBreakpoints", () => {
     expect(out.v).toEqual({ rail: true, overlays: false });
     act(() => { width = 1100; listeners.forEach((l) => l()); });
     expect(out.v).toEqual({ rail: true, overlays: true });
+  });
+});
+
+describe("BREAKPOINTS", () => {
+  it("keeps the values and the legacy exports in sync", () => {
+    expect(BREAKPOINTS).toEqual({ RAIL_BELOW: 1300, OVERLAYS_BELOW: 1200, FILTERS_COLLAPSE_BELOW: 1024, COMPACT_MAIN: 960 });
+    expect([RAIL_BELOW, OVERLAYS_BELOW, FILTERS_COLLAPSE_BELOW, COMPACT_MAIN]).toEqual([1300, 1200, 1024, 960]);
+  });
+  it.each([
+    [1299, 1300, true], [1300, 1300, false],
+    [1199, 1200, true], [1200, 1200, false],
+    [1023, 1024, true], [1024, 1024, false],
+  ])("width %i against below %i matches=%s", (w, below, expected) => {
+    width = w;
+    expect(window.matchMedia(query(below)).matches).toBe(expected);
+  });
+  it("main width 960 is compact (inclusive), 961 is not", () => {
+    expect(960 <= COMPACT_MAIN).toBe(true);
+    expect(961 <= COMPACT_MAIN).toBe(false);
   });
 });
 

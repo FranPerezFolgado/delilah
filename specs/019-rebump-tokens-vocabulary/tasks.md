@@ -55,7 +55,7 @@ Format: `- [ ] ID [P?] [Story] description with file path` — `[P]` = no shared
 
 **Goal**: all thresholds defined once, documented, behaviour unchanged.
 
-- [ ] T019 [US4] RED→GREEN: in `src/useWidth.ts` add `FILTERS_COLLAPSE_BELOW=1024` and the exported `BREAKPOINTS` object with a doc comment per entry (keep `RAIL_BELOW`, `OVERLAYS_BELOW`, `COMPACT_MAIN` exports); `src/components/JiraView.tsx` (l.120-128) imports it and uses the `query()` helper; extend the existing breakpoint test with the boundary cases (1299/1300, 1199/1200, 1023/1024, main width 960 inclusive).
+- [X] T019 [US4] RED→GREEN: in `src/useWidth.ts` add `FILTERS_COLLAPSE_BELOW=1024` and the exported `BREAKPOINTS` object with a doc comment per entry (keep `RAIL_BELOW`, `OVERLAYS_BELOW`, `COMPACT_MAIN` exports); `src/components/JiraView.tsx` (l.120-128) imports it and uses the `query()` helper; extend the existing breakpoint test with the boundary cases (1299/1300, 1199/1200, 1023/1024, main width 960 inclusive).
 
 **Checkpoint**: `npx vitest related --run src/useWidth.ts src/components/JiraView.tsx` green. Commit: `refactor: define responsive breakpoints in one place (spec 019)`.
 
