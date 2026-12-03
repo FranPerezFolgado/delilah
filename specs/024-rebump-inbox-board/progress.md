@@ -11,7 +11,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-04 | 3 | 3A | verified | 1 | c727710 | |
 | WP-05 | 4 | 4A | verified | 1 | a60ec33 | contract: needs care, see findings |
 | WP-06 | 4 | 4B | verified | 1 | 01a8ef6 | |
-| WP-07 | 5 | 5A | verified | 1 | pending-sha | |
+| WP-07 | 5 | 5A | verified | 1 | c53ddc6 | |
 | WP-08 | 6 | 6A | pending | 0 | | |
 | WP-09 | 6 | 6B | pending | 0 | | |
 | WP-10 | 7 | 7A | pending | 0 | | |
