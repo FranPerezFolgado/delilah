@@ -79,3 +79,5 @@ nav.sidebar.rail .sb-top { padding-left: 0; }
 .sb-parent { display: flex; align-items: center; }
 .sb-parent-row { flex: 1; min-width: 0; }
 .sb-subtasks { margin-left: 16px; }
+/* The width strip sits on the shell's right edge; the shell does not clip it and the nav scrolls inside. */
+.side-shell > .resizer.resizer-grows-right { right: -3px; }
