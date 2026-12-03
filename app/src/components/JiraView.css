@@ -3,7 +3,7 @@
 .jv-search { margin-left: auto; width: 260px; height: 26px; }
 .jv-bar { display: flex; align-items: center; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--bd); }
 .jv-bar-end { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
-.jv-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 10px; border: 1px solid var(--bd2);
+.jv-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 10px; border: 1px solid var(--ctl);
   border-radius: 14px; background: transparent; color: var(--tx); font: inherit; font-size: 12px; cursor: pointer; }
 .jv-chip:hover { background: var(--hov); }
 .jv-chip-k { color: var(--tx2); }
@@ -35,7 +35,7 @@
 .jv-detail { width: 460px; flex: none; border-left: 1px solid var(--bd); background: var(--panel); overflow-y: auto; padding: 16px;
   display: flex; flex-direction: column; gap: 14px; }
 .jv-dhead { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.jv-task { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--bd2);
+.jv-task { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--ctl);
   border-radius: 7px; background: var(--card); color: var(--tx); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
 .jv-task:hover { background: var(--hov); }
 .jv-task svg { flex: none; width: 16px; height: 16px; color: var(--tx2); }

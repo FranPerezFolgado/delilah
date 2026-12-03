@@ -20,7 +20,8 @@ const sources = import.meta.glob<string>("./**/*.{ts,tsx}", { query: "?raw", imp
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
 const LIGHT_MEDIA_RE =
   /@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root:not\(\[data-theme="dark"\]\)\s*\{[^}]*\}\s*\}/;
-const LIGHT_FORCED_RE = /:root\[data-theme="light"\]\s*\{[^}]*\}/;
+// Anchored at line start so a nested or compound rule ending in the same selector is not stripped.
+const LIGHT_FORCED_RE = /^:root\[data-theme="light"\]\s*\{[^}]*\}/m;
 const rel = (f: string) => f.replace(/^\.\//, "");
 
 /** A stylesheet without comments and, for styles.css, without the token blocks. */
@@ -37,6 +38,8 @@ it("reads the stylesheets", () => {
 });
 
 describe("no raw colours", () => {
+  // playground/art/outfit.ts is a ts file, not scanned here by design: it holds the sprite
+  // palette (pixel-art colours of the playground characters), which are art, not UI tokens.
   it("only the token blocks of styles.css hold colour values", () => {
     const bad: string[] = [];
     for (const [file, raw] of Object.entries(sheets)) {
@@ -134,6 +137,69 @@ describe("type and radius scale", () => {
     for (const c of round) {
       const rules = [...all.matchAll(new RegExp(`${c.replace(".", "\\.")}\\b[^{}]*\\{([^{}]*)\\}`, "g"))].map((m) => m[1]);
       expect(rules.some((r) => /border-radius:\s*50%/.test(r)), c).toBe(true);
+    }
+  });
+});
+
+/**
+ * --bd2 is a decorative border (cards, panels, separators). A control needs --ctl (3:1 on
+ * every surface). These selectors keep --bd2 on purpose; any other rule using --bd2 in a
+ * border (or the switch track) fails.
+ */
+const INTENTIONAL_BD2 = new Set([
+  ".ac-chat, .ac-inline", // card
+  ".ac-num", // decorative number badge inside the option, not a control
+  ".pc", // proposal card
+  ".firstrun", // card
+  ".firstrun .fr-mark", // status mark
+  ".tag", // read-only label
+  ".kbd", // key hint
+  ".md blockquote", ".md hr", ".md :is(th, td)", // Markdown quote, rule, table
+  ".md-img-ask", // placeholder box
+  ".pr-comments li", // quoted comment rail
+  ".conv-user", // message bubble
+  ".dialog", ".menu", ".toast", // floating surfaces (their items are the controls)
+  ".javatar.none", // avatar placeholder
+  ".ntd-dirty", // notice box
+  ".fl-bubble", // playground speech bubble
+  ".un-panel", // update notice card
+  ".prchip", // read-only PR label
+  ".tp", ".tp-card", // tray popover frame and card
+  ".toast-more, .toast-clear", // toast buttons: Toast.css is outside spec 019 WP-02; move to --ctl with the toast work
+]);
+
+function bd2Borders(css: string): { sel: string; decl: string }[] {
+  const out: { sel: string; decl: string }[] = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = m[1].trim().replace(/\s+/g, " ");
+    for (const d of m[2].split(";")) {
+      const mm = d.match(/^\s*(border[\w-]*|background)\s*:\s*(.+?)\s*$/);
+      if (!mm || !mm[2].includes("var(--bd2)")) continue;
+      if (mm[1] === "background" && sel !== ".toggle .sw") continue; // only the switch track
+      out.push({ sel, decl: `${mm[1]}: ${mm[2]}` });
+    }
+  }
+  return out;
+}
+
+describe("control borders use --ctl", () => {
+  const rules = Object.entries(sheets).flatMap(([f, raw]) =>
+    bd2Borders(body(f, raw)).map((r) => ({ ...r, file: rel(f) })));
+
+  it("only the intentional selectors keep --bd2", () => {
+    const names = (r: { sel: string }) => r.sel.split(",").map((x) => x.trim());
+    const bad = rules.filter((r) => !INTENTIONAL_BD2.has(r.sel) && !names(r).every((n) => INTENTIONAL_BD2.has(n)));
+    expect(bad.map((r) => `${r.file}: ${r.sel} { ${r.decl} }`)).toEqual([]);
+  });
+
+  it("every control named by the spec uses --ctl", () => {
+    const all = Object.values(sheets).map(strip).join("\n");
+    const controls = [".btn", ".input", ".choice", ".ac-opt", ".ac-reply", ".board-chip", ".board-more button",
+      ".jv-chip", ".sp-chip", ".sp-box", ".seg", ".toggle", ".toggle .sw", ".opt", ".b-s"];
+    for (const c of controls) {
+      const re = new RegExp(`(?:^|[}\\s])${c.replace(/[.]/g, "\\.")}\\s*\\{([^{}]*)\\}`, "gm");
+      const found = [...all.matchAll(re)].map((m) => m[1]);
+      expect(found.some((b) => /var\(--ctl\)/.test(b)), c).toBe(true);
     }
   });
 });

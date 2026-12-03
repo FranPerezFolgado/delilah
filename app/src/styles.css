@@ -1,7 +1,7 @@
 /* UI v2 tokens (docs/archive/ui-redesign.md §1): dark is the default, light follows the OS. */
 :root {
   --bg: #202125; --side: #1c1d20; --panel: #26272c; --card: #2c2d33; --dialog: #2a2b30; --hov: #33353b; --sel: #3a3c43;
-  --bd: #33353b; --bd2: #41434a; --tx: #d4d5d9; --tx-strong: #e8e9ec; --tx2: #a6a8ae; --tx3: #979aa1;
+  --bd: #33353b; --bd2: #41434a; --ctl: #767981; --tx: #d4d5d9; --tx-strong: #e8e9ec; --tx2: #a6a8ae; --tx3: #979aa1;
   --primary: #d4d5d9; --primary-hov: #e8e9ec; --primary-tx: #1c1d20; --focus: #7aa7f0;
   --wait: #e8b45c; --wait-bg: #463a22; --wait-tx: #f0c987; --wait-on: #2a1a05;
   --run: #7aa7f0; --run-bg: #2a3550; --run-tx: #a9c6f7;
@@ -19,14 +19,14 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --bg: #f6f6f4; --side: #efefec; --panel: #ffffff; --card: #ffffff; --dialog: #ffffff; --hov: #ebebe8; --sel: #e3e4e8;
-    --bd: #e3e3df; --bd2: #d2d2cd; --tx: #26272b; --tx-strong: #111214; --tx2: #55585e; --tx3: #6b6e75;
+    --bd: #e3e3df; --bd2: #d2d2cd; --ctl: #80838a; --tx: #26272b; --tx-strong: #111214; --tx2: #55585e; --tx3: #666970;
     --primary: #26272b; --primary-hov: #111214; --primary-tx: #ffffff; --focus: #2f6fd0;
-    --wait: #c58a2a; --wait-bg: #fbf0dc; --wait-tx: #7a4d0b; --wait-on: #2a1a05;
+    --wait: #a8701a; --wait-bg: #fbf0dc; --wait-tx: #7a4d0b; --wait-on: #140c00;
     --run: #2f6fd0; --run-bg: #e5eefc; --run-tx: #1d4f9c;
     --pause: #6a55c9; --pause-bg: #eeeafb; --pause-tx: #4a3a9c;
     --ok: #2f8a46; --ok-bg: #e3f3e7; --ok-tx: #1f6234;
     --err: #c9433b; --err-bg: #fbe6e4; --err-tx: #9a2a23;
-    --neutral: #8a8d93; --neutral-bg: #ececea; --neutral-tx: #4a4d53;
+    --neutral: #80838a; --neutral-bg: #ececea; --neutral-tx: #4a4d53;
     --add-bg: #e3f3e7; --add-tx: #1f6234; --del-bg: #fbe6e4; --del-tx: #9a2a23; --hunk-bg: #e8eef9;
     --term-bg: #ffffff; --term-tx: #26272b;
     --sprite-skin: #e0ac7e; --sprite-hair: #5a3a1d;
@@ -36,14 +36,14 @@
 }
 :root[data-theme="light"] {
   --bg: #f6f6f4; --side: #efefec; --panel: #ffffff; --card: #ffffff; --dialog: #ffffff; --hov: #ebebe8; --sel: #e3e4e8;
-  --bd: #e3e3df; --bd2: #d2d2cd; --tx: #26272b; --tx-strong: #111214; --tx2: #55585e; --tx3: #6b6e75;
+  --bd: #e3e3df; --bd2: #d2d2cd; --ctl: #80838a; --tx: #26272b; --tx-strong: #111214; --tx2: #55585e; --tx3: #666970;
   --primary: #26272b; --primary-hov: #111214; --primary-tx: #ffffff; --focus: #2f6fd0;
-  --wait: #c58a2a; --wait-bg: #fbf0dc; --wait-tx: #7a4d0b; --wait-on: #2a1a05;
+  --wait: #a8701a; --wait-bg: #fbf0dc; --wait-tx: #7a4d0b; --wait-on: #140c00;
   --run: #2f6fd0; --run-bg: #e5eefc; --run-tx: #1d4f9c;
   --pause: #6a55c9; --pause-bg: #eeeafb; --pause-tx: #4a3a9c;
   --ok: #2f8a46; --ok-bg: #e3f3e7; --ok-tx: #1f6234;
   --err: #c9433b; --err-bg: #fbe6e4; --err-tx: #9a2a23;
-  --neutral: #8a8d93; --neutral-bg: #ececea; --neutral-tx: #4a4d53;
+  --neutral: #80838a; --neutral-bg: #ececea; --neutral-tx: #4a4d53;
   --add-bg: #e3f3e7; --add-tx: #1f6234; --del-bg: #fbe6e4; --del-tx: #9a2a23; --hunk-bg: #e8eef9;
   --term-bg: #ffffff; --term-tx: #26272b;
   --sprite-skin: #e0ac7e; --sprite-hair: #5a3a1d;
@@ -80,11 +80,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--tx-strong); wi
 
 /* Shared pieces: buttons-in-markup, forms, cards, notices and the state colours. */
 .trunc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--bd2); border-radius: 7px; background: var(--card); color: var(--tx); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--ctl); border-radius: 7px; background: var(--card); color: var(--tx); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .btn:hover { background: var(--hov); }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn-p { background: var(--primary); border-color: var(--primary); color: var(--primary-tx); font-weight: 600; }
 .btn-p:hover { background: var(--primary-hov); border-color: var(--primary-hov); }
+.btn-p .kbd { color: var(--primary-tx); border-color: currentColor; }
 .btn-ghost { background: transparent; border-color: transparent; }
 .btn-danger { color: var(--err); border-color: var(--err); }
 .kbd { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; color: var(--tx3); border: 1px solid var(--bd2); border-radius: 7px; padding: 1px 4px; }
@@ -108,7 +109,7 @@ svg.i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-widt
 .notice.wait { background: var(--wait-bg); }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field > span { font-size: 12px; font-weight: 500; color: var(--tx2); }
-.input { height: 30px; padding: 0 10px; border: 1px solid var(--bd2); border-radius: 7px; background: var(--bg); color: var(--tx); font: inherit; font-size: 12px; outline: 0; }
+.input { height: 30px; padding: 0 10px; border: 1px solid var(--ctl); border-radius: 7px; background: var(--bg); color: var(--tx); font: inherit; font-size: 12px; outline: 0; }
 .input:focus { border-color: var(--focus); }
 textarea.input { height: 64px; padding: 8px 10px; resize: vertical; }
 .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
