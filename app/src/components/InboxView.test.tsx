@@ -541,18 +541,32 @@ describe("InboxView list focus", () => {
 });
 
 describe("InboxView board parity", () => {
-  // Board status -> the inbox kind that carries it, with the action the task screen offers.
-  const PARITY: { status: Parameters<typeof statusOf>[0]; kind: InboxItem["kind"]; action: string }[] = [
-    { status: { type: "failed", reason: "boom" } as never, kind: "failed", action: "Open the task" },
-    { status: { type: "setup-failed", reason: "boom" } as never, kind: "failed", action: "Open the task" },
-    { status: { type: "waiting-for-user" } as never, kind: "waiting", action: "Open the task" },
+  // Every board status, by type; the ones the board labels "Te espera" or "Error" are derived with statusOf.
+  const ALL_STATUSES: Parameters<typeof statusOf>[0][] = [
+    { type: "queued" }, { type: "preparing-workspace" }, { type: "running" }, { type: "waiting-for-user" },
+    { type: "paused-by-limit", resume_at: "2030-01-01T10:00:00Z" }, { type: "done" },
+    { type: "failed", reason: "boom" }, { type: "setup-failed", reason: "boom" },
   ];
-  it.each(PARITY)("a board $status.type task has an inbox item with its primary action", ({ status, kind, action }) => {
-    expect(["Waiting for you", "Error"]).toContain(statusOf(status).label);
+  // The inbox kind that carries each such status. A new status that needs you must be added here.
+  const KIND_OF: Record<string, InboxItem["kind"]> = { "waiting-for-user": "waiting", failed: "failed", "setup-failed": "failed" };
+  const attention = ALL_STATUSES.filter((s) => ["Waiting for you", "Error"].includes(statusOf(s).label));
+  const cases: { name: string; kind: InboxItem["kind"] }[] = [
+    ...attention.map((s) => ({ name: (s as { type: string }).type, kind: KIND_OF[(s as { type: string }).type] })),
+    { name: "branch-error", kind: "branch" },
+    { name: "base-stale", kind: "base-stale" },
+  ];
+
+  it("derives at least the waiting and error statuses", () => {
+    expect(attention.map((s) => (s as { type: string }).type).sort()).toEqual(["failed", "setup-failed", "waiting-for-user"]);
+  });
+
+  it.each(cases)("$name has an inbox item that opens the task", ({ kind }) => {
+    expect(kind).toBeTruthy();
     expect(NEEDS_YOU).toContain(kind);
-    render(<InboxView items={[{ ...item, kind, pr: undefined, text: "x" }]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
-    expect(screen.getByText(action)).toBeTruthy();
-    cleanup();
+    const onOpenTask = vi.fn();
+    const { container } = render(<InboxView items={[{ ...item, kind, pr: undefined, text: "x" }]} onOpenTask={onOpenTask} onOpenChanges={() => {}} onChanged={() => {}} />);
+    fireEvent.click(container.querySelector("article .ib-task")!);
+    expect(onOpenTask).toHaveBeenCalledWith("PROJ-1", undefined);
   });
 });
 
@@ -561,12 +575,12 @@ describe("InboxView ready for review", () => {
   const show = (it: InboxItem, onOpenChanges = () => {}) =>
     render(<InboxView items={[it]} onOpenTask={() => {}} onOpenChanges={onOpenChanges} onChanged={() => {}} />);
 
-  it("shows a green check, the agent summary and links to Changes and the PR", () => {
+  it("shows the label without any green check (the item carries no checks data), the summary and the links", () => {
     const open = vi.spyOn(platform, "openExternal").mockResolvedValue();
     const onChanges = vi.fn();
     const { container } = show(ready, onChanges);
     expect(screen.getByText("Ready to review", { selector: ".ib-ready *" })).toBeTruthy();
-    expect(container.querySelector(".ib-ready .c-done")).toBeTruthy();
+    expect(container.querySelector(".ib-ready svg, .ib-ready .c-done")).toBeNull();
     expect(screen.getAllByText("Cambios listos: 3 archivos").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByText("Open changes"));
     expect(onChanges).toHaveBeenCalledWith("PROJ-1");
@@ -576,8 +590,17 @@ describe("InboxView ready for review", () => {
 
   it("also covers suggest-review and omits the PR link without a PR", () => {
     const { container } = show({ ...ready, kind: "suggest-review", pr: undefined });
-    expect(container.querySelector(".ib-ready .c-done")).toBeTruthy();
+    expect(container.querySelector(".ib-ready")).toBeTruthy();
+    expect(container.querySelector(".ib-ready .c-done")).toBeNull();
     expect(screen.queryByText("Open PR")).toBeNull();
+  });
+
+  it("drops a review item from the list once it is resolved", () => {
+    const { rerender } = show(ready);
+    expect(screen.getAllByText("Cambios listos: 3 archivos").length).toBeGreaterThan(0);
+    rerender(<InboxView items={[]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+    expect(screen.queryByText("Cambios listos: 3 archivos")).toBeNull();
+    expect(screen.queryByText("Ready to review")).toBeNull();
   });
 
   it("does not show it for other kinds", () => {

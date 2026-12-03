@@ -374,8 +374,10 @@ function Item({ item, nav, projects, onOpenTask, onOpenChanges, onChanged }: { i
       </header>
 
       {(item.kind === "review" || item.kind === "suggest-review") && (
+        // No green check: the item does not carry the PR's checks, so their state is unknown here.
+        // Follow-up: carry the CI state on the item, then show the check only for success.
+        // item.text is the daemon-generated summary.
         <div className="ib-ready">
-          <Icon name="done" className="c-done" />
           <b>{t("Listo para revisar")}</b>
         </div>
       )}
