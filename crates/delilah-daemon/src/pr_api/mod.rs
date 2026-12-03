@@ -1,11 +1,14 @@
 //! HTTP routes of a task's pull requests: list, badges, refresh, link and unlink, and
 //! (in the submodules) opening them and what to do with their notices.
 
+pub mod armed;
+pub mod checks;
 mod dto;
 pub(crate) mod forward;
 pub mod merge;
 mod open;
 pub mod ready;
+pub mod review;
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -194,6 +197,19 @@ pub async fn unlink(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The answer of a route whose handler has not landed yet.
+pub(super) fn not_implemented(what: &str) -> ApiError {
+    ApiError {
+        status: StatusCode::NOT_IMPLEMENTED,
+        message: format!("{what} is not implemented yet"),
+        unpushed: false,
+        fields: Vec::new(),
+        resume_at: None,
+        reason: None,
+        refusal: None,
+    }
+}
+
 #[cfg(test)]
 mod support {
     use std::sync::Arc;
@@ -259,6 +275,31 @@ mod tests {
     use crate::gh::GhError;
     use crate::gh::fake::{FakeGh, PR_URL};
     use crate::pr_api::support::{call, fake, setup};
+
+    #[tokio::test]
+    async fn the_spec_025_routes_answer_501_until_their_handlers_land() {
+        let (router, _app, _dir) = setup(fake()).await;
+        let base = "/api/v1/tasks/PROJ-1";
+        let cases = [
+            (
+                "POST",
+                format!("{base}/review-comments"),
+                Some(json!({ "comments": [] })),
+            ),
+            (
+                "POST",
+                format!("{base}/prs/1/checks/rerun"),
+                Some(json!({ "name": "build" })),
+            ),
+            ("PUT", format!("{base}/prs/1/merge-when-green"), None),
+            ("DELETE", format!("{base}/prs/1/merge-when-green"), None),
+        ];
+        for (method, uri, body) in cases {
+            let (status, v) = call(&router, method, &uri, body).await;
+            assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{method} {uri}");
+            assert!(v["error"].is_string(), "{method} {uri}: {v}");
+        }
+    }
 
     const SIGNED_OUT: &str = "To get started with GitHub CLI, please run: gh auth login";
 

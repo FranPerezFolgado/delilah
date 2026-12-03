@@ -12,10 +12,10 @@ Daemon crate path shorthand: `D=crates/delilah-daemon`; UI shorthand: `A=app/src
 
 ## Phase 2: Foundational (blocks all stories)
 
-- [ ] T003 Extract `pub(crate) async fn merge_now(app, key, row, requested_method, confirm_live_subtasks) -> Result<Merged, ApiError>` from `D/src/pr_api/merge.rs` (guards + `gh pr merge`, no refresh); the HTTP handler calls it then `refresh`. Existing merge tests in `D/src/pr_api/` must pass unchanged (SC-007).
-- [ ] T004 [P] Extend DTOs in `D/src/pr_api/dto.rs`: `PrView.merge_when_green: Option<MergeWhenGreenView>`, `CheckView.rerunnable: bool` and `detail: Option<String>`, `SnapshotView.checks_total`/`checks_shown`; all additive (serde defaults), with a serialization test that old field names are unchanged.
-- [ ] T005 [P] Add `D/src/store_prs.rs` column-scoped helpers: `set_merge_when_green(id, Option<json>)`, `cas_merge_when_green_waiting_to_merging(id) -> bool` (via `rows_affected`), `get_merge_when_green(id)`; test that `save_check` never writes the column and that unlinking a PR removes the arm.
-- [ ] T006 [P] Add `GhClient::job_rerun(host, owner_repo, job_id: u64)` in `D/src/gh/mod.rs` (`gh run rerun --job <id> -R <host/owner/repo>`) with a `FakeGh` entry in `D/src/gh/fake.rs`; and record the total check count in `D/src/gh/graphql.rs` (`checks_total`), test with a fixture where total > 100.
+- [X] T003 Extract `pub(crate) async fn merge_now(app, key, row, requested_method, confirm_live_subtasks) -> Result<Merged, ApiError>` from `D/src/pr_api/merge.rs` (guards + `gh pr merge`, no refresh); the HTTP handler calls it then `refresh`. Existing merge tests in `D/src/pr_api/` must pass unchanged (SC-007).
+- [X] T004 [P] Extend DTOs in `D/src/pr_api/dto.rs`: `PrView.merge_when_green: Option<MergeWhenGreenView>`, `CheckView.rerunnable: bool` and `detail: Option<String>`, `SnapshotView.checks_total`/`checks_shown`; all additive (serde defaults), with a serialization test that old field names are unchanged.
+- [X] T005 [P] Add `D/src/store_prs.rs` column-scoped helpers: `set_merge_when_green(id, Option<json>)`, `cas_merge_when_green_waiting_to_merging(id) -> bool` (via `rows_affected`), `get_merge_when_green(id)`; test that `save_check` never writes the column and that unlinking a PR removes the arm.
+- [X] T006 [P] Add `GhClient::job_rerun(host, owner_repo, job_id: u64)` in `D/src/gh/mod.rs` (`gh run rerun --job <id> -R <host/owner/repo>`) with a `FakeGh` entry in `D/src/gh/fake.rs`; and record the total check count in `D/src/gh/graphql.rs` (`checks_total`), test with a fixture where total > 100.
 
 **Checkpoint**: contract skeleton compiles on both sides; stories can start.
 

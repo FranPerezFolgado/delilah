@@ -23,6 +23,7 @@ use crate::pr_loop;
 use crate::pr_types::{MergeMethod, PrState, Rollup};
 use crate::prs;
 use crate::state::AppState;
+use crate::store_prs::PrRow;
 
 #[derive(Deserialize, Default)]
 struct MergeRequest {
@@ -56,11 +57,45 @@ pub async fn merge(
         .filter(|r| r.task_key == key.as_str())
         .ok_or_else(|| ApiError::not_found(format!("{key} has no PR {id}")))?;
 
-    if !request.confirm_live_subtasks
-        && let Some(task) = app.store.get_task(&key).await?
+    merge_now(
+        &app,
+        &key,
+        &row,
+        request.method,
+        request.confirm_live_subtasks,
+    )
+    .await?;
+
+    // Read the PR again: archive-on-merge runs from that check, as for any merge.
+    refresh(&app, &key).await;
+    app.emit(Topic::Prs);
+    app.emit(Topic::Tasks);
+    let row = app.store.pr(id).await?.unwrap_or(row);
+    let ctx = TaskContext::of(&app, &key).await?;
+    Ok(Json(PrView::with(&row, &ctx)))
+}
+
+/// What a merge went through with: the method `gh` was asked to use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Merged {
+    pub(crate) method: MergeMethod,
+}
+
+/// The guards of a merge and `gh pr merge`, shared by the route and the merge-when-green
+/// watcher. It does not read the PR again: the caller does (`check_task`), so it can also
+/// emit what changed. `requested_method` of `None` takes the task's default.
+pub(crate) async fn merge_now(
+    app: &AppState,
+    key: &TaskKey,
+    row: &PrRow,
+    requested_method: Option<MergeMethod>,
+    confirm_live_subtasks: bool,
+) -> Result<Merged, ApiError> {
+    if !confirm_live_subtasks
+        && let Some(task) = app.store.get_task(key).await?
         && task.kind == TaskKind::ParentTask
     {
-        let live = integration::live_subtasks(&app.store, &key)
+        let live = integration::live_subtasks(&app.store, key)
             .await
             .map_err(|e| integration::api_error(app.lang(), &task, e))?;
         if !live.is_empty() {
@@ -116,8 +151,8 @@ pub async fn merge(
     ) {
         return Err(refuse("the checks of the PR are not passing", "checks"));
     }
-    let ctx = TaskContext::of(&app, &key).await?;
-    let method = match request.method {
+    let ctx = TaskContext::of(app, key).await?;
+    let method = match requested_method {
         _ if snapshot.merge_methods.is_empty() => {
             return Err(refuse(
                 "the merge methods the repository allows are unknown",
@@ -148,13 +183,7 @@ pub async fn merge(
             refusal: None,
         });
     }
-
-    // Read the PR again: archive-on-merge runs from that check, as for any merge.
-    refresh(&app, &key).await;
-    app.emit(Topic::Prs);
-    app.emit(Topic::Tasks);
-    let row = app.store.pr(id).await?.unwrap_or(row);
-    Ok(Json(PrView::with(&row, &ctx)))
+    Ok(Merged { method })
 }
 
 async fn refresh(app: &AppState, key: &TaskKey) {

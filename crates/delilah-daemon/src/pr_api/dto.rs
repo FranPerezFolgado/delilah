@@ -13,7 +13,7 @@ use crate::pr_types::{
 };
 use crate::prs;
 use crate::state::AppState;
-use crate::store_prs::PrRow;
+use crate::store_prs::{ArmDropped, ArmState, MergeWhenGreen, PrRow};
 
 #[derive(Serialize)]
 pub struct SnapshotView {
@@ -22,12 +22,60 @@ pub struct SnapshotView {
     title: String,
     head: String,
     base: String,
-    checks: Vec<Check>,
+    checks: Vec<CheckView>,
+    /// How many checks the PR has on GitHub (spec 025): more than `checks_shown` when the
+    /// read keeps only the first 100.
+    checks_total: usize,
+    /// How many of them `checks` lists.
+    checks_shown: usize,
     ci: Rollup,
     review_decision: Option<ReviewDecision>,
     comments: usize,
     review_comments: Vec<ReviewComment>,
     merge_methods: Vec<MergeMethod>,
+}
+
+/// A check as the PR tab shows it: the stored check, flattened, plus what the view adds.
+#[derive(Serialize)]
+pub struct CheckView {
+    #[serde(flatten)]
+    check: Check,
+    /// Whether "Reintentar" works on it.
+    #[serde(default)]
+    rerunnable: bool,
+    /// Short text about the check (its duration); `null` when there is none.
+    #[serde(default)]
+    detail: Option<String>,
+}
+
+impl From<&Check> for CheckView {
+    fn from(check: &Check) -> Self {
+        Self {
+            check: check.clone(),
+            rerunnable: false,
+            detail: None,
+        }
+    }
+}
+
+/// What clients see of a PR's merge-when-green: the watcher's bookkeeping stays out.
+#[derive(Serialize)]
+pub struct MergeWhenGreenView {
+    method: MergeMethod,
+    armed_at: String,
+    state: ArmState,
+    dropped: Option<ArmDropped>,
+}
+
+impl From<&MergeWhenGreen> for MergeWhenGreenView {
+    fn from(a: &MergeWhenGreen) -> Self {
+        Self {
+            method: a.method,
+            armed_at: a.armed_at.clone(),
+            state: a.state,
+            dropped: a.dropped.clone(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -54,6 +102,8 @@ pub struct PrView {
     base_branch: Option<String>,
     /// The branch it should target: the parent task's for a subtask, else `null`.
     expected_base: Option<String>,
+    /// `null` until a person arms merge-when-green on it.
+    merge_when_green: Option<MergeWhenGreenView>,
 }
 
 /// What a task's PRs need beyond the PR itself: its kind and project settings (the merge
@@ -167,7 +217,9 @@ impl From<&Snapshot> for SnapshotView {
             title: s.title.clone(),
             head: s.head.clone(),
             base: s.base.clone(),
-            checks: s.checks.clone(),
+            checks: s.checks.iter().map(CheckView::from).collect(),
+            checks_total: s.checks.len(),
+            checks_shown: s.checks.len(),
             ci: prs::ci_outcome(&s.checks),
             review_decision: s.review_decision,
             comments: s.comments.len(),
@@ -191,6 +243,13 @@ impl From<&PrAutofix> for PrAutofixView {
 }
 
 impl PrView {
+    /// The PR with the arm read from its column (`PrRow` does not carry it).
+    #[allow(dead_code)] // used by the arm routes (spec 025)
+    pub(super) fn armed(mut self, arm: Option<&MergeWhenGreen>) -> Self {
+        self.merge_when_green = arm.map(MergeWhenGreenView::from);
+        self
+    }
+
     /// The PR with what the task's kind adds: the merge method and the expected base.
     pub(super) fn with(row: &PrRow, ctx: &TaskContext) -> Self {
         let method = row
@@ -211,6 +270,7 @@ impl From<&PrRow> for PrView {
             method: None,
             base_branch: row.snapshot.as_ref().map(|s| s.base.clone()),
             expected_base: None,
+            merge_when_green: None,
             id: row.id,
             repo: row.repo.clone(),
             host: row.host.clone(),
@@ -300,5 +360,90 @@ mod tests {
                 "sent_at": "2026-01-01T00:00:00Z", "reason": "limit",
             })
         );
+    }
+
+    #[test]
+    fn the_new_fields_are_additive_and_old_names_stay() {
+        let snapshot = crate::prs::tests::snapshot(
+            PrState::Open,
+            vec![Check {
+                name: "build".into(),
+                outcome: crate::pr_types::Outcome::Failure,
+                url: Some("https://ci/1".into()),
+                started_at: None,
+                finished_at: None,
+            }],
+        );
+        let row = PrRow {
+            id: 4,
+            task_key: "PROJ-1".into(),
+            repo: ".".into(),
+            host: "github.com".into(),
+            owner_name: "me/repo".into(),
+            number: 1,
+            url: "https://github.com/me/repo/pull/1".into(),
+            linked_by: "detected".into(),
+            snapshot: Some(snapshot),
+            marks: crate::pr_types::Marks::default(),
+            checked_at: None,
+            error: None,
+            error_kind: None,
+            created_at: Utc::now(),
+            autofix: None,
+            replaced_by: None,
+        };
+        let arm = MergeWhenGreen {
+            method: MergeMethod::Squash,
+            armed_at: "2026-12-03T10:00:00Z".into(),
+            state: ArmState::Waiting,
+            dropped: None,
+            merging_at: Some("internal".into()),
+        };
+        let v = serde_json::to_value(PrView::from(&row).armed(Some(&arm))).unwrap();
+        let check = &v["snapshot"]["checks"][0];
+        // The stored check's fields keep their names, flattened.
+        for old in ["name", "outcome", "url", "started_at", "finished_at"] {
+            assert!(check.get(old).is_some(), "{old}");
+        }
+        assert_eq!(check["rerunnable"], false);
+        assert!(check["detail"].is_null());
+        assert_eq!(v["snapshot"]["checks_total"], 1);
+        assert_eq!(v["snapshot"]["checks_shown"], 1);
+        for old in [
+            "state",
+            "draft",
+            "ci",
+            "comments",
+            "merge_methods",
+            "review_comments",
+        ] {
+            assert!(v["snapshot"].get(old).is_some(), "{old}");
+        }
+        assert_eq!(
+            v["merge_when_green"],
+            serde_json::json!({
+                "method": "squash", "armed_at": "2026-12-03T10:00:00Z",
+                "state": "waiting", "dropped": null,
+            })
+        );
+        let unarmed = serde_json::to_value(PrView::from(&row)).unwrap();
+        assert!(unarmed["merge_when_green"].is_null());
+        assert!(
+            unarmed
+                .as_object()
+                .unwrap()
+                .contains_key("merge_when_green")
+        );
+        for old in [
+            "id",
+            "repo",
+            "number",
+            "url",
+            "autofix",
+            "method",
+            "base_branch",
+        ] {
+            assert!(unarmed.get(old).is_some(), "{old}");
+        }
     }
 }

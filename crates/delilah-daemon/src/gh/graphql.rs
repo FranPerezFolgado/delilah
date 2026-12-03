@@ -19,7 +19,7 @@ pub(super) const SNAPSHOT_QUERY: &str = "query($owner: String!, $name: String!, 
     mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed
     pullRequest(number: $number) {
       state isDraft merged headRefOid headRefName baseRefName title url reviewDecision
-      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { totalCount nodes {
         __typename
         ... on CheckRun { name status conclusion detailsUrl startedAt completedAt }
         ... on StatusContext { context state targetUrl createdAt }
@@ -32,6 +32,21 @@ pub(super) const SNAPSHOT_QUERY: &str = "query($owner: String!, $name: String!, 
     }
   }
 }";
+
+/// `totalCount` is asked only where the count may exceed what is read.
+#[derive(Deserialize)]
+struct Contexts<T> {
+    #[serde(default, rename = "totalCount")]
+    total_count: Option<usize>,
+    #[serde(default = "Vec::new")]
+    nodes: Vec<Option<T>>,
+}
+
+impl<T> Contexts<T> {
+    fn into_items(self) -> impl Iterator<Item = T> {
+        self.nodes.into_iter().flatten()
+    }
+}
 
 #[derive(Deserialize)]
 struct Nodes<T> {
@@ -119,7 +134,7 @@ struct RawCommit {
 
 #[derive(Deserialize)]
 struct RawRollup {
-    contexts: Nodes<RawContext>,
+    contexts: Contexts<RawContext>,
 }
 
 /// A check run or a commit status, told apart by which fields it has.
@@ -211,6 +226,13 @@ fn check_of(c: RawContext) -> Option<Check> {
 
 /// Reads the GraphQL answer of [`SNAPSHOT_QUERY`].
 pub(crate) fn parse_snapshot(out: &str) -> Result<Snapshot, GhError> {
+    parse_snapshot_with_total(out).map(|(snapshot, _)| snapshot)
+}
+
+/// [`parse_snapshot`] plus how many checks the head has on GitHub (`None` when the answer
+/// has no check rollup): more than `snapshot.checks.len()` when the read kept only the
+/// first 100.
+pub(crate) fn parse_snapshot_with_total(out: &str) -> Result<(Snapshot, Option<usize>), GhError> {
     let env: Envelope = serde_json::from_str(out).map_err(|e| GhError::Parse(e.to_string()))?;
     let repo = env.data.and_then(|d| d.repository);
     let merge_methods: Vec<MergeMethod> = repo
@@ -235,11 +257,13 @@ pub(crate) fn parse_snapshot(out: &str) -> Result<Snapshot, GhError> {
         );
         return Err(GhError::failed(message));
     };
-    let checks = pr
+    let rollup = pr
         .commits
         .into_items()
         .next()
-        .and_then(|c| c.commit.status_check_rollup)
+        .and_then(|c| c.commit.status_check_rollup);
+    let checks_total = rollup.as_ref().and_then(|r| r.contexts.total_count);
+    let checks: Vec<Check> = rollup
         .map(|r| r.contexts.into_items().filter_map(check_of).collect())
         .unwrap_or_default();
     let mut review_comments = Vec::new();
@@ -291,7 +315,7 @@ pub(crate) fn parse_snapshot(out: &str) -> Result<Snapshot, GhError> {
     }
     review_comments.sort_by_key(|c| std::cmp::Reverse(c.at));
     review_comments.truncate(MAX_REVIEW_COMMENTS);
-    Ok(Snapshot {
+    let snapshot = Snapshot {
         state: pr.state,
         draft: pr.is_draft,
         title: pr.title,
@@ -304,7 +328,8 @@ pub(crate) fn parse_snapshot(out: &str) -> Result<Snapshot, GhError> {
         comments,
         review_comments,
         merge_methods,
-    })
+    };
+    Ok((snapshot, checks_total))
 }
 
 #[cfg(test)]
@@ -335,6 +360,23 @@ pub(crate) mod tests {
       "reviewThreads":{"nodes":[{"comments":{"nodes":[
         {"databaseId":31,"author":{"login":"alice"},"path":"src/lib.rs","line":7,"body":"Rename","createdAt":"2026-10-20T10:30:00Z"}]}}]}
     }}}}"#;
+
+    #[test]
+    fn the_total_check_count_is_recorded_beyond_the_first_100() {
+        let node = r#"{"__typename":"CheckRun","name":"c","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":null}"#;
+        let nodes = vec![node; 100].join(",");
+        let json = GRAPHQL.replace(
+            r#""contexts":{"nodes":["#,
+            &format!(r#""contexts":{{"totalCount":137,"nodes":[{nodes},"#),
+        );
+        let (s, total) = parse_snapshot_with_total(&json).unwrap();
+        assert_eq!(s.checks.len(), 109);
+        assert_eq!(total, Some(137));
+        // The stored shape is unchanged and an answer without a count has none.
+        let (_, none) = parse_snapshot_with_total(GRAPHQL).unwrap();
+        assert_eq!(none, None);
+        assert!(SNAPSHOT_QUERY.contains("totalCount"));
+    }
 
     #[test]
     fn graphql_answer_becomes_a_snapshot() {

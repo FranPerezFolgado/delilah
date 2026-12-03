@@ -449,6 +449,41 @@ impl GhClient {
         self.inner.run(None, args, None).await.map(drop)
     }
 
+    /// Re-runs one GitHub Actions job (`gh run rerun --job <id> -R <host/owner/repo>`).
+    /// The id is a number and the repo is checked, so nothing from a PR reaches an
+    /// argument unvalidated.
+    pub async fn job_rerun(
+        &self,
+        host: &str,
+        owner_repo: &str,
+        job_id: u64,
+    ) -> Result<(), GhError> {
+        let valid = |part: &str| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                && !part.starts_with('-')
+        };
+        let repo_ok = owner_repo
+            .split_once('/')
+            .is_some_and(|(owner, name)| valid(owner) && valid(name));
+        if !valid(host) || !repo_ok {
+            return Err(GhError::Parse(format!(
+                "bad repository `{host}/{owner_repo}`"
+            )));
+        }
+        let args = strings(&[
+            "run",
+            "rerun",
+            "--job",
+            &job_id.to_string(),
+            "-R",
+            &format!("{host}/{owner_repo}"),
+        ]);
+        self.inner.run(None, args, None).await.map(drop)
+    }
+
     /// Creates the PR and returns its URL. The body goes through stdin.
     pub async fn pr_create(
         &self,
@@ -545,6 +580,21 @@ mod tests {
                 "--",
                 "https://github.com/o/r/pull/7"
             ]
+        );
+    }
+
+    #[tokio::test]
+    async fn job_rerun_runs_the_job_in_its_repo_and_refuses_odd_names() {
+        let (fake, gh) = client(FakeGh::new().on(&["run", "rerun"], Ok("")));
+        for (host, repo) in [("github.com", "--x/y"), ("-h", "o/r"), ("github.com", "o")] {
+            let bad = gh.job_rerun(host, repo, 5).await;
+            assert!(matches!(bad, Err(GhError::Parse(_))), "{host} {repo}");
+        }
+        assert!(fake.calls().is_empty());
+        gh.job_rerun("github.com", "o/r", 123).await.unwrap();
+        assert_eq!(
+            fake.calls()[0],
+            ["run", "rerun", "--job", "123", "-R", "github.com/o/r"]
         );
     }
 
