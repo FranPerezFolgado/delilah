@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type ChangeKind, type TreeEntry } from "../api";
 import { t } from "../i18n";
+import { FileIcon } from "./FileIcon";
 import "./FileTree.css";
 
 const MARK: Partial<Record<ChangeKind, string>> = {
@@ -94,6 +95,7 @@ export function FileTree({ taskKey, changed, active, expanded, refresh, onOpen }
           title={path}
         >
           <span className="chev" />
+          <FileIcon name={e.name} />
           <span className="trunc tree-name">{e.name}</span>
           {kind && <span className="mono tkind">{kind === "untracked" ? "U" : kind[0].toUpperCase()}</span>}
         </button>,
