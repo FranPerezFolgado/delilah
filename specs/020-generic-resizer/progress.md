@@ -7,7 +7,7 @@ Mode: format=markdown commits=yes autonomy=auto
 |----|-------|-------|--------|----------|--------|-------|
 | WP-01 | 1 | 1A | done | 1 | 8d7cea7 | baseline, run with WP-02 |
 | WP-02 | 2 | 2A | done | 1 | 8d7cea7 | |
-| WP-03 | 3 | 3A | verified | 0 | | MVP |
+| WP-03 | 3 | 3A | done | 1 | 4d5cf0f | MVP |
 | WP-04 | 4 | 4A | pending | 0 | | |
 | WP-05 | 5 | 5A | pending | 0 | | |
 | WP-06 | 6 | 6A | pending | 0 | | separable; after spec 019 |
@@ -26,3 +26,7 @@ Users found by grep in `app/src`:
 
 | Phase | Reviewer | Severity | Finding | File |
 |-------|----------|----------|---------|------|
+| US1 | architecture | MEDIUM | session.ts (editor layer) imports components/ui/storedWidth: layering inverted; consider a neutral lib/ location | app/src/editor/session.ts |
+| US1 | architecture | MEDIUM | Resizer focus-rescue bakes in aria-controls toggle then "main"; document it or make injectable | app/src/components/ui/Resizer.tsx |
+| US1 | architecture | LOW | className prop speculative; "tresize" now has no CSS; barrel re-exports storage helpers; parent must be positioned (undocumented); screen−320 formula duplicated | ui/Resizer.tsx, ui/index.ts |
+| US1 | spec-compliance | LOW | className prop not documented in contracts/ui-components.md | specs/020-generic-resizer/contracts/ui-components.md |
