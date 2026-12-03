@@ -9,7 +9,7 @@ Mode: format=markdown commits=yes autonomy=auto
 | WP-02 | 2 | 2A | done | 1 | 8d7cea7 | |
 | WP-03 | 3 | 3A | done | 1 | 4d5cf0f | MVP |
 | WP-04 | 4 | 4A | done | 2 | ced0869, fd5cb22 | |
-| WP-05 | 5 | 5A | verified | 1 | bc113a5 | Sidebar+Inbox: reorder already GREEN, disappear-fix needed (useKeptFocus, duplicated in both; extract to ui/focus.ts later); TaskScreen: aria-controls on tree toggle. Scroll not testable in jsdom. |
+| WP-05 | 5 | 5A | done | 1 | bc113a5 | Sidebar+Inbox: reorder already GREEN, disappear-fix needed (useKeptFocus, duplicated in both; extract to ui/focus.ts later); TaskScreen: aria-controls on tree toggle. Scroll not testable in jsdom. |
 | WP-06 | 6 | 6A | pending | 0 | | separable; after spec 019 |
 | WP-07 | 7 | 7A | pending | 0 | | |
 
@@ -34,3 +34,8 @@ Users found by grep in `app/src`:
 | US2 | architecture | LOW | Audit grep is brittle (role: "dialog", .ts/.jsx, createElement, alertdialog); prefer an ESLint rule as well | ui/dialogs.audit.test.ts |
 | US2 | architecture | LOW | UpdateNotice group: no aria-controls; label repeats button name. Dialog "focus elsewhere" guard is implicit; focus.ts regex ignores disabled/hidden/contenteditable | UpdateNotice.tsx, ui/Dialog.tsx, ui/focus.ts |
 | US2 | spec-compliance | LOW | Focus return not tested for pill-toggle/outside-click close | UpdateNotice.test.tsx |
+| 5 (US3) | spec-compliance | MEDIUM | Scroll position kept across refresh is not asserted (jsdom has no layout); keyed rows keep DOM nodes. Documented gap. | Sidebar.test.tsx, InboxView.test.tsx |
+| 5 (US3) | spec-compliance | LOW | TaskHeader tree toggle (TaskHeader.tsx:160) and in-panel "Ocultar el árbol" have no aria-controls; focus falls back to main (allowed by scenario 1). | TaskHeader.tsx |
+| 5 (US3) | spec-compliance | LOW | Last inbox row gone: list unmounts, focus goes to main, not the list. | InboxView.tsx |
+| 5 (US3) | spec-compliance | LOW | useKeptFocus duplicated in Sidebar and InboxView; extract to ui/focus.ts. | Sidebar.tsx, InboxView.tsx |
+US3: no CRITICAL/HIGH; reorder cases needed no change (Sidebar, InboxView); verdict COMPLIANT.
