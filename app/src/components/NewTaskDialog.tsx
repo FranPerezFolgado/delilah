@@ -575,9 +575,9 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
         {error && !dirtyCheckout && <div className="error selectable">{error}</div>}
         {dirtyCheckout && (
           <div className="ntd-dirty" role="alert">
-            <div>{t("Tu checkout tiene cambios sin guardar. Guárdalos o descártalos, o inicia la tarea en un worktree aislado.")}</div>
+            <div>{t("Tu carpeta tiene cambios sin guardar. Guárdalos o descártalos, o inicia la tarea en una copia aislada.")}</div>
             <div className="ntd-dirty-actions">
-              <Button variant="secondary" size={28} disabled={busy || blankStart} onClick={startInWorktree}>{t("Iniciar en un worktree")}</Button>
+              <Button variant="secondary" size={28} disabled={busy || blankStart} onClick={startInWorktree}>{t("Iniciar en copia aislada")}</Button>
               <Button variant="ghost" size={28} icon="console" disabled={busy} onClick={openTerminal}>{t("Abrir una terminal")}</Button>
             </div>
           </div>

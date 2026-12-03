@@ -46,8 +46,8 @@ Format: `- [ ] ID [P?] [Story] description with file path` — `[P]` = no shared
 
 **Goal**: "Fusionar", "En mi carpeta", "Copia aislada" everywhere, both languages. **Independent test**: the automated old-wording test is green.
 
-- [ ] T017 [US3] RED: add `src/vocab.test.ts` cases (file exists; extend it) failing on the old strings ("Tu checkout", "En tu checkout", "Aislado (worktree)", "Iniciar en un worktree", "Hacer merge", "Mergear") in `src/**/*.tsx|ts` UI literals, `src/i18n/en/*.ts` values and `docs/usage.md`; code identifiers, CLI/docs "worktree" and daemon error text are exempt (list them).
-- [ ] T018 [P] [US3] GREEN: reword in `src/components/PrView.tsx` (≈325, 526, 538–540), `ProjectSettings.tsx`, `ProjectsView.tsx`, `NewTaskDialog.tsx`, `BacklogTaskView.tsx`; reword the same labels in `docs/usage.md` (T017 scans it, so it must change in this phase); update the English pairs in `src/i18n/en/*.ts` and any component/e2e tests (`app/e2e/`) asserting the old text. Run the discovery grep from plan D3 and list intentional leftovers in the test.
+- [X] T017 [US3] RED: add `src/vocab.test.ts` cases (file exists; extend it) failing on the old strings ("Tu checkout", "En tu checkout", "Aislado (worktree)", "Iniciar en un worktree", "Hacer merge", "Mergear") in `src/**/*.tsx|ts` UI literals, `src/i18n/en/*.ts` values and `docs/usage.md`; code identifiers, CLI/docs "worktree" and daemon error text are exempt (list them).
+- [X] T018 [P] [US3] GREEN: reword in `src/components/PrView.tsx` (≈325, 526, 538–540), `ProjectSettings.tsx`, `ProjectsView.tsx`, `NewTaskDialog.tsx`, `BacklogTaskView.tsx`; reword the same labels in `docs/usage.md` (T017 scans it, so it must change in this phase); update the English pairs in `src/i18n/en/*.ts` and any component/e2e tests (`app/e2e/`) asserting the old text. Run the discovery grep from plan D3 and list intentional leftovers in the test.
 
 **Checkpoint**: `npx vitest run` green. Commit: `feat: unify merge and workspace wording (spec 019)`.
 

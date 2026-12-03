@@ -584,7 +584,7 @@ Whatever is not set keeps its default, which `show` marks.
   command, an unknown placeholder or a lone brace is refused next to the field. A new
   project has no workflow of its own and uses the built-in prompt. The `workflow` string of
   `delilah project add --workflow` is deprecated and ignored (it warns).
-- **Where it works** (workspace mode): checkout or worktree, for new tasks. Unset by
+- **Where it works** (workspace mode): "In my folder" (checkout) or "Isolated copy" (worktree), for new tasks. Unset by
   default, and then tasks run in your checkout. A task started
   without saying where follows it (CLI, ideas, the autopilot idea option); the
   new task form preselects it, and a
@@ -633,7 +633,7 @@ and starts it with the project's workflow, e.g. `/feature <what you want to do>`
 checkout** (default: a branch in your folder, or in the chosen submodules of a
 parent; one task at a time, with the checkout clean; archiving goes back to the
 branch you were on and keeps the task's branch; files left uncommitted stay in your
-folder and never block it) or **isolated in a worktree**
+folder and never block it) or **in an isolated copy** (a worktree)
 (several tasks in parallel without touching your folder).
 The task's branch starts from `origin`'s default branch as Delilah has just fetched it
 (for a parent, each chosen submodule from its own), not from what your folder had

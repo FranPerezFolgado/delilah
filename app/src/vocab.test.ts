@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BLOCKING, type InboxKind, type PullRequest, type Session } from "./api";
 import { setLanguage } from "./i18n";
@@ -84,5 +85,35 @@ describe("kindLabel", () => {
     expect(kindLabel("Pregunta")).toBe("Question");
     setLanguage("es");
     expect(kindLabel("Aviso")).toBe("Aviso");
+  });
+});
+
+// One vocabulary (spec 019, D3, SC-004): the old labels are gone from the UI literals, the English
+// pairs and docs/usage.md. Exempt: code identifiers and comments, CLI flags and "worktree" in the docs,
+// the daemon's own error text. Intentional leftovers (prose, not labels): "sobre tu checkout",
+// "rama de tu checkout", "el checkout limpio" and their English pairs.
+describe("one vocabulary", () => {
+  const OLD = [/Tu checkout/, /En tu checkout/, /Aislado \(worktree\)/, /Iniciar en un worktree/, /Hacer merge/, /Mergear/i];
+  const OLD_EN = [/Your checkout/, /In your checkout/, /Isolated \(worktree\)/, /Start in a worktree/];
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const p = join(dir, e.name);
+      return e.isDirectory() ? walk(p) : [p];
+    });
+  const sources = walk("src").filter((f) => /\.(tsx?|ts)$/.test(f) && !/\.test\.tsx?$/.test(f));
+  const hits = (files: string[], res: RegExp[]) =>
+    files.flatMap((f) =>
+      readFileSync(f, "utf8").split("\n").flatMap((line, i) =>
+        res.some((re) => re.test(line)) && !/^\s*(\/\/|\*|\/\*)/.test(line) ? [`${f}:${i + 1}`] : []));
+  it("src UI literals and English pairs carry no old label", () => {
+    expect(hits(sources, [...OLD, ...OLD_EN])).toEqual([]);
+  });
+  it("docs/usage.md and e2e carry no old label", () => {
+    const files = ["../docs/usage.md", ...walk("e2e")];
+    expect(hits(files, [...OLD, ...OLD_EN])).toEqual([]);
+  });
+  it("uses the new words", () => {
+    expect(readFileSync("src/components/ProjectsView.tsx", "utf8")).toContain("Copia aislada");
+    expect(readFileSync("src/i18n/en/WherePicker.ts", "utf8")).toContain("Isolated copy");
   });
 });
