@@ -133,6 +133,26 @@ describe("SidebarShell", () => {
       expect(tiny.sep()!.getAttribute("aria-valuenow")).toBe("180");
     });
 
+    it("a pointer drag moves --side-w on the shell live, and commits once on release", () => {
+      const v = inBody(1400);
+      const sep = v.sep()!;
+      sep.setPointerCapture = vi.fn();
+      const setItem = vi.spyOn(Storage.prototype, "setItem");
+      fireEvent.pointerDown(sep, { button: 0, clientX: 100, pointerId: 1 });
+      const move = (x: number) => sep.dispatchEvent(new MouseEvent("pointermove", { clientX: x }));
+      move(140);
+      expect(v.el().style.getPropertyValue("--side-w")).toBe("288px");
+      v.rerender(false); // a re-render mid-drag must not reset it
+      expect(v.el().style.getPropertyValue("--side-w")).toBe("288px");
+      move(160);
+      expect(v.el().style.getPropertyValue("--side-w")).toBe("308px");
+      expect(setItem).not.toHaveBeenCalled();
+      sep.dispatchEvent(new Event("lostpointercapture"));
+      expect(setItem).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(KEY)).toBe("308");
+      expect(v.el().style.getPropertyValue("--side-w")).toBe("308px");
+    });
+
     it("folding with the separator focused hands focus to the top button", () => {
       const v = inBody(1400);
       v.sep()!.focus();

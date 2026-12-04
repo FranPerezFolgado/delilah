@@ -27,9 +27,9 @@ export function SidebarShell({ rail, children }: { rail?: boolean; children: Rea
           label={t("Cambiar el ancho de la barra lateral")}
           title={t("Arrastra para cambiar el ancho; doble clic para restablecerlo")}
           fallbackFocus=".sb-top button"
-          scope=".body"
+          scope=".side-shell"
           cssVar="--side-w"
-          room={(body) => body.clientWidth - SIDEBAR_WIDTH.mainMin}
+          room={(shell) => (shell.parentElement?.clientWidth ?? Infinity) - SIDEBAR_WIDTH.mainMin}
           onChange={(w) => {
             setWidth(w);
             writeWidth(SIDEBAR_WIDTH_KEY, w);
