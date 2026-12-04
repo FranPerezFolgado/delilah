@@ -111,6 +111,12 @@ function useRememberedSet(key: string) {
   return [set, toggle] as const;
 }
 
+/** Count badge on a rail button: «99+» from 100, nothing at 0. */
+function RailBadge({ n, hot }: { n: number; hot?: boolean }) {
+  if (n <= 0) return null;
+  return <span className={hot ? "cnt hot sb-railcnt" : "cnt sb-railcnt"}>{n >= 100 ? "99+" : n}</span>;
+}
+
 export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, selected, onSelect, onOpenSession, onAsk, onIdea, onOpenIdeas, onAddProject, onDelete, onDone, waiting, rail = false, onToggleRail }: Props) {
   // Folded projects, remembered per viewer: a project with many sessions and tasks
   // would otherwise take the whole sidebar.
@@ -293,21 +299,27 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
     return (
       <nav className="sidebar rail" aria-label={t("Navegación")}>
         {top}
-        {navItems.map((n) => (
-          <IconButton
-            key={n.view}
-            className="sb-railbtn"
-            label={n.label}
-            icon={n.icon}
-            title={n.action ? tip(n.label, n.action) : n.label}
-            aria-current={isOn(n.view) ? "true" : undefined}
-            onClick={() => onView(n.view)}
-          />
-        ))}
+        {navItems.map((n) => {
+          const name = n.count ? t("{label}, {n} pendientes", { label: n.label, n: n.count }) : n.label;
+          return (
+            <span key={n.view} className="sb-railwrap">
+              <IconButton
+                className="sb-railbtn"
+                label={name}
+                icon={n.icon}
+                title={n.action ? tip(name, n.action) : name}
+                aria-current={isOn(n.view) ? "true" : undefined}
+                onClick={() => onView(n.view)}
+              />
+              {n.count ? <RailBadge n={n.count} hot={n.hot} /> : null}
+            </span>
+          );
+        })}
         <span className="sb-rail-sep" />
         {groups.map((g) => {
-          const name = g.project?.name ?? t("Sin proyecto");
+          const base = g.project?.name ?? t("Sin proyecto");
           const hot = waitsIn(g);
+          const name = hot ? t("{name}, {n} tareas, espera respuesta", { name: base, n: g.allTasks.length }) : base;
           return (
             <button
               key={g.owner ?? "none"}
@@ -319,8 +331,8 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
               aria-current={g.owner && selected === g.owner ? "true" : undefined}
               onClick={() => (g.owner ? onSelect(g.owner) : toggle("none"))}
             >
-              {name.charAt(0).toUpperCase()}
-                            {hot && <span className="sb-hot" />}
+              {base.charAt(0).toUpperCase()}
+              {hot && <span className="sb-hot" />}
             </button>
           );
         })}

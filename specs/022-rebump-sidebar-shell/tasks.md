@@ -67,9 +67,9 @@
 
 **Independent test**: 6 inbox items + a waiting project → Inbox badge 6, avatar mark top-right, names with counts.
 
-- [ ] T017 [US4] Tests in `app/src/components/Sidebar.test.tsx` (RED), rail mode: Inbox badge shows `6`, `99+` at ≥ 100, absent at 0, hot style; Tareas badge shows total, neutral style, absent at 0; waiting project avatar has the `.sb-hot` mark and keeps `data-n`; accessible names (`aria-label` and `title`) are `Bandeja, 6 pendientes` style (`t("{label}, {n} pendientes")`) and `Proyecto X, 3 tareas, espera respuesta` (`t("{name}, {n} tareas, espera respuesta")`); items without counts keep their plain name.
-- [ ] T018 [US4] In `app/src/components/Sidebar.tsx` add the local `RailBadge` (built on the existing `Count` classes, `99+` cap, none at 0) on the Inbox and Tareas rail buttons, and the accessible names/titles above via `t()`; add the new Spanish strings to the i18n catalogue following the project's existing pattern (check `app/src/i18n`). Reuse tokens only.
-- [ ] T019 [US4] In `app/src/components/Sidebar.css` position the badge at the top-right of the rail button wrapper (does not widen the button) and move the avatar `.sb-hot` mark to `top: -2px; right: -2px` (8 px, 2 px `--side` ring) outside the letter box; verify the 6 px rail padding keeps it from clipping.
+- [x] T017 [US4] Tests in `app/src/components/Sidebar.test.tsx` (RED), rail mode: Inbox badge shows `6`, `99+` at ≥ 100, absent at 0, hot style; Tareas badge shows total, neutral style, absent at 0; waiting project avatar has the `.sb-hot` mark and keeps `data-n`; accessible names (`aria-label` and `title`) are `Bandeja, 6 pendientes` style (`t("{label}, {n} pendientes")`) and `Proyecto X, 3 tareas, espera respuesta` (`t("{name}, {n} tareas, espera respuesta")`); items without counts keep their plain name.
+- [x] T018 [US4] In `app/src/components/Sidebar.tsx` add the local `RailBadge` (built on the existing `Count` classes, `99+` cap, none at 0) on the Inbox and Tareas rail buttons, and the accessible names/titles above via `t()`; add the new Spanish strings to the i18n catalogue following the project's existing pattern (check `app/src/i18n`). Reuse tokens only.
+- [x] T019 [US4] In `app/src/components/Sidebar.css` position the badge at the top-right of the rail button wrapper (does not widen the button) and move the avatar `.sb-hot` mark to `top: -2px; right: -2px` (8 px, 2 px `--side` ring) outside the letter box; verify the 6 px rail padding keeps it from clipping.
 
 **Checkpoint**: all four stories independently verifiable.
 

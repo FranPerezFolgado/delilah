@@ -10,7 +10,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-03 | 3 | 3A | done | 1 | d072c81 | tests written with code, no separate RED run |
 | WP-04 | 4 | 4A | done | 2 | 881e0cb, 6991d4d | |
 | WP-05 | 5 | 5A | done | 1 | 21cf6f0, ab327fe | phase 5 compliant |
-| WP-06 | 6 | 6A | pending | 0 | | |
+| WP-06 | 6 | 6A | verified | 1 | | |
 | WP-07 | 7 | 7A | pending | 0 | | |
 | WP-08 | 7 | 7A | pending | 0 | | |
 | WP-09 | 7 | 7B | pending | 0 | | |

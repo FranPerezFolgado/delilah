@@ -259,8 +259,8 @@ describe("Sidebar rail", () => {
   it("renders the 56 px rail with icons named by their label and the project initial", () => {
     const { container, getByRole, onToggleRail, onSelect } = setup([task("PROJ-1", { type: "waiting-for-user" })], [], { rail: true, waiting: 1 });
     expect(container.querySelector("nav.sidebar.rail")).not.toBeNull();
-    for (const name of ["Bandeja", "Tareas", "Jira", "Proyectos", "Ajustes"]) expect(getByRole("button", { name })).toBeTruthy();
-    const initial = getByRole("button", { name: "web" });
+    for (const name of ["Bandeja, 1 pendientes", "Tareas, 1 pendientes", "Jira", "Proyectos", "Ajustes"]) expect(getByRole("button", { name })).toBeTruthy();
+    const initial = getByRole("button", { name: "web, 1 tareas, espera respuesta" });
     expect(initial.textContent).toBe("W");
     expect(initial.querySelector(".sb-hot")).not.toBeNull();
     fireEvent.click(initial);
@@ -268,6 +268,49 @@ describe("Sidebar rail", () => {
     expect(container.querySelector(".sb-taskrow")).toBeNull();
     fireEvent.click(getByRole("button", { name: "Desplegar barra lateral" }));
     expect(onToggleRail).toHaveBeenCalled();
+  });
+});
+
+describe("Sidebar rail badges", () => {
+  const badge = (c: HTMLElement, name: string) => c.querySelector(`[aria-label^="${name}"]`)!.parentElement!.querySelector(".cnt");
+
+  it("shows a hot Inbox badge with the count, 99+ from 100, none at 0", () => {
+    const a = setup([], [], { rail: true, waiting: 6 });
+    const b = badge(a.container, "Bandeja")!;
+    expect(b.textContent).toBe("6");
+    expect(b.classList.contains("hot")).toBe(true);
+    a.unmount();
+    const c = setup([], [], { rail: true, waiting: 100 });
+    expect(badge(c.container, "Bandeja")!.textContent).toBe("99+");
+    c.unmount();
+    const d = setup([], [], { rail: true, waiting: 0 });
+    expect(badge(d.container, "Bandeja")).toBeNull();
+  });
+
+  it("shows a neutral Tareas badge with the total, none at 0", () => {
+    const a = setup(Array.from({ length: 8 }, (_, i) => task(`PROJ-${i + 1}`, { type: "running" })), [], { rail: true });
+    const b = badge(a.container, "Tareas")!;
+    expect(b.textContent).toBe("8");
+    expect(b.classList.contains("hot")).toBe(false);
+    a.unmount();
+    const c = setup([], [], { rail: true });
+    expect(badge(c.container, "Tareas")).toBeNull();
+  });
+
+  it("names items with counts in aria-label and title, others keep the plain name", () => {
+    const { getByRole } = setup([task("PROJ-1", { type: "waiting-for-user" })], [], { rail: true, waiting: 6 });
+    const inbox = getByRole("button", { name: "Bandeja, 6 pendientes" });
+    expect(inbox.getAttribute("title")).toContain("Bandeja, 6 pendientes");
+    const proj = getByRole("button", { name: "web, 1 tareas, espera respuesta" });
+    expect(proj.getAttribute("title")).toBe("web, 1 tareas, espera respuesta");
+    expect(proj.getAttribute("data-n")).toBe("1");
+    expect(proj.querySelector(".sb-hot")).not.toBeNull();
+    expect(getByRole("button", { name: "Jira" })).toBeTruthy();
+  });
+
+  it("keeps the project name plain when nothing waits", () => {
+    const { getByRole } = setup([task("PROJ-1", { type: "running" })], [], { rail: true });
+    expect(getByRole("button", { name: "web" })).toBeTruthy();
   });
 });
 
