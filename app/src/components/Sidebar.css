@@ -27,10 +27,11 @@ nav.sidebar.rail { width: 56px; align-items: center; padding: 10px 6px; }
 .sidebar .sb-row { min-height: 28px; padding: 0 8px 0 30px; gap: 8px; font-size: 13.5px; color: var(--tx2); }
 .sidebar .sb-row:hover, .sidebar .sb-row[aria-current="true"] { color: var(--tx); }
 .sb-row .row-title { display: block; }
-.sb-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-key { font-size: 12px; color: var(--tx3); display: none; }
 .sb-row:hover .sb-key, .sb-row[aria-current="true"] .sb-key, .sb-row:focus-visible .sb-key { display: inline; }
 .sb-row .row-trail { gap: 6px; }
+.sidebar .row-trail, .sidebar .sb-count, .sidebar .sb-lock, .sidebar .sb-dot { flex: none; }
 .sb-lock { width: 12px; height: 12px; color: var(--tx3); }
 .sb-count { font-size: 12px; color: var(--tx3); }
 .sb-count.hot { color: var(--wait-tx); }
@@ -73,7 +74,7 @@ nav.sidebar.rail .sb-top { padding-left: 0; }
 .sb-initial[data-n]::after { content: attr(data-n); position: absolute; bottom: 1px; right: 3px; font-size: 12px; color: var(--tx3); }
 
 /* Moved from the pre-v2 stylesheet. */
-.sidebar { flex: 1; width: auto; min-width: 0; background: var(--side); border-right: 1px solid var(--bd); display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; overflow-y: auto; }
+.sidebar { flex: 1; width: auto; min-width: 0; background: var(--side); border-right: 1px solid var(--bd); display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; overflow-y: auto; overflow-x: hidden; }
 
 /* A parent task: chevron + row, its subtasks indented below. */
 .sb-parent { display: flex; align-items: center; }
