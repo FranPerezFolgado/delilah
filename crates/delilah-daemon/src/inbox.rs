@@ -1702,9 +1702,17 @@ mod tests {
             .ok()
             .unwrap();
         for k in &blocking {
-            assert!(kinds(later.clone()).contains(k), "{k:?} vanished after 30 days");
+            assert!(
+                kinds(later.clone()).contains(k),
+                "{k:?} vanished after 30 days"
+            );
         }
-        assert!(later.iter().filter(|i| i.kind.needs_you()).all(|i| i.expires_at.is_none()));
+        assert!(
+            later
+                .iter()
+                .filter(|i| i.kind.needs_you())
+                .all(|i| i.expires_at.is_none())
+        );
     }
 
     #[tokio::test]
@@ -1719,7 +1727,7 @@ mod tests {
         assert!(live.iter().any(|i| i.kind == ItemKind::PrOpened));
         assert!(
             live.iter()
-                .all(|i| i.expires_at.map_or(true, |e| e > Utc::now()))
+                .all(|i| i.expires_at.is_none_or(|e| e > Utc::now()))
         );
         let Json(all) = list_query(State(app.clone()), q(Some("1")))
             .await
