@@ -1658,6 +1658,40 @@ mod tests {
         assert!(!kinds(late).contains(&ItemKind::PrOpened));
     }
 
+    /// SC-005: a notice past its expiry is gone at the next refresh; blocking items
+    /// shown for 30 days of simulated time are still shown.
+    #[tokio::test]
+    async fn sc005_an_expired_notice_is_gone_and_blocking_items_survive_30_days() {
+        let app = app_with_a_question_and_a_failure().await;
+        let t0 = now();
+        let kinds = |v: Vec<InboxItem>| v.iter().map(|i| i.kind).collect::<Vec<_>>();
+        let first = collect_at(&app, t0, false).await.ok().unwrap();
+        let opened = first.iter().find(|i| i.kind == ItemKind::PrOpened).unwrap();
+        let expiry = opened.expires_at.expect("a notice has a life");
+        assert!(kinds(first.clone()).contains(&ItemKind::PrOpened) || expiry <= t0);
+        // One refresh after its expiry the notice is not listed.
+        let after = collect_at(&app, expiry + chrono::Duration::seconds(1), false)
+            .await
+            .ok()
+            .unwrap();
+        assert!(!kinds(after).contains(&ItemKind::PrOpened));
+        // 30 days on, every blocking item that was shown is still shown.
+        let blocking: Vec<ItemKind> = first
+            .iter()
+            .filter(|i| i.kind.is_blocking())
+            .map(|i| i.kind)
+            .collect();
+        assert!(blocking.contains(&ItemKind::Question));
+        let later = collect_at(&app, t0 + chrono::Duration::days(30), false)
+            .await
+            .ok()
+            .unwrap();
+        for k in &blocking {
+            assert!(kinds(later.clone()).contains(k), "{k:?} vanished after 30 days");
+        }
+        assert!(later.iter().filter(|i| i.kind.needs_you()).all(|i| i.expires_at.is_none()));
+    }
+
     #[tokio::test]
     async fn the_list_endpoint_leaves_expired_out_unless_asked() {
         let app = app_with_pr_task().await;
