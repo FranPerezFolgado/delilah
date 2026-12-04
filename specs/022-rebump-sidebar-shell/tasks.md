@@ -55,9 +55,9 @@
 
 **Independent test**: 120-character title at 180 px → one line, ellipsis, tooltip, count visible.
 
-- [ ] T014 [US3] Tests in `app/src/components/Sidebar.test.tsx` (RED): every row kind (nav items, project head, "Sin proyecto", session, task, subtask, idea) exposes `title` equal to its full text; the trailing count/lock/state element remains in the DOM next to a 120-character title.
-- [ ] T015 [US3] In `app/src/components/Sidebar.css` apply the ellipsis rules: `.sb-title` shared (`min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap`), trailing items `flex: none`, and no horizontal overflow on the nav (add `overflow-x: hidden` only if the rail avatar mark is verified not clipped).
-- [ ] T016 [US3] In `app/src/components/Sidebar.tsx` add the missing `title=` on project heads and "Sin proyecto" (and any row found without one in T001), using the `sb-title` class; own commit, nothing else in those rows changes.
+- [X] T014 [US3] Tests in `app/src/components/Sidebar.test.tsx` (RED): every row kind (nav items, project head, "Sin proyecto", session, task, subtask, idea) exposes `title` equal to its full text; the trailing count/lock/state element remains in the DOM next to a 120-character title.
+- [X] T015 [US3] In `app/src/components/Sidebar.css` apply the ellipsis rules: `.sb-title` shared (`min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap`), trailing items `flex: none`, and no horizontal overflow on the nav (add `overflow-x: hidden` only if the rail avatar mark is verified not clipped).
+- [X] T016 [US3] In `app/src/components/Sidebar.tsx` add the missing `title=` on project heads and "Sin proyecto" (and any row found without one in T001), using the `sb-title` class; own commit, nothing else in those rows changes.
 
 **Checkpoint**: US3 verified at 180 px.
 

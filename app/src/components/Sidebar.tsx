@@ -427,7 +427,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
                 {chevron}
                 <Row
                   className="sb-main sb-muted"
-                  title={t("Sin proyecto")}
+                  title={<span className="sb-title" title={name}>{name}</span>}
                   onClick={() => toggle(id)}
                   trailing={countBadge || undefined}
                 />
@@ -487,7 +487,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
         <Row
           className="sb-nav"
           current={view === "settings"}
-          title={t("Ajustes")}
+          title={<span className="sb-title" title={t("Ajustes")}>{t("Ajustes")}</span>}
           onClick={() => onView("settings")}
           leading={<Icon name="settings" />}
         />

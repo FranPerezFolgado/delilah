@@ -460,3 +460,47 @@ describe("Sidebar task list focus", () => {
     expect(container.contains(document.activeElement)).toBe(true);
   });
 });
+
+describe("Sidebar single-line titles", () => {
+  const long = "T".repeat(120);
+  const titled = (key: string, status: TaskStatus, extra: Partial<Task> = {}): Task => ({ ...task(key, status), title: long, ...extra });
+  const withTitle = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(".sb-title[title]")];
+
+  it("gives every nav item a title equal to its label (plus shortcut)", () => {
+    const { container } = setup([]);
+    for (const name of ["Bandeja", "Tareas", "Jira", "Proyectos", "Ajustes"]) {
+      const el = withTitle(container).find((e) => e.textContent === name);
+      expect(el, name).toBeTruthy();
+      expect(el!.title.startsWith(name)).toBe(true);
+    }
+  });
+
+  it("titles the project head and «Sin proyecto» with their full text", () => {
+    const { container } = setup([task("A-1", { type: "running" }), { ...task("B-1", { type: "running" }), project: null }]);
+    const texts = withTitle(container).filter((e) => e.closest(".sb-head"));
+    expect(texts.map((e) => e.title)).toEqual(["web", "Sin proyecto"]);
+    for (const e of texts) expect(e.title).toBe(e.textContent);
+  });
+
+  it("titles session, idea, task and subtask rows with the full text", () => {
+    const idea = { id: "i1", task: "@web", kind: "claude", label: long, primary: false, closed: false, live: true, read_only: false, state: "idle", conversation: true } as unknown as Session;
+    const ro = { ...idea, id: "r1", conversation: false, read_only: true } as unknown as Session;
+    const sess = { ...ro, id: "s1", read_only: false } as unknown as Session;
+    const parent = titled("P-1", { type: "running" }, { kind: "parent_task", subtask_progress: { merged: 1, counted: 2, dropped: 0, ready: false } });
+    const kid = titled("P-2", { type: "running" }, { kind: "subtask", parent_task: "P-1" });
+    const { container } = setup([parent, kid], [idea, sess]);
+    const titles = withTitle(container).map((e) => e.title);
+    expect(titles.some((x) => x.includes("Ideas"))).toBe(true);
+    expect(titles).toContain(long);
+    expect(titles.filter((x) => x.includes(long) && x.startsWith("P-")).length).toBe(2);
+    for (const e of withTitle(container)) expect(e.title.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the trailing lock and count next to a 120-character title", () => {
+    const ro = { id: "r1", task: "@web", kind: "claude", label: long, primary: false, closed: false, live: true, read_only: true, state: "idle", conversation: false } as unknown as Session;
+    const parent = titled("P-1", { type: "running" }, { kind: "parent_task", subtask_progress: { merged: 1, counted: 2, dropped: 0, ready: false } });
+    const { container } = setup([parent], [ro]);
+    expect(container.querySelector(".sb-row .sb-lock")).not.toBeNull();
+    expect(container.querySelector(".sb-taskrow .sb-count")!.textContent).toBe("1/2");
+  });
+});
