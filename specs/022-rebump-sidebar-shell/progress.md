@@ -9,7 +9,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-02 | 2 | 2A | done | 1 | bfa0f34 | |
 | WP-03 | 3 | 3A | done | 1 | d072c81 | tests written with code, no separate RED run |
 | WP-04 | 4 | 4A | done | 2 | 881e0cb, 6991d4d | |
-| WP-05 | 5 | 5A | verified | 1 | | |
+| WP-05 | 5 | 5A | done | 1 | 21cf6f0, ab327fe | phase 5 compliant |
 | WP-06 | 6 | 6A | pending | 0 | | |
 | WP-07 | 7 | 7A | pending | 0 | | |
 | WP-08 | 7 | 7A | pending | 0 | | |
@@ -25,3 +25,5 @@ Mode: format=html commits=yes autonomy=auto
 | 4 | architecture | LOW | 180/640 limits duplicated in TS and CSS; nothing ties them together | SidebarShell.tsx, Sidebar.css |
 | 4 | architecture | LOW | `room` matches CSS max-width only while .side-shell is a direct child of .body; stored width/aria-valuenow stale after a window shrink until next interaction | SidebarShell.tsx |
 | 4 | spec-compliance | HIGH (fixed in WP-04F) | no live feedback while dragging: scope was .body, shadowed by inline --side-w | SidebarShell.tsx |
+| 5 | spec-compliance | LOW | "Mostrar N más" / "Backlog · N" rows have ellipsis but no tooltip (not a spec row kind) | Sidebar.tsx |
+| 5 | spec-compliance | LOW | ellipsis / no horizontal scroll at 180 px only checkable in the After captures (WP-09) | Sidebar.css |
