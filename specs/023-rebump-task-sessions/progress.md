@@ -35,3 +35,9 @@ Mode: format=html commits=yes autonomy=auto
 | P5 | spec-compliance | LOW | Autopilot chip gets no step times; "Ver logs" not wired in TerminalPane | TaskScreen.tsx |
 | P5 | ui-verifier | LOW | Scenarios 3-5 (live sessions, Dividir, context panel, 800 px) not checked in browser: need a real agent | — |
 | P5 | WP-05F | LOW | Legacy (parent/subtask) tasks show Autopilot/Ahorro in header and panel | TaskHeader.tsx |
+
+## P6 ui-verifier (preview slot 4)
+
+Scenarios 1, 5 pass; 2, 4, 7 partly; 3, 6, 8 not checked (need real agent sessions or workspace). No HIGH/CRITICAL.
+LOW: body "Mark as done" button shows no Undo toast (only ⋯ does); Reopen/Autopilot 409 show no visible error; quickstart strings are Spanish, UI labels English.
+Report: reports/phase-P6-ui-verifier.md
