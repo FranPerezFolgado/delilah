@@ -10,7 +10,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-03 | 3 | 3A | done | 1 | d072c81 | tests written with code, no separate RED run |
 | WP-04 | 4 | 4A | done | 2 | 881e0cb, 6991d4d | |
 | WP-05 | 5 | 5A | done | 1 | 21cf6f0, ab327fe | phase 5 compliant |
-| WP-06 | 6 | 6A | verified | 1 | | |
+| WP-06 | 6 | 6A | done | 1 | 7a45b02 | phase 6 compliant |
 | WP-07 | 7 | 7A | pending | 0 | | |
 | WP-08 | 7 | 7A | pending | 0 | | |
 | WP-09 | 7 | 7B | pending | 0 | | |
@@ -27,3 +27,4 @@ Mode: format=html commits=yes autonomy=auto
 | 4 | spec-compliance | HIGH (fixed in WP-04F) | no live feedback while dragging: scope was .body, shadowed by inline --side-w | SidebarShell.tsx |
 | 5 | spec-compliance | LOW | "Mostrar N más" / "Backlog · N" rows have ellipsis but no tooltip (not a spec row kind) | Sidebar.tsx |
 | 5 | spec-compliance | LOW | ellipsis / no horizontal scroll at 180 px only checkable in the After captures (WP-09) | Sidebar.css |
+| 6 | spec-compliance | LOW | rail padding not clipping the badge/avatar mark is visual only, no test (check in WP-09 captures) | Sidebar.css |
