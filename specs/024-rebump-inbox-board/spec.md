@@ -29,7 +29,7 @@
 | Board 860 and edge indicators | none today | `objetivo/024-tablero-860.png` | idem |
 | Status bar at 860 | none today | `objetivo/024-barra-estado-860.png` | idem |
 
-Target crops are saved from the mock by the first implementation task. A difference between Result and Target is accepted only if it is noted with its reason in the pull request.
+The target crops `docs/redesign/objetivo/024-*.png` listed above are **to be produced** (not in the repo: `docs/redesign/` is untracked in the main checkout); the first implementation task only records which ones are needed. A difference between Result and Target is accepted only if it is noted with its reason in the pull request.
 
 ## User Scenarios & Testing *(mandatory)*
 

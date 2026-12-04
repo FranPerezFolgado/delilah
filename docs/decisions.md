@@ -1087,3 +1087,36 @@ who bound Mod+K to another action gets a silent clash (first match wins).
 to the app, as it does for ⌘P. *Why:* a palette that does not open where the agent runs would
 fail where it is most wanted. *Cost:* terminals that clear the screen with ⌘K lose that key;
 rebind it in Settings → Shortcuts.
+
+**116. One counting rule: items need you, tasks wait (2026-12-04).** What "needs you" is lives in
+one place (`needsYou.ts`, over `NEEDS_YOU` in `api.ts`, which mirrors `needs_you_kinds.json`):
+the Inbox pill, the sidebar badge, the Dock and menu-bar badge, the popover and the status bar
+count **items** ("N por resolver"); the board's "N esperan" chip and banner and the status bar's
+"trabajando" count **tasks** (`waitingTasks`). Two blocking causes on one task are 2 items and 1
+task. `NEEDS_YOU` is `BLOCKING` plus the kinds that wait for a decision (failed, branch,
+base-stale, suggest-review, handoff); an item past its `expires_at` is not counted. *Ruled out:*
+the daemon computing the count (an endpoint for what the client already has).
+
+**117. Expiry is derived by the daemon, not stored (2026-12-04).** `expires_at` (additive, null
+for anything that waits for a decision) is the item's `since` plus its kind's life
+(`inbox_policy::life`: paused 24 h; PR opened and turn done 2 d; parent-task notices 7 d), set in
+`collect()`: no migration (FR-024), and it survives restarts. Expired notices leave the list; with
+`?include_expired=1` the daemon also returns those that lapsed in the last 7 days (the "Caducados"
+history). The app decides with the daemon's absolute time. *Ruled out:* client timers (windows
+and the badge would disagree) and an `expires_at` column (derivable data).
+
+**118. Armed send with a 5 s cancel window (2026-12-04).** An answer that reaches the agent cannot
+be recalled, so Undo after sending is a lie. In the Inbox, `A`/`D` (or the buttons) only arm a
+choice; ⌘↵ or the confirm control starts "Enviando en 5 s · Cancelar", and only when the window
+completes does the request go (`useDelayedAction`). A pending window is cancelled on unmount (the
+app closes, the item vanishes, the task is archived) and then **never sent**. Documented
+exceptions: the free-text reply textarea of an item sends directly (it is typing, not a hotkey),
+and review comments are not armed here (the PR/review send path belongs to spec E).
+*Known limits:* ⌘↵ is a document-level listener; a second ⌘↵ after the window fired can send
+again (the daemon answers 404, so only an error toast shows).
+
+**119. No merge-conflict detector (2026-12-04).** The `branch` item covers a failed branch
+creation only; "behind its base" is `base-stale` and a blocked PR is `pr-blocked`. Detecting a
+conflict needs git or PR probing outside this spec and overlaps spec E; it is a follow-up.
+
+**120. Which items "Clear notices" may clear (2026-12-04).** `clearable` is "not `NEEDS_YOU`" (`vocab.ts`), and the daemon enforces the same: `POST /inbox/clear` skips, and a single dismiss answers 409 for, every needs-you kind (the blocking ones plus `base-stale`, `failed`, `branch`, `suggest-review`, `handoff`), because they wait on the user. Only notices (e.g. `pr-opened`, `turn-done`) can be cleared; dismissals last only while the cause is listed. *Resolved* (it was a known limit: the daemon used `BLOCKING`).
