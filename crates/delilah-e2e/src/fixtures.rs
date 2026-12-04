@@ -137,7 +137,7 @@ impl FakeGh {
             &format!("pr-{n}.json"),
             &json!({"data": {"repository": {"pullRequest": {
                 "state": "OPEN", "isDraft": false, "merged": false,
-                "headRefOid": format!("sha-{n}-1"), "baseRefName": "main",
+                "headRefOid": format!("{n:040x}"), "baseRefName": "main",
                 "title": format!("PR {n}"), "url": Self::pr_url(n), "reviewDecision": null,
                 "commits": {"nodes": [{"commit": {"statusCheckRollup": null}}]},
                 "reviews": {"nodes": []}, "comments": {"nodes": []},
