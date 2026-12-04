@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { InboxItem, Task, TaskStatus } from "../api";
 import { setLanguage } from "../i18n";
+import { readFileSync } from "node:fs";
 import { StatusBar } from "./StatusBar";
 
 beforeEach(() => setLanguage("es"));
@@ -84,4 +85,34 @@ it("counts the items that need you with the Inbox unit, apart from the tasks", (
 it("shows no items pill when nothing needs you", () => {
   render(<StatusBar status="up" tasks={tasks} inbox={[]} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
   expect(screen.queryByText(/por resolver/)).toBeNull();
+});
+
+it("keeps Logs and Settings in a pinned group that the counters and usage do not share", () => {
+  const onSettings = vi.fn();
+  render(<StatusBar status="up" tasks={tasks} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} onSettings={onSettings} />);
+  const pinned = document.querySelector(".sb-pinned") as HTMLElement;
+  expect(pinned.contains(screen.getByRole("button", { name: "Logs" }))).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
+  expect(onSettings).toHaveBeenCalled();
+  expect(pinned.contains(document.querySelector(".sb-counts"))).toBe(false);
+  expect(pinned.contains(document.querySelector(".sb-usage"))).toBe(false);
+});
+it("without onSettings there is no Settings button", () => {
+  render(<StatusBar status="up" tasks={tasks} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
+  expect(screen.queryByRole("button", { name: "Ajustes" })).toBeNull();
+});
+it("keeps the counts and the items pill when folded (fold, not remove)", () => {
+  const inbox = [{ id: "1" }] as unknown as InboxItem[];
+  render(<StatusBar status="up" tasks={tasks} inbox={inbox} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
+  expect(screen.getByRole("button", { name: "2 trabajando" })).toBeTruthy();
+});
+// jsdom does not evaluate media queries: assert the stylesheet's contract instead.
+it("the CSS folds the counters and usage at <= 860 px and never shrinks the pinned group", () => {
+  const css = readFileSync(`${process.cwd()}/src/components/StatusBar.css`, "utf8");
+  const media = css.slice(css.indexOf("@media (max-width: 860px)"));
+  expect(css).toContain("@media (max-width: 860px)");
+  expect(media).toContain(".sb-counts");
+  expect(media).toContain(".sb-usage");
+  expect(css).toMatch(/\.sb-pinned\s*{[^}]*flex:\s*none/);
+  expect(media).not.toMatch(/\.sb-pinned[^{]*{[^}]*display:\s*none/);
 });

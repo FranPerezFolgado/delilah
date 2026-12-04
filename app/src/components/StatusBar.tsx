@@ -26,13 +26,15 @@ export interface StatusBarProps {
   usage: UsageReport | null;
   onFilter: (status: StatusFilter) => void;
   onLogs: () => void;
+  /** Opens Settings; with it the pinned group keeps Settings next to Logs. */
+  onSettings?: () => void;
   /** Autopilot pauses are Inbox items: their count opens it. */
   onOpenInbox: () => void;
   /** Shown next to Logs (the update pill). */
   children?: ReactNode;
 }
 
-export function StatusBar({ status, tasks, inbox = [], usage, onFilter, onLogs, onOpenInbox, children }: StatusBarProps) {
+export function StatusBar({ status, tasks, inbox = [], usage, onFilter, onLogs, onSettings, onOpenInbox, children }: StatusBarProps) {
   const up = status === "up";
   const counts: Record<StatusFilter, number> = { run: 0, wait: 0, pause: 0, err: 0 };
   for (const task of tasks) {
@@ -93,8 +95,11 @@ export function StatusBar({ status, tasks, inbox = [], usage, onFilter, onLogs, 
           <span>{t("Uso de Claude: llega con el primer turno de un agente")}</span>
         )}
       </span>
-      {children}
-      <button type="button" className="sb-btn" onClick={onLogs}>{t("Logs")}</button>
+      <span className="sb-pinned">
+        {children}
+        <button type="button" className="sb-btn" onClick={onLogs}>{t("Logs")}</button>
+        {onSettings && <button type="button" className="sb-btn" onClick={onSettings}>{t("Ajustes")}</button>}
+      </span>
     </footer>
   );
 }
