@@ -34,7 +34,7 @@ The Inbox is now the whole queue: every state that blocks a person on a task (fa
 ## Docs updated
 
 - `docs/status.md`, `docs/usage.md`, `docs/architecture.md`: the Inbox, Board and counting behaviour.
-- `docs/decisions.md` 116 to 120: one counting rule, derived expiry, armed send with a 5 s window, no merge-conflict detector (follow-up), which items "Limpiar avisos" may clear.
+- `docs/decisions.md` 121 to 125: one counting rule, derived expiry, armed send with a 5 s window, no merge-conflict detector (follow-up), which items "Limpiar avisos" may clear.
 
 ## Checklist
 
@@ -53,7 +53,7 @@ Screenshots in `specs/024-rebump-inbox-board/reports/crops/` are approximations:
 
 Open findings carried into follow-ups (from `specs/024-rebump-inbox-board/progress.md`):
 - "Listo para revisar" shows the daemon notice text rather than the agent's summary, and the item carries no CI state (the green check is dropped); suggest-review and review share the label.
-- Review comments (spec E) are not armed; recorded as an exception in decision 118.
+- Review comments (spec E) are not armed; recorded as an exception in decision 123.
 - `tray/TrayWindow.tsx` and `GlobalNotices.tsx` still use "te esperan" wording while the count is now items; align the unit (FR-016).
 - Expiry check is duplicated in `needing()` and `Expired()`; export `isExpired(item, now)` so the pill and "Caducados" cannot disagree at the boundary.
 - `waitingTasks` is exported but unused; StatusBar counts waiting tasks in its own loop.

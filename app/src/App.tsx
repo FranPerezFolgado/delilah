@@ -19,6 +19,7 @@ import { ProjectsView } from "./components/ProjectsView";
 import { SettingsView } from "./components/SettingsView";
 import { CommandPalette } from "./components/CommandPalette";
 import { Sidebar, type View } from "./components/Sidebar";
+import { SidebarShell } from "./components/SidebarShell";
 import { GlobalNotices } from "./components/GlobalNotices";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { useUpdates } from "./useUpdates";
@@ -381,45 +382,47 @@ export function App() {
         </nav>
       </header>
       <div className="body">
-        <Sidebar
-          view={view}
-          onView={setView}
-          tasks={tasks}
-          prs={prs}
-          projects={projects}
-          sessions={sessions}
-          selected={selected}
-          onSelect={(key) => {
-            setSelected(key);
-            setView("tasks");
-          }}
-          onOpenSession={openTask}
-          onAsk={(name) =>
-            api
-              .openProjectSession(name, { kind: "claude" })
-              .then((s) => {
-                refresh();
-                openTask(`@${name}`, s.id);
-              })
-              .catch((e) => setToast((e as Error).message))
-          }
-          onIdea={(name) =>
-            api
-              .openProjectSession(name, { kind: "claude", conversation: true })
-              .then((s) => openConversation(name, s))
-              .catch((e) => setToast((e as Error).message))
-          }
-          onOpenIdeas={openIdeas}
-          onAddProject={() => {
-            setView("projects");
-            setAddingProject(true);
-          }}
-          onDone={(tk) => api.done(tk.key).then(refresh).catch((e) => setToast((e as Error).message))}
-          rail={rail}
-          onToggleRail={toggleRail}
-          onDelete={deleteConfirmed}
-          waiting={needsYou(inbox)}
-        />
+        <SidebarShell rail={rail}>
+          <Sidebar
+            view={view}
+            onView={setView}
+            tasks={tasks}
+            prs={prs}
+            projects={projects}
+            sessions={sessions}
+            selected={selected}
+            onSelect={(key) => {
+              setSelected(key);
+              setView("tasks");
+            }}
+            onOpenSession={openTask}
+            onAsk={(name) =>
+              api
+                .openProjectSession(name, { kind: "claude" })
+                .then((s) => {
+                  refresh();
+                  openTask(`@${name}`, s.id);
+                })
+                .catch((e) => setToast((e as Error).message))
+            }
+            onIdea={(name) =>
+              api
+                .openProjectSession(name, { kind: "claude", conversation: true })
+                .then((s) => openConversation(name, s))
+                .catch((e) => setToast((e as Error).message))
+            }
+            onOpenIdeas={openIdeas}
+            onAddProject={() => {
+              setView("projects");
+              setAddingProject(true);
+            }}
+            onDone={(tk) => api.done(tk.key).then(refresh).catch((e) => setToast((e as Error).message))}
+            rail={rail}
+            onToggleRail={toggleRail}
+            onDelete={deleteConfirmed}
+            waiting={needsYou(inbox)}
+          />
+        </SidebarShell>
         <main className="shell-main">
           {offline && !bannerHidden && (
             <div className="shell-banner">

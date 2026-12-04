@@ -30,7 +30,7 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 **UI v2** (spec `007-ui-v2`, the redesign of [ui-redesign.md](archive/ui-redesign.md); decisions [#68](decisions.md) to [#78](decisions.md), and [#84](decisions.md) for the toasts):
 - **Tokens and themes:** `styles.css` holds only the tokens (dark and light, following the OS) and the base; every component has its own CSS. The terminal and the editor read the same tokens (`theme.ts`) and change theme live. Guards in `tokens.test.ts` (contrast), `styles.test.ts` (type/radius scale, allowed colours) and `inline-style.test.ts` (inline-style ratchet).
 - **Kit** (`components/ui/`, one barrel): Button, IconButton, Toggle, Segmented, Menu, Dialog, ConfirmDialog, Toast (store with keyed/merged toasts, "×N", collapsed stack with "+N" and "Close all", timers paused while expanded: hover, focus or "+N"), Skeleton, Row, OptionCard, StatusBadge, InboxKind, PrChip, PhaseBars, Icon.
-- **Shell:** the sidebar (collapses to a rail with ⌘\ or below 1300 px, a task filter, the 6 most urgent tasks per project with "Show N more"), the statusbar (connection, "N working · N waiting for you · N paused · N with errors", usage, "Logs"), and the disconnected state (a banner over the content with the age of the data and "Retry now"; `connection.ts`). Logs, first run ("Getting started") and the notices: no bars over the views; the waiting toast (8 s) bottom-right, and quota, paused autopilots and the update pill in the statusbar ([#108](decisions.md)).
+- **Shell:** the sidebar (spec `022-rebump-sidebar-shell`: fold button at the top, width resizable 180–380 px with drag, double click and keys and remembered, titles on one line with ellipsis and tooltip, rail count badges and waiting marks; collapses to a rail with ⌘\ or below 1300 px, a task filter, the 6 most urgent tasks per project with "Show N more"), the statusbar (connection, "N working · N waiting for you · N paused · N with errors", usage, "Logs"), and the disconnected state (a banner over the content with the age of the data and "Retry now"; `connection.ts`). Logs, first run ("Getting started") and the notices: no bars over the views; the waiting toast (8 s) bottom-right, and quota, paused autopilots and the update pill in the statusbar ([#108](decisions.md)).
 - **Every screen redone:** Inbox, board, task screen (header with phase and PR chip, task tab, Chat / Terminal tab, Changes, PR, setup), Jira, projects and project view, settings (with the auto-update preference), "New task", backlog task, project settings, quick open, delete task, idea proposals.
 - **Inbox:** the three-axis vocabulary (`vocab.ts`), notices you can remove one by one or all with "Clear notices" and bring back with "Undo" (`inbox_dismissals`), the new notices "Finished its turn" (a secondary session finished its turn) and PR opened, and the empty state with the last activity.
 - **Chat | Terminal per session**, with `sessions.runtime` as the session's own override (`POST /sessions/{id}/runtime`, `delilah runtime --session`); inline answers to questions and permissions; a pending permission makes the task "Waiting for you".
@@ -167,15 +167,15 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 ## Pending and known problems
 
 - **Inbox and board (spec 024), known limits:**
-  - No merge-conflict detector: the `branch` item is a creation failure only; "behind" is `base-stale`, a blocked PR is `pr-blocked` (decision 119).
+  - No merge-conflict detector: the `branch` item is a creation failure only; "behind" is `base-stale`, a blocked PR is `pr-blocked` (decision 124).
   - "Listo para revisar" shows the daemon's notice text, not the agent's own summary, and no checks data.
-  - Review comments are not armed (spec E's area); the free-text reply sends directly (decision 118). A second ⌘↵ after the window fired can re-send (404, error toast).
+  - Review comments are not armed (spec E's area); the free-text reply sends directly (decision 123). A second ⌘↵ after the window fired can re-send (404, error toast).
   - The tray still says "Te esperan" and `GlobalNotices` has its own task phrasing; the "Resuelto" row sits after the group rows.
   - The target crops `docs/redesign/objetivo/024-*.png` and the result screenshots are not produced.
 
 - **Generic resizer, known limits** (spec 020, open MEDIUM/LOW review findings):
   - ⌘K: a user who already bound another action to Mod+K gets a silent clash (the first match wins).
-  - The sidebar adopting `Resizer` belongs to spec A; only the tree uses it today.
+  - The sidebar now adopts `Resizer` (spec 022); the tree and the sidebar use it.
   - The built-in palette commands register only while the palette is open and duplicate the `App` action switch; command ids are free strings that can collide with an `ActionId` (namespace new ones, e.g. `resize.*`); the modal guard reads `document.querySelector('[aria-modal]')`.
   - `session.ts` (editor layer) imports `components/ui/storedWidth`: the layering is inverted; `Resizer`'s focus rescue is hard-wired (the `aria-controls` toggle, then `main`) and needs a positioned parent.
   - The dialog audit is a regex on `role="dialog"` (overlays without a role, such as InboxView, JiraView and Menu, are not checked); focus return after closing the update notice by its pill or an outside click is untested.

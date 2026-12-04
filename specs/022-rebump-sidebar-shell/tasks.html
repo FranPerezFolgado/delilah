@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Tasks 022</title><style>body{font:15px/1.55 -apple-system,system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1d1d1f;background:#fff}
+@media(prefers-color-scheme:dark){body{background:#17181a;color:#e6e6e8}code{background:#2a2c30}th{background:#222}}
+code{background:#eee;padding:1px 4px;border-radius:4px;font-size:.9em}h1{font-size:1.6rem}h2{margin-top:2rem;border-bottom:1px solid #8884}h3{margin-top:1.6rem}
+table{border-collapse:collapse}td,th{border:1px solid #8884;padding:4px 8px;text-align:left}hr{border:0;border-top:1px solid #8884}</style></head><body>
+<h1>Tasks: Shell and sidebar (Spec A of the 2026-12 rebump)</h1>
+<p><strong>Input</strong>: <code>specs/022-rebump-sidebar-shell/</code> (spec.md, plan.md, research.md, data-model.md, quickstart.md)</p>
+<p><strong>Tests</strong>: requested (project rule: test first). Each story starts with failing tests (RED), then the code (GREEN).</p>
+<p><strong>Format</strong>: <code>- [ ] Tnnn [P] [USn] Description with file path</code>. <code>[P]</code> = different files, no dependency on an unfinished task.</p>
+<p><strong>Paths</strong> (all under the worktree root): UI in <code>app/src/</code>, e2e in <code>app/e2e/</code>, docs in <code>docs/</code>. Check: <code>cd app &amp;&amp; npx tsc --noEmit &amp;&amp; npx vitest related --run &lt;files&gt;</code>.</p>
+<p><strong>Zone</strong> (FR-012): only <code>App.tsx</code>, <code>components/Sidebar.tsx</code>, <code>components/Sidebar.css</code>, the new <code>components/SidebarShell.tsx</code> (+ tests, docs, captures). Do not touch task ordering/grouping (spec D). No version bump.</p>
+<h2>Phase 1: Setup</h2>
+<ul>
+<li>[ ] T001 Read <code>app/src/components/TreeResizer.tsx</code>, <code>app/src/components/ui/Resizer.tsx</code>, <code>app/src/components/ui/storedWidth.ts</code> and <code>app/src/components/Sidebar.tsx</code> (nav head, rail branch, <code>.sb-foot</code>) and note in the package brief the exact props/behaviour to reuse (no file changes).</li>
+<li>[ ] T002 [P] Capture the <strong>Before</strong> state: with <code>scripts/preview.sh</code> (own slot, never port 7420), add a <code>DELILAH_SCREENS</code> capture of the rail at 1100 px to <code>app/e2e/screens.spec.ts</code> and save the new Before images (rail 1100 px, light/dark) under <code>specs/022-rebump-sidebar-shell/captures/before/</code>; the existing <code>Tablero-<em></code>/<code>Tarea-chat-</em></code> images are only referenced from the main checkout's untracked <code>docs/redesign/despues/</code> (read-only, never copied or committed).</li>
+</ul>
+<h2>Phase 2: Foundational (blocks all stories)</h2>
+<ul>
+<li>[ ] T003 Write failing tests in <code>app/src/components/SidebarShell.test.tsx</code> for the shell contract: renders <code>div.side-shell#sidebar-panel</code> around its children; wide mode sets <code>--side-w</code> from storage key <code>delilah.sidebar-width</code> (valid → used; missing/invalid/out of 180–380/storage throws → 248); <code>rail</code> mode adds class <code>rail</code>, renders no <code>role="separator"</code>.</li>
+<li>[ ] T004 Create <code>app/src/components/SidebarShell.tsx</code>: constants <code>SIDEBAR_WIDTH = { min: 180, default: 248, max: 380, mainMin: 640 }</code>, state via <code>readWidth("delilah.sidebar-width", SIDEBAR_WIDTH)</code>, wrapper <code>&lt;div className="side-shell [rail]" id="sidebar-panel" style={{ "--side-w": … }}&gt;</code> with children; no resizer yet. Make T003 pass.</li>
+<li>[ ] T005 In <code>app/src/App.tsx</code> render <code>&lt;SidebarShell rail={rail}&gt;&lt;Sidebar … /&gt;&lt;/SidebarShell&gt;</code> in place of the bare <code>&lt;Sidebar&gt;</code> (props unchanged; ⌘\ / <code>toggle-sidebar</code> / <code>railPref</code> untouched).</li>
+<li>[ ] T006 In <code>app/src/components/Sidebar.css</code> merge the old <code>.sidebar</code> block and the <code>nav.sidebar { width: 248px }</code> rule into one rule (fills the shell: <code>flex: 1; width: auto; min-width: 0</code>), keep the 56 px rail rule, and add the shell rules from plan.md §2: <code>.side-shell { position: relative; flex: none; display: flex; width: var(--side-w); min-width: 180px; max-width: calc(100% - 640px) }</code>, <code>.side-shell.rail { width: 56px; min-width: 0; max-width: none }</code>. Wide look must be unchanged at the default width (check with <code>ui-verifier</code> in T030).</li>
+</ul>
+<p><strong>Checkpoint</strong>: sidebar looks and works exactly as today inside the new wrapper; tests green.</p>
+<h2>Phase 3: User Story 1 — Fold and unfold from the top, in both modes (P1) 🎯 MVP</h2>
+<p><strong>Goal</strong>: one fold/unfold button at the top of the wide sidebar and of the rail, same position; none at the bottom.</p>
+<p><strong>Independent test</strong>: click the top button wide → rail, same corner → wide; ⌘\ and reload behave as before.</p>
+<ul>
+<li>[ ] T007 [US1] Update <code>app/src/components/Sidebar.test.tsx</code> and add tests (RED): first focusable element of the wide nav and of the rail nav is the fold button (label "Plegar barra lateral" / "Desplegar barra lateral", tooltip with ⌘\ hint); no fold button/row in <code>.sb-foot</code> in either mode; "Ajustes" still in <code>.sb-foot</code>; clicking calls <code>onToggleRail</code>; after the flip the new top button has focus if the old one had it (and if the focus was on the resizer separator, once T012 exists).</li>
+<li>[ ] T008 [US1] In <code>app/src/components/Sidebar.tsx</code> add a <code>.sb-top</code> row as first child of both navs (wide and rail) holding the existing <code>toggleBtn</code>; remove the bottom "Plegar barra lateral" <code>Row</code> and the rail's <code>toggleBtn</code> in <code>.sb-foot</code> (keep Ajustes); add the small effect keyed on <code>rail</code> that re-focuses the new top button when the previous one had focus. Separate commit from the title edits (merge with spec D).</li>
+<li>[ ] T009 [US1] In <code>app/src/components/Sidebar.css</code> add <code>.sb-top</code> so the button centre is at x = 28 px in both modes (rail: centred in 56 px; wide: left padding computed to match) and the row height does not push the nav content in a way that changes the look otherwise.</li>
+</ul>
+<p><strong>Checkpoint</strong>: US1 deliverable on its own.</p>
+<h2>Phase 4: User Story 2 — Choose how wide the sidebar is (P1)</h2>
+<p><strong>Goal</strong>: draggable edge 180–380 px, double click resets, remembered, never starving the main column (≥ 640 px).</p>
+<p><strong>Independent test</strong>: drag/keys to both limits, reload, double click; stored 380 in a 900 px window keeps the main column ≥ 640.</p>
+<ul>
+<li>[ ] T010 [US2] Extend <code>app/src/components/SidebarShell.test.tsx</code> (RED): separator <code>role="separator"</code> <code>aria-orientation="vertical"</code> with <code>aria-valuemin/max/now</code> 180/380/248; ArrowRight/ArrowLeft ±16, Shift ±48, Home/End reach 180/380 and write <code>delilah.sidebar-width</code>; double click resets to 248 and writes it; no separator in <code>rail</code>; unfolding after a custom width restores it; stored 380 with a body narrower than 640 + 380 is clamped by the room (<code>clampWidth</code>, minimum wins when the room is smaller).</li>
+<li>[ ] T011 [US2] Add a layout test in a new <code>app/e2e/sidebar.spec.ts</code> (screens.spec.ts stays captures-only) for FR-006: stored width 380 in a 900 px window → main column ≥ 640 px at startup, after a window resize, and after ⌘\ forcing wide mode.</li>
+<li>[ ] T012 [US2] In <code>app/src/components/SidebarShell.tsx</code> render the generic <code>Resizer</code> (wide mode only): <code>grows="right"</code>, <code>scope=".body"</code>, <code>cssVar="--side-w"</code>, <code>room = body.clientWidth − mainMin</code>, <code>controls="sidebar-panel"</code>, <code>label</code>/<code>title</code> via <code>t()</code>, <code>fallbackFocus=".sb-top button"</code>, <code>onChange</code> = set state + <code>writeWidth</code>; keep <code>--side-w</code> stable across re-renders so a drag is not reset. Make T010 pass.</li>
+<li>[ ] T013 [US2] In <code>app/src/components/Sidebar.css</code> position the strip on the wrapper edge (<code>.side-shell &gt; .resizer.resizer-grows-right</code>), no <code>overflow: hidden</code> on the shell, hover/focus styles from the existing Resizer tokens; verify <code>nav.sidebar</code> scrolling does not clip it.</li>
+</ul>
+<p><strong>Checkpoint</strong>: US1 + US2 usable; layout contract holds.</p>
+<h2>Phase 5: User Story 3 — Short titles that never break the layout (P2)</h2>
+<p><strong>Goal</strong>: every row title is one line with ellipsis and a tooltip with the full text; trailing items visible; no horizontal scroll.</p>
+<p><strong>Independent test</strong>: 120-character title at 180 px → one line, ellipsis, tooltip, count visible.</p>
+<ul>
+<li>[ ] T014 [US3] Tests in <code>app/src/components/Sidebar.test.tsx</code> (RED): every row kind (nav items, project head, "Sin proyecto", session, task, subtask, idea) exposes <code>title</code> equal to its full text; the trailing count/lock/state element remains in the DOM next to a 120-character title.</li>
+<li>[ ] T015 [US3] In <code>app/src/components/Sidebar.css</code> apply the ellipsis rules: <code>.sb-title</code> shared (<code>min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap</code>), trailing items <code>flex: none</code>, and no horizontal overflow on the nav (add <code>overflow-x: hidden</code> only if the rail avatar mark is verified not clipped).</li>
+<li>[ ] T016 [US3] In <code>app/src/components/Sidebar.tsx</code> add the missing <code>title=</code> on project heads and "Sin proyecto" (and any row found without one in T001), using the <code>sb-title</code> class; own commit, nothing else in those rows changes.</li>
+</ul>
+<p><strong>Checkpoint</strong>: US3 verified at 180 px.</p>
+<h2>Phase 6: User Story 4 — The rail still tells you what needs you (P2)</h2>
+<p><strong>Goal</strong>: rail badges on Inbox and Tareas, "waiting" mark top-right on project avatars, full accessible names with counts.</p>
+<p><strong>Independent test</strong>: 6 inbox items + a waiting project → Inbox badge 6, avatar mark top-right, names with counts.</p>
+<ul>
+<li>[ ] T017 [US4] Tests in <code>app/src/components/Sidebar.test.tsx</code> (RED), rail mode: Inbox badge shows <code>6</code>, <code>99+</code> at ≥ 100, absent at 0, hot style; Tareas badge shows total, neutral style, absent at 0; waiting project avatar has the <code>.sb-hot</code> mark and keeps <code>data-n</code>; accessible names (<code>aria-label</code> and <code>title</code>) are <code>Bandeja, 6 pendientes</code> style (<code>t("{label}, {n} pendientes")</code>) and <code>Proyecto X, 3 tareas, espera respuesta</code> (<code>t("{name}, {n} tareas, espera respuesta")</code>); items without counts keep their plain name.</li>
+<li>[ ] T018 [US4] In <code>app/src/components/Sidebar.tsx</code> add the local <code>RailBadge</code> (built on the existing <code>Count</code> classes, <code>99+</code> cap, none at 0) on the Inbox and Tareas rail buttons, and the accessible names/titles above via <code>t()</code>; add the new Spanish strings to the i18n catalogue following the project's existing pattern (check <code>app/src/i18n</code>). Reuse tokens only.</li>
+<li>[ ] T019 [US4] In <code>app/src/components/Sidebar.css</code> position the badge at the top-right of the rail button wrapper (does not widen the button) and move the avatar <code>.sb-hot</code> mark to <code>top: -2px; right: -2px</code> (8 px, 2 px <code>--side</code> ring) outside the letter box; verify the 6 px rail padding keeps it from clipping.</li>
+</ul>
+<p><strong>Checkpoint</strong>: all four stories independently verifiable.</p>
+<h2>Phase 7: Polish and cross-cutting</h2>
+<ul>
+<li>[ ] T020 [P] Update <code>docs/usage.md</code> (sidebar section: top fold button, width drag/double click/keys, rail badges, ellipsis + tooltip) and <code>docs/status.md</code> (spec 022 done under the rebump list).</li>
+<li>[ ] T021 [P] Add to <code>docs/decisions.md</code> the decisions: shell owns the width and the resize strip (nav <code>overflow-y: auto</code> would clip it); fold button at the top in both modes; default 248 (effective width today); <code>mainMin = 640</code> as a default; rail badge design.</li>
+<li>[ ] T022 Run <code>cd app &amp;&amp; npx tsc --noEmit &amp;&amp; npx vitest run</code> (frontend only, no Rust change); fix regressions. The known e2e failure in <code>app/e2e/screens.spec.ts</code> (permission card) is pre-existing: do not fix.</li>
+<li>[ ] T023 Generate the <strong>After</strong> captures with <code>DELILAH_SCREENS</code> Playwright against a <code>scripts/preview.sh</code> instance: wide, rail 1100 px, 180 px with a long title, light and dark, saved to <code>specs/022-rebump-sidebar-shell/captures/after/</code> with names that match the Before set; list the Before/Target/After table and annotate every difference from the mock (the current look wins) in the spec's "Reference captures" section (<code>spec.md</code>/<code>spec.html</code>).</li>
+<li>[ ] T024 Visual check by the <code>ui-verifier</code> agent against the preview URL for the scenarios of spec.md (US1–US4 acceptance scenarios, SC-001…SC-006, light and dark); it returns a text verdict, no screenshots in the main thread.</li>
+<li>[ ] T025 Run the quickstart (<code>quickstart.md</code>) end to end in a preview and tick the spec checklist; stop the preview process (not by name, never the installed daemon).</li>
+</ul>
+<h2>Dependencies and order</h2>
+<ul>
+<li>Phase 1 → Phase 2 (T003 → T004 → T005; T006 needs T004/T005) → stories.</li>
+<li>US1 (T007–T009) and US2 (T010–T013) both edit <code>Sidebar.css</code>, and US1/US3/US4 all edit <code>Sidebar.tsx</code>: they do not run in parallel with each other. Order: US1 → US2 → US3 → US4 (US2's focus-handoff test needs US1's top button; US3 and US4 are independent of each other but share files).</li>
+<li>Parallel opportunities (different files): T002 with T001/T003; T020 with T021 once behaviour is final; T010 (shell tests) with T014/T017 (sidebar tests) when written ahead of the code.</li>
+<li>Polish T022–T025 after all stories; T023 and T024 share one preview instance; run T024 on the captures' preview.</li>
+</ul>
+<h2>Implementation strategy</h2>
+<ol>
+<li>MVP = Phase 2 + US1 (button at the top, wrapper in place).</li>
+<li>Then US2 (the other P1), then US3 and US4 (P2).</li>
+<li>Commit per work package: shell, nav head/foot (US1), resizer (US2), titles (US3), rail badges (US4), docs/captures; English Conventional Commit messages, no attribution trailer, no version bump.</li>
+<li>No push and no PR until the user confirms in chat; the PR will target <code>rebump-2026-12</code>, never <code>main</code>.</li>
+</ol>
+</body></html>
