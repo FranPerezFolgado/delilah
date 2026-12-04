@@ -13,7 +13,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-06 | 6 | 6A | done | 1 | 7a45b02 | phase 6 compliant |
 | WP-07 | 7 | 7A | done | 1 | 753c3cd | |
 | WP-08 | 7 | 7A | done | 1 | 753c3cd | |
-| WP-09 | 7 | 7B | pending | 0 | | |
+| WP-09 | 7 | 7B | done | 1 | c14348a | ui-verifier PARTIAL: all 4 stories pass; aria-value* and light theme not read in the browser (covered by unit tests and the claro captures) |
 
 ## Open findings
 
@@ -28,3 +28,6 @@ Mode: format=html commits=yes autonomy=auto
 | 5 | spec-compliance | LOW | "Mostrar N más" / "Backlog · N" rows have ellipsis but no tooltip (not a spec row kind) | Sidebar.tsx |
 | 5 | spec-compliance | LOW | ellipsis / no horizontal scroll at 180 px only checkable in the After captures (WP-09) | Sidebar.css |
 | 6 | spec-compliance | LOW | rail padding not clipping the badge/avatar mark is visual only, no test (check in WP-09 captures) | Sidebar.css |
+| 9 | ui-verifier | LOW | project count at avatar bottom-right slightly touches the letter in the rail | Sidebar.css |
+| 9 | ui-verifier | LOW | selected row at 180 px shows only "C…" of its title (key + icons take the space) | Sidebar.css |
+| 9 | ui-verifier | INFO | GET /api/v1/prs polled ~750 times in a few minutes in the preview; unrelated to this spec | daemon/app |

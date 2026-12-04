@@ -79,8 +79,8 @@
 - [x] T021 [P] Add to `docs/decisions.md` the decisions: shell owns the width and the resize strip (nav `overflow-y: auto` would clip it); fold button at the top in both modes; default 248 (effective width today); `mainMin = 640` as a default; rail badge design.
 - [x] T022 Run `cd app && npx tsc --noEmit && npx vitest run` (frontend only, no Rust change); fix regressions. The known e2e failure in `app/e2e/screens.spec.ts` (permission card) is pre-existing: do not fix.
 - [x] T023 Generate the **After** captures with `DELILAH_SCREENS` Playwright against a `scripts/preview.sh` instance: wide, rail 1100 px, 180 px with a long title, light and dark, saved to `specs/022-rebump-sidebar-shell/captures/after/` with names that match the Before set; list the Before/Target/After table and annotate every difference from the mock (the current look wins) in the spec's "Reference captures" section (`spec.md`/`spec.html`).
-- [ ] T024 Visual check by the `ui-verifier` agent against the preview URL for the scenarios of spec.md (US1–US4 acceptance scenarios, SC-001…SC-006, light and dark); it returns a text verdict, no screenshots in the main thread.
-- [ ] T025 Run the quickstart (`quickstart.md`) end to end in a preview and tick the spec checklist; stop the preview process (not by name, never the installed daemon).
+- [X] T024 Visual check by the `ui-verifier` agent against the preview URL for the scenarios of spec.md (US1–US4 acceptance scenarios, SC-001…SC-006, light and dark); it returns a text verdict, no screenshots in the main thread.
+- [X] T025 Run the quickstart (`quickstart.md`) end to end in a preview and tick the spec checklist; stop the preview process (not by name, never the installed daemon).
 
 ## Dependencies and order
 
