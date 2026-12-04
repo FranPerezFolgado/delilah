@@ -197,7 +197,13 @@ statusbar: "Connected" (or "No connection to delilahd · retrying…"), "N worki
 View logs and ⌘⇧L do too). No notice bars sit over the views. With the daemon away the app keeps the last data under a banner
 with its age ("Data from 2 min ago"), "Retry now" and the command to start it; it
 reconnects by itself. The sidebar folds to a rail with ⌘\ (and by itself below 1300 px of
-window); it lists each project's most urgent tasks with "Show N more", a task filter, and
+window); the fold button sits at the top of the sidebar, in the wide sidebar and in the rail.
+Drag its right edge to resize it (180–380 px, 248 by default); a double click resets the
+width, the arrow keys move it (Shift+arrows in bigger steps), Home and End jump to the
+limits, and the width is remembered. Titles stay on one line with an ellipsis and show the
+full text in a tooltip. In the rail, Inbox shows its count in the hot colour and Tareas
+a neutral count (capped at "99+", nothing at 0); a project's avatar gets a waiting mark at
+the top right, and the tooltips give the names with their counts. The sidebar lists each project's most urgent tasks with "Show N more", a task filter, and
 "Delete task…" in a task's menu. The first time (no project) "Getting started" walks
 through adding a project, connecting Jira (optional) and creating the first task. The same
 words mean the same thing everywhere: a task is Backlog, Working, Waiting for you, Paused,
