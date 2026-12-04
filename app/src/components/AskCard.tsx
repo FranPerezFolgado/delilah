@@ -277,6 +277,8 @@ function endedText(e: PermissionEnded): string {
  *  remember: it is shown next to it, and the option is disabled when there is none. */
 function PermissionBody(p: { sessionId: string; ask: PermissionAsk; ended?: PermissionEnded; keys?: boolean; sender: Sender; onDone?: () => void }) {
   const [armed, setArmed] = useState<PermissionDecision | null>(null);
+  /** Id of the ask already answered: nothing more is sent for it until the card goes. */
+  const sent = useRef<string | null>(null);
   const { sender } = p;
   const busy = !!sender.pending;
   const decisions: PermissionDecision[] = p.ask.rule ? ["allow_once", "allow_always", "deny"] : ["allow_once", "deny"];
@@ -289,10 +291,12 @@ function PermissionBody(p: { sessionId: string; ask: PermissionAsk; ended?: Perm
     if (d && !busy) setArmed(d);
   };
   const confirm = () => {
-    if (!armed || busy) return;
+    if (!armed || busy || sent.current === p.ask.id) return;
     const d = armed;
+    setArmed(null);
     sender.start(labels[d], async () => {
       await api.answerPermission(p.sessionId, p.ask.id, d, d === "deny" ? "" : undefined);
+      sent.current = p.ask.id;
       p.onDone?.();
     });
   };

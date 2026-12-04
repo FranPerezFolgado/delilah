@@ -56,11 +56,13 @@ describe("useDelayedActions", () => {
     expect(onError).toHaveBeenCalledWith("a", "boom");
   });
 
-  it("sends what is pending when the owner unmounts", () => {
+  it("cancels what is pending when the owner unmounts, and never sends it", () => {
     const run = vi.fn().mockResolvedValue(undefined);
     const { result, unmount } = renderHook(() => useDelayedActions());
     act(() => result.current.start("a", "x", run));
     unmount();
-    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(CANCEL_WINDOW_MS + 1000));
+    expect(run).not.toHaveBeenCalled();
   });
 });

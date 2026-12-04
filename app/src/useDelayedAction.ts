@@ -18,8 +18,8 @@ interface Entry {
 
 /** Delayed actions keyed by id: `start` arms a window, `cancel` drops it and nothing is
  *  sent, otherwise `run` fires when it ends. The state lives in the owner, so it survives
- *  the card being unmounted (another item selected). Leaving the owner sends what is
- *  still pending, like the discard of a proposal does. */
+ *  the card being unmounted (another item selected). Unmounting the owner cancels
+ *  what is still pending: an answer is never sent without the user seeing its window out. */
 export function useDelayedActions(onError?: (key: string, message: string) => void) {
   const entries = useRef(new Map<string, Entry>());
   const errorRef = useRef(onError);
@@ -88,9 +88,11 @@ export function useDelayedActions(onError?: (key: string, message: string) => vo
 
   useEffect(
     () => () => {
-      for (const k of [...entries.current.keys()]) fire(k);
+      // Fail closed: leaving the owner drops what is pending, nothing is sent unseen.
+      for (const e of entries.current.values()) clearTimeout(e.timer);
+      entries.current.clear();
     },
-    [fire],
+    [],
   );
 
   return { pending, start, cancel };

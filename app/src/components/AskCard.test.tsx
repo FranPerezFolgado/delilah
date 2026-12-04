@@ -227,6 +227,21 @@ describe("AskCard: Permiso", () => {
     expect(spy).toHaveBeenCalledWith("s1", "p1", "deny", "");
   });
 
+  it("clears the armed choice on confirm, so ⌘↵ and key repeat never re-send the decision", async () => {
+    const spy = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    render(card({ keys: true }));
+    fireEvent.keyDown(document.body, { key: "d" });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true, repeat: true });
+    await windowEnds();
+    expect(spy).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true, repeat: true });
+    await windowEnds();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(btn("Denegar").getAttribute("aria-pressed")).toBe("false");
+    expect(btn("Confirmar").disabled).toBe(true);
+  });
+
   it("an ended card keeps the command and says how it ended, without buttons", () => {
     const ended = (e: object) => ({ sessionId: "s1", ask: permission, ended: e as never });
     const { rerender, container } = render(<AskCard permission={ended({ outcome: "expired" })} />);
