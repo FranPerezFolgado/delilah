@@ -280,6 +280,30 @@ type, labels, description and workflow, asks Haiku to confirm, and shows the
 suggestion with a reason; "Apply" sets it. Project sessions and idea conversations
 always run on Claude's default.
 
+**The task screen (spec 023).** The header has two rows. Row 1: key, a one-line title (the
+full title in a tooltip), status, agent, a phase indicator "Fase · n/5" (for example
+"Implementar · 3/5"), the Autopilot chip when it is on, and the **⋯** menu. Row 2: the tabs, with
+the live sessions first, then Changes, PR, Files and, only while the project's preview runs,
+**Preview**; Chat | Terminal | **Dividir** and the context-panel toggle stay fixed on the
+right, and with many sessions the tabs scroll or fold into "▾". Nothing moves when you change tab.
+- *Phases.* The indicator opens a popover with the five phases (terminada, en curso, pendiente)
+  and "Abrir" or "Ver sesión" for the ones that have a session. Only **live** sessions are tabs;
+  a session that ended closes its tab and stays in the popover, where "Ver sesión" opens it as a
+  **read-only** tab ("Sesión terminada: solo lectura", no input). "Reabrir fase" starts a new one.
+- *Dividir.* Two different sessions side by side: the chat of the current one and the terminal of
+  another, chosen in "Junto a …". It needs a chat and a terminal and a window of at least
+  900 px (otherwise it is disabled, with the reason in its tooltip), hides the context panel,
+  and has a draggable divider (arrows, Home/End, double-click for 50/50; the width is remembered).
+- *⋯ menu.* "Oficina de la tarea" (the Office is no longer a tab; it is also reached by clicking
+  a floor in the global Office), "Marcar como hecha" and, for a done task, "Reabrir", plus
+  "Eliminar tarea…". After "Marcar como hecha" a toast offers **Deshacer**: it reopens the task
+  in the phase it had. It is not offered once the task's PR has merged.
+- *Autopilot chip.* "Autopiloto · n/4" opens the trail of what it did on its own and a
+  "Pausar autopiloto" button; it says when it will stop and tell you.
+- *Files* show an icon per file type. *Preview* is a tab with the running preview; the ⌘K command
+  "Iniciar vista previa" starts it. *Detalle* (context panel, Chat view) is a switch that shows or
+  hides the tool rows of the conversation; a question from the agent is a card in the chat.
+
 **Autopilot.** A task can run on its own up to the PR: "Autopilot" (next to "Saving
 mode", which it turns on; a toggle on a running task, `--autopilot` /
 `--no-autopilot` in `delilah run` and `new`, `delilah autopilot <KEY> on|off|resume`).
@@ -368,8 +392,7 @@ reviewer or generic), and walk to the lounge when they finish. A **stack of pape
 on each desk grows with the tokens the session has spent (new input and output; cache
 reads and sub-agents' own spend are not counted).
 
-Click a floor to open the task's **Oficina** tab (right after the overview, with a dot
-when an agent of that task waits). It shows the floor and, with the toggle on its
+Click a floor to open the task's **Oficina** (also ⋯ › "Oficina de la tarea"; it is no longer a tab). It shows the floor and, with the toggle on its
 right, **Flujo**: a graph of the agents, their helpers and every tool call, with
 failed calls marked, and a timeline beside it. Drag and scroll to pan and zoom, or use
 the +/-/fit buttons; click a node or a timeline row to find the other. The toggle

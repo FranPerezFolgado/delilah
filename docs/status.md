@@ -6,6 +6,8 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 
 ## Built
 
+**Task screen: sessions and terminal** (spec `023-rebump-task-sessions`, Spec B of the 2026-12 rebump; decision [#116](decisions.md), supersedes the Office tab of #95): two-row header with a phase indicator and popover, only live sessions as tabs and read-only reopened ones, Chat | Terminal | Dividir (two sessions, chat plus terminal, at least 900 px), the ⋯ menu (Office of the task, mark as done with Undo), the Autopilot chip with its trail and Pause, file icons, a Preview tab and ⌘K command, the Detalle switch and the ask card in the chat. Usage: [usage.md](usage.md).
+
 **Project sessions in the terminal** (LIBRE-32, decision [#104](decisions.md)): project Claude sessions open in the terminal and have a view-only Chat | Terminal switch (idea conversations keep Chat).
 
 **Parent tasks and subtasks** (spec `012-parent-subtasks`, decision [#102](decisions.md)): the integration branch pattern. Task `kind` (`normal` | `parent_task` | `subtask`) and `parent_task` (migration 0025); a parent task has a worktree and a pushed branch but no agent; subtasks start from `origin/<parent branch>` and their PRs target it; progress is derived on read; the parent task PR is a draft with "Mark ready" and the project setting `parent_task_merge`; update branch against the parent task's branch; archive/delete refused while subtasks are live; `make-parent-task` and `attach --parent` (API, CLI, UI); nested sidebar, subtask list, CLI `new --parent-task/--parent`, `ls` nesting. Jira sub-tasks import as Delilah subtasks (spec `013-jira-subtasks-import`, decision [#103](decisions.md)). Not yet: stacked PRs, more than two levels.
@@ -160,6 +162,12 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
   - ⌘K command palette over a command registry (`registerCommand` / `useCommands` in `commands.ts`), separate from ⌘P; it lists commands and tasks, and also works inside the terminal pane.
 
 ## Pending and known problems
+
+- **Task screen (spec 023), known limits:**
+  - "Detalle" hides only tool rows; the Autopilot chip shows no step times; "Ver logs" is not wired in `TerminalPane`.
+  - Parent and subtask tasks keep the legacy header (Autopilot and saving in the header and panel) until spec I.
+  - No e2e for 8 sessions or Dividir at 360 px (needs real sessions); `TaskScreen.tsx` is about 1080 lines and `ContextPanel` hosts the preview hooks.
+  - "Eliminar tarea…" has no separator before it (the `ui/Menu` has none); the Dividir disabled reason wording differs from the spec.
 
 - **Generic resizer, known limits** (spec 020, open MEDIUM/LOW review findings):
   - ⌘K: a user who already bound another action to Mod+K gets a silent clash (the first match wins).

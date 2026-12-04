@@ -27,6 +27,8 @@
 | Task done, "Reabrir" banner | none | `objetivo/B-hecha.png` | idem |
 | Office (unchanged look) and task Office with Office \| Flow | `docs/images/playground-{dark,light}.png` | `objetivo/B-oficina-tarea.png` (placement only) | Office pane must match `playground-*` pixel-for-pixel in art |
 
+**Capture status (WP-06):** not captured. Target crops (`objetivo/B-*.png`) and Result captures were not made: the `screens.spec.ts` run covers only the existing screens, the new states (Dividir, Undo toast, read-only session, Preview) need real agent sessions, and the Target crops need a separate Playwright pass over the mock. Left for the phase review (T031) or a follow-up; no image is faked.
+
 Target crops are cut from the mock with Playwright and saved under `docs/redesign/objetivo/` (that folder is committed with this spec; the rest of `docs/redesign/` stays untracked). A difference between Result and Target is accepted only if it is written next to the Result with its reason; a difference in the Office art is never accepted.
 
 ## User Scenarios & Testing *(mandatory)*

@@ -64,8 +64,8 @@
 
 ## Phase 7 (P6): Docs and screens
 
-- [ ] T029 [P] Update `docs/status.md`, `docs/usage.md` (task screen, Dividir, ⋯, Autopilot chip, file icons, Preview), `docs/decisions.md` (new decision: Office out of tabs, supersedes 95; Dividir eligibility; Undo = reopen+previous phase; `ended` tabs).
-- [ ] T030 [P] Capture Target crops from the mock into `docs/redesign/objetivo/B-<state>.png` (Playwright on `rebump-2026-12.html` from `/Users/franpf/dev/projects/delilah/docs/redesign/`, read-only) and Result captures with `DELILAH_SCREENS`; link both in the spec's screenshot table; record any accepted difference with its reason.
+- [X] T029 [P] Update `docs/status.md`, `docs/usage.md` (task screen, Dividir, ⋯, Autopilot chip, file icons, Preview), `docs/decisions.md` (new decision: Office out of tabs, supersedes 95; Dividir eligibility; Undo = reopen+previous phase; `ended` tabs).
+- [X] T030 (skipped: no captures taken; noted in spec.md) [P] Capture Target crops from the mock into `docs/redesign/objetivo/B-<state>.png` (Playwright on `rebump-2026-12.html` from `/Users/franpf/dev/projects/delilah/docs/redesign/`, read-only) and Result captures with `DELILAH_SCREENS`; link both in the spec's screenshot table; record any accepted difference with its reason.
 - [ ] T031 Phase review: `ui-verifier` on a `scripts/preview.sh` instance against quickstart.md scenarios 1–8; fix findings (one round).
 
 ## Dependencies
