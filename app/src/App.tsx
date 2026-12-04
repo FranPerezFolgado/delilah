@@ -445,6 +445,7 @@ export function App() {
               loading={!loaded}
               asks={asks}
               finished={finished}
+              onOpenInbox={() => setView("inbox")}
               onAddProject={() => setView("projects")}
               onConnectJira={() => setView("jira")}
               onOpen={(key) => {
@@ -560,6 +561,7 @@ export function App() {
         }}
         onLogs={() => setShowLogs(true)}
         onOpenInbox={() => setView("inbox")}
+        onSettings={() => setView("settings")}
       >
         <UpdateNotice state={updates.state} dispatch={updates.dispatch} installed={updates.meta.installed} />
       </StatusBar>

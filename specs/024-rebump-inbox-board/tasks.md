@@ -50,8 +50,8 @@
 
 ## Phase 8: US6 — Sidebar and status bar (P3)
 
-- [ ] T021 [P] [US6] Tests then implementation: attention first and "Ver las N tareas…" in `app/src/components/Sidebar.tsx`, `Sidebar.css`, `Sidebar.test.tsx` (nothing else in Sidebar)
-- [ ] T022 [P] [US6] Tests then implementation: status bar at ≤ 860 px keeps Logs and Settings in `app/src/components/StatusBar.tsx`, `StatusBar.css`, its test
+- [X] T021 [P] [US6] Tests then implementation: attention first and "Ver las N tareas…" in `app/src/components/Sidebar.tsx`, `Sidebar.css`, `Sidebar.test.tsx` (nothing else in Sidebar)
+- [X] T022 [P] [US6] Tests then implementation: status bar at ≤ 860 px keeps Logs and Settings in `app/src/components/StatusBar.tsx`, `StatusBar.css`, its test
 
 ## Phase 9: Polish
 
