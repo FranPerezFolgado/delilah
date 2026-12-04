@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { api, ApiError, DEFAULT_PROJECT_SETTINGS, NEEDS_YOU, type Handoff, type InboxItem, type Task } from "../api";
@@ -782,5 +784,118 @@ describe("InboxView armed send", () => {
     fireEvent.click(screen.getByText("Confirm").closest("button")!);
     await elapse(5100);
     expect(screen.queryByText("Undo")).toBeNull();
+  });
+});
+
+describe("InboxView keyboard model and row anatomy", () => {
+  const mk = (id: string, task = "PROJ-1", extra: Partial<InboxItem> = {}): InboxItem => ({
+    ...item, id, task, title: `Title ${task}`, text: `Text ${id}`, since: new Date(Date.now() - 5 * 60_000).toISOString(), ...extra,
+  });
+  const list = (items: InboxItem[], extra: Partial<Parameters<typeof InboxView>[0]> = {}) => (
+    <InboxView items={items} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} {...extra} />
+  );
+  const options = () => screen.getAllByRole("option") as HTMLElement[];
+  const abc = [mk("a"), mk("b", "PROJ-2"), mk("c", "PROJ-3")];
+
+  it("J and K move the selection and the focus", () => {
+    render(list(abc));
+    fireEvent.keyDown(document.body, { key: "j" });
+    expect(options()[1].getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(options()[1]);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(options()[2]);
+    fireEvent.keyDown(document.activeElement!, { key: "k" });
+    expect(document.activeElement).toBe(options()[1]);
+    expect(options()[1].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("does not take J or K while typing in a field", () => {
+    const area = document.createElement("textarea");
+    document.body.appendChild(area);
+    render(list(abc));
+    fireEvent.keyDown(area, { key: "j" });
+    expect(options()[0].getAttribute("aria-selected")).toBe("true");
+    area.remove();
+  });
+
+  it("Enter on a row moves focus to the detail's primary control; Escape returns to the row", () => {
+    render(list(abc));
+    options()[1].focus();
+    fireEvent.keyDown(options()[1], { key: "Enter" });
+    const primary = screen.getByText("Ask the agent to fix it").closest("button")!;
+    expect(document.activeElement).toBe(primary);
+    fireEvent.keyDown(primary, { key: "Escape" });
+    expect(document.activeElement).toBe(options()[1]);
+  });
+
+  it("keeps the selection across a refresh that reorders and adds items", () => {
+    const { rerender } = render(list(abc));
+    fireEvent.click(options()[1]);
+    rerender(list([mk("z", "PROJ-9"), abc[2], abc[1], abc[0]]));
+    const sel = options().filter((o) => o.getAttribute("aria-selected") === "true");
+    expect(sel.length).toBe(1);
+    expect(sel[0].textContent).toContain("Text b");
+  });
+
+  it("after a resolve: a Resolved line, selection and focus on the next item", () => {
+    const { rerender } = render(list(abc));
+    options()[1].focus();
+    fireEvent.click(options()[1]);
+    rerender(list([abc[0], abc[2]]));
+    expect(screen.getByText("Resolved")).toBeTruthy();
+    expect(options().length).toBe(2);
+    expect(options()[1].getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(options()[1]);
+    expect(options()[1].textContent).toContain("Text c");
+  });
+
+  it("moves focus from the detail to the next row when the item resolves", () => {
+    const { rerender } = render(list(abc));
+    fireEvent.click(options()[0]);
+    const primary = screen.getByText("Ask the agent to fix it").closest("button")!;
+    primary.focus();
+    rerender(list([abc[1], abc[2]]));
+    expect(document.activeElement).toBe(options()[0]);
+    expect(options()[0].textContent).toContain("Text b");
+  });
+
+  it("selects the previous item when the last one resolves", () => {
+    const { rerender } = render(list(abc));
+    fireEvent.click(options()[2]);
+    rerender(list([abc[0], abc[1]]));
+    expect(options()[1].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("shows a group header only while the group has rows", () => {
+    const { rerender } = render(list(abc));
+    expect(screen.getAllByRole("group").length).toBe(3);
+    rerender(list([abc[0]]));
+    expect(screen.getAllByRole("group").length).toBe(1);
+  });
+
+  it("shows the empty state with a link to the board", () => {
+    vi.spyOn(api, "sessions").mockResolvedValue([]);
+    vi.spyOn(api, "tasks").mockResolvedValue([]);
+    const onOpenBoard = vi.fn();
+    render(list([], { onOpenBoard }));
+    expect(screen.getByText("Nothing is waiting for you")).toBeTruthy();
+    fireEvent.click(screen.getByText("Go to the board"));
+    expect(onOpenBoard).toHaveBeenCalled();
+  });
+
+  it("a row shows the task title on its second line, the relative time and a ✕ outside the title", () => {
+    render(list([mk("n", "PROJ-1", { kind: "turn-done", pr: undefined })]));
+    const row = options()[0];
+    expect(row.querySelector(".row-sub")?.textContent).toContain("Title PROJ-1");
+    expect(row.querySelector(".ib-when")).toBeTruthy();
+    const x = row.querySelector(".ib-x")!;
+    expect(x).toBeTruthy();
+    expect(row.querySelector(".row-main")!.contains(x)).toBe(false);
+  });
+
+  it("sizes the ✕ at 32 px, 44 on touch", () => {
+    const css = readFileSync(resolve(__dirname, "InboxView.css"), "utf8");
+    expect(css).toMatch(/\.ib-x\s*\{[^}]*min-width:\s*32px[^}]*min-height:\s*32px/);
+    expect(css).toMatch(/pointer:\s*coarse[^{]*\{[^}]*\.ib-x\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/);
   });
 });

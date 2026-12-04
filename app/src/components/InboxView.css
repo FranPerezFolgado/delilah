@@ -33,7 +33,9 @@
 .ib-nhead { display: flex; align-items: center; gap: 8px; padding: 0 0 0 8px; font-size: 12px; color: var(--tx2); }
 .ib-nhead .ib-clear { margin-left: auto; }
 .ib-expiry { flex: none; font-size: 12px; color: var(--tx2); }
-.ib-x { flex: none; cursor: pointer; color: var(--tx2); padding: 0 4px; border-radius: 7px; }
+.ib-x { flex: none; cursor: pointer; color: var(--tx2); display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; border-radius: 7px; }
+@media (pointer: coarse) { .ib-x { min-width: 44px; min-height: 44px; } }
+.ib-resolved { padding: 4px 8px; font-size: 12px; color: var(--tx2); }
 .ib-x:hover, .ib-x:focus-visible { color: var(--tx); background: var(--bg-hover, transparent); }
 .ib-expired { display: flex; flex-direction: column; gap: 2px; }
 .ib-expired-toggle { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 12px; color: var(--tx2); background: none; border: 0; cursor: pointer; text-align: left; }

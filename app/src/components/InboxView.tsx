@@ -58,6 +58,8 @@ interface Props {
   onOpenTask: (task: string, sessionId?: string) => void;
   onOpenChanges: (task: string) => void;
   onChanged: () => void;
+  /** Opens the board, from the empty state. */
+  onOpenBoard?: () => void;
   /** The projects, for the settings a proposal needs (autopilot only with a phased workflow). */
   projects?: Project[];
 }
@@ -105,7 +107,7 @@ const isTextTarget = (el: EventTarget | null) => {
 };
 
 /** Everything that waits on you, from every task: a list grouped by task and the detail of one. */
-export function InboxView({ items, projects = [], loading, onOpenTask, onOpenChanges, onChanged }: Props) {
+export function InboxView({ items, projects = [], loading, onOpenTask, onOpenChanges, onChanged, onOpenBoard }: Props) {
   const listRef = useRef<HTMLDivElement>(null);
   const keptFocus = useKeptFocus(listRef);
   const [selected, setSelected] = useState<string | null>(null);
@@ -124,9 +126,42 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   // Answers waiting in their cancel window live here, by item, so they outlive the selection.
   const delayed = useDelayedActions((_, message) => pushToast({ kind: "error", text: message }));
-  const current = flat.find((i) => idOf(i) === selected) ?? flat[0];
+  // When the selected item is gone (resolved), the selection moves to the next one, else the previous.
+  const prevIds = useRef<string[]>([]);
+  const current = flat.find((i) => idOf(i) === selected) ?? (selected ? neighbour(prevIds.current, selected, flat) : undefined) ?? flat[0];
   const currentId = current ? idOf(current) : null;
   const group = groups.find((g) => g.task === current?.task);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const detailHasFocus = useRef(false);
+  const pendingEnter = useRef(false);
+  // «Resuelto» lines: what vanished since the last render, for a few seconds.
+  const prevTasks = useRef<Map<string, string>>(new Map());
+  const [resolved, setResolved] = useState<{ key: string; task: string }[]>([]);
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const focusRow = (id: string | null) => {
+    const row = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])].find((r) => r.dataset.key === id);
+    if (row) focusProgrammatically(row);
+  };
+  useLayoutEffect(() => {
+    const ids = new Set(flat.map(idOf));
+    const gone = [...prevTasks.current].filter(([k]) => !ids.has(k));
+    if (gone.length && flat.length) {
+      const lines = gone.map(([key, task]) => ({ key, task }));
+      setResolved((r) => [...r, ...lines]);
+      timers.current.push(
+        window.setTimeout(() => setResolved((r) => r.filter((l) => !lines.some((x) => x.key === l.key))), 4000),
+      );
+    }
+    if (selected && !ids.has(selected) && current) {
+      setSelected(idOf(current));
+      // Focus was in the detail that just went away: it follows the selection.
+      if (detailHasFocus.current && (!document.activeElement || document.activeElement === document.body)) focusRow(idOf(current));
+    }
+    if (selected && !ids.has(selected)) detailHasFocus.current = false;
+    prevIds.current = flat.map(idOf);
+    prevTasks.current = new Map(flat.map((i) => [idOf(i), i.task]));
+  });
 
   const showOverlay = overlays && detailOpen && !!current;
   useEffect(() => {
@@ -142,19 +177,46 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
   }, [showOverlay]);
 
   useEffect(() => {
+    if (pendingEnter.current && detailRef.current) {
+      pendingEnter.current = false;
+      focusPrimary(detailRef.current);
+    }
+  });
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTextTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (e.key === "Escape") {
+        if (detailRef.current?.contains(target) && currentId) focusRow(currentId);
+        return;
+      }
+      if (e.key === "Enter") {
+        const onRow = !!target?.closest?.("[role=option]");
+        if (!onRow && target !== document.body) return;
+        if (!current) return;
+        e.preventDefault();
+        const key = target?.closest<HTMLElement>("[data-key]")?.dataset.key;
+        pendingEnter.current = true;
+        if (key && key !== currentId) setSelected(key);
+        if (overlays) setDetailOpen(true);
+        return;
+      }
+      if (isTextTarget(target)) return;
+      const down = e.key === "ArrowDown" || e.key === "j" || e.key === "J";
+      const up = e.key === "ArrowUp" || e.key === "k" || e.key === "K";
+      if (!down && !up) return;
       const at = flat.findIndex((i) => idOf(i) === currentId);
-      const next = flat[Math.min(flat.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))];
+      const next = flat[Math.min(flat.length - 1, Math.max(0, at + (down ? 1 : -1)))];
       if (next) {
         e.preventDefault();
         setSelected(idOf(next));
+        focusRow(idOf(next));
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [flat, currentId]);
+  });
 
   const clearable = items.filter((i) => kindOf(i.kind).clearable && i.id);
   const clear = async () => {
@@ -191,7 +253,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
         </div>
       ) : items.length === 0 ? (
         <>
-          <Empty />
+          <Empty onOpenBoard={onOpenBoard} />
           <div className="ib-list">
             <Expired />
           </div>
@@ -227,7 +289,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                     role="option"
                     selected={idOf(i) === currentId}
                     title={<InboxKind kind={i.kind} />}
-                    sub={<span className="trunc">{i.text ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span>}
+                    sub={<span className="trunc"><span>{i.title}</span> · <span>{i.text ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span></span>}
                     trailing={
                       <>
                         {i.expires_at && kindOf(i.kind).clearable && <span className="ib-expiry">{t("caduca en {time}", { time: remaining(i.expires_at) })}</span>}
@@ -241,7 +303,13 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                     }}
                   />
                 ))}
+                {resolved.filter((r) => r.task === g.task).map((r) => (
+                  <ResolvedLine key={r.key} />
+                ))}
               </div>
+            ))}
+            {resolved.filter((r) => !groups.some((g) => g.task === r.task)).map((r) => (
+              <ResolvedLine key={r.key} />
             ))}
             <Expired />
           </div>
@@ -252,6 +320,11 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                 className={`ib-detail ${overlays ? "ib-overlay" : ""}`}
                 role={overlays ? "dialog" : undefined}
                 aria-label={overlays ? t("Detalle del aviso") : undefined}
+                ref={detailRef}
+                onFocus={() => (detailHasFocus.current = true)}
+                onBlur={(e) => {
+                  if (e.relatedTarget) detailHasFocus.current = false;
+                }}
               >
                 {overlays && (
                   <div className="ib-close">
@@ -287,6 +360,35 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
       )}
     </>
   );
+}
+
+/** The one line an item leaves behind when it is resolved. */
+function ResolvedLine() {
+  return (
+    <div className="ib-resolved" role="status">
+      {t("Resuelto")}
+    </div>
+  );
+}
+
+/** Where the selection goes when `selected` left `items`: the next item that survived, else the previous. */
+function neighbour(prev: string[], selected: string, items: InboxItem[]): InboxItem | undefined {
+  const at = prev.indexOf(selected);
+  if (at < 0) return undefined;
+  const alive = (id: string) => items.find((i) => idOf(i) === id);
+  for (const id of prev.slice(at + 1)) if (alive(id)) return alive(id);
+  for (const id of prev.slice(0, at).reverse()) if (alive(id)) return alive(id);
+  return undefined;
+}
+
+/** Enter from the list: the detail's primary control, else its first control. */
+function focusPrimary(detail: HTMLElement) {
+  const el =
+    detail.querySelector<HTMLElement>(".ib-actions .btn-p:not(:disabled)") ??
+    detail.querySelector<HTMLElement>(".ac button:not(:disabled), .ac [tabindex]") ??
+    detail.querySelector<HTMLElement>(".ib-actions button:not(:disabled)") ??
+    detail.querySelector<HTMLElement>(".ib-task");
+  if (el) focusProgrammatically(el);
 }
 
 /** Dismisses one notice and offers to bring it back, like «Limpiar avisos». */
@@ -370,7 +472,7 @@ function Expired() {
 }
 
 /** «Nada te espera» and when the agents last did something, worked out here from sessions and events. */
-function Empty() {
+function Empty({ onOpenBoard }: { onOpenBoard?: () => void }) {
   const [last, setLast] = useState<{ task: string; text: string | null; at: string } | null>(null);
   useEffect(() => {
     let live = true;
@@ -411,6 +513,11 @@ function Empty() {
             time: relativeTime(last.at),
           })}
         </span>
+      )}
+      {onOpenBoard && (
+        <Button variant="secondary" size={28} onClick={onOpenBoard}>
+          {t("Ir al tablero")}
+        </Button>
       )}
     </div>
   );

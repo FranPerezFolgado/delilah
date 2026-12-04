@@ -15,6 +15,8 @@ export const EN: Record<string, string> = {
   "El autofix de CI se detuvo": "CI autofix stopped",
   "Reintentar autofix": "Retry autofix",
   "Listo para revisar": "Ready to review",
+  Resuelto: "Resolved",
+  "Ir al tablero": "Go to the board",
   Avisos: "Notices",
   "Quitar aviso": "Dismiss notice",
   "caduca en {time}": "expires in {time}",

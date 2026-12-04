@@ -39,9 +39,9 @@
 - [X] T015 [US2] Extract `app/src/useDelayedAction.ts` (5 s window, countdown, cancel) with tests in `app/src/useDelayedAction.test.ts`
 - [X] T016 [US2] Failing tests in `app/src/components/AskCard.test.tsx` and `InboxView.test.tsx`: A/D/1–3 only arm; ⌘↵ or button starts the window; Cancel sends nothing; selection change keeps the pending send; no Undo after sent; always-rule shown, disabled without a rule
 - [X] T017 [US2] Implement armed/pending state in `app/src/components/InboxView.tsx`, rendering in `app/src/components/AskCard.tsx` (permission, question, plan, review comments), `InboxView.css`, i18n
-- [ ] T018 [US2] Focus-next after a resolve, "Resuelto" collapsed line, group headers only with rows (FR-009; test first) in `app/src/components/InboxView.tsx`
-- [ ] T018b [US2] Keyboard model FR-005 (J/K + arrows, Enter to the primary control, Escape back to the list, visible focus, selection kept across refreshes; tests first) in `app/src/components/InboxView.tsx`, `InboxView.test.tsx`
-- [ ] T018c [US2] Row anatomy FR-010: task title on the second line, relative time, ✕ ≥ 32 px (44 on touch) not overlapping the title (tests first) in `app/src/components/InboxView.tsx`, `InboxView.css`
+- [X] T018 [US2] Focus-next after a resolve, "Resuelto" collapsed line, group headers only with rows (FR-009; test first) in `app/src/components/InboxView.tsx`
+- [X] T018b [US2] Keyboard model FR-005 (J/K + arrows, Enter to the primary control, Escape back to the list, visible focus, selection kept across refreshes; tests first) in `app/src/components/InboxView.tsx`, `InboxView.test.tsx`
+- [X] T018c [US2] Row anatomy FR-010: task title on the second line, relative time, ✕ ≥ 32 px (44 on touch) not overlapping the title (tests first) in `app/src/components/InboxView.tsx`, `InboxView.css`
 
 ## Phase 7: US5 — Board fully visible (P1)
 

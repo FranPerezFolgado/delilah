@@ -13,7 +13,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-06 | 4 | 4B | verified | 1 | 01a8ef6 | |
 | WP-07 | 5 | 5A | verified | 1 | c53ddc6 | |
 | WP-08 | 6 | 6A | verified | 1 | c1af531 | |
-| WP-09 | 6 | 6B | pending | 0 | | |
+| WP-09 | 6 | 6B | verified | 1 | WP-09 | |
 | WP-10 | 7 | 7A | pending | 0 | | |
 | WP-11 | 8 | 8A | pending | 0 | | |
 | WP-12 | 8 | 8A | pending | 0 | | |
