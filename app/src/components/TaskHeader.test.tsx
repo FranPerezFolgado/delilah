@@ -55,12 +55,11 @@ const task = (over: Partial<Task> = {}): Task =>
 function setup(over: Partial<TaskHeaderProps> = {}, t: Partial<Task> = {}) {
   const props: TaskHeaderProps = {
     task: task(t),
-    phase: { column: "plan", step: 2 },
+    sessions: [],
     owner: "DEL-12",
     hasWorkspace: true,
     showTree: false,
     onToggleTree: vi.fn(),
-    onAutopilot: vi.fn(),
     onSavingMode: vi.fn(),
     onChanged: vi.fn(),
     onError: vi.fn(),
@@ -103,28 +102,40 @@ it("offers Antes: <old> · Restaurar after a rename", () => {
   expect(update).toHaveBeenCalledWith("DEL-12", { title: "Viejo" });
 });
 
-it("shows the status and the phase bars; the phase popover lists the 4 phases and sets one", async () => {
-  const set = vi.spyOn(api, "setPhase").mockResolvedValue(task());
-  const { container, props } = setup();
-  expect(container.querySelector(".badge")!.textContent).toBe("Trabajando");
-  fireEvent.click(screen.getByRole("button", { name: "Cambiar de fase" }));
-  const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
-  expect(items).toEqual(["Especificación", "✓ Plan", "Implementación", "Revisión"]);
-  fireEvent.click(screen.getByRole("menuitem", { name: "Revisión" }));
-  expect(set).toHaveBeenCalledWith("DEL-12", "review");
-  await waitFor(() => expect(props.onChanged).toHaveBeenCalled());
+it("row 1 has the key, the title, the status, the agent, the Fase n/5 indicator and the ⋯ menu", () => {
+  const { container } = setup({ spec: { phase: "plan", dir: "specs/001-x", done: 0, total: 3, current: null } });
+  const r1 = container.querySelector(".th-r1")!;
+  expect(r1.querySelector(".badge")!.textContent).toBe("Trabajando");
+  expect(r1.querySelector(".th-agent")!.textContent).toBe("Claude");
+  expect(r1.querySelector(".phase-btn")!.textContent).toContain("Fase · 2/5");
+  expect(r1.querySelector('[aria-label="Más acciones"]')).not.toBeNull();
+  expect(r1.querySelector(".apchip")).toBeNull();
 });
 
-it("renders the session switch slot, the autopilot controls and the tree toggle", () => {
-  const { props } = setup({ sessionSwitch: <span>SWITCH</span> });
-  screen.getByText("SWITCH");
-  screen.getByRole("button", { name: "Autopiloto" });
-  fireEvent.click(screen.getByRole("button", { name: "Ahorro" }));
-  expect(props.onSavingMode).toHaveBeenCalledWith(true);
+it("shows the Autopilot chip only when autopilot is on, and no Autopilot/Ahorro toggles", () => {
+  const { container } = setup({}, { autopilot: { state: "running", since: "2026-10-21T10:00:00Z" } });
+  expect(container.querySelector(".th-r1 .apchip")!.textContent).toBe("Autopiloto · 2/4");
+  expect(screen.queryByRole("button", { name: "Autopiloto" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ahorro" })).toBeNull();
+});
+
+it("row 2 holds the tabs and, on the right, the session switch slot and the tree toggle", () => {
+  const { container, props } = setup({ sessionSwitch: <span>SWITCH</span>, tabs: <div role="tablist">TABS</div> });
+  const r2 = container.querySelector(".th-r2")!;
+  expect(r2.querySelector(".th-tabs")!.textContent).toBe("TABS");
+  expect(r2.querySelector(".th-end")!.textContent).toContain("SWITCH");
   const tree = screen.getByRole("button", { name: "Árbol de archivos" });
   expect(tree.getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(tree);
   expect(props.onToggleTree).toHaveBeenCalled();
+});
+
+it("summarises a technical failure: the reason sits behind a Detalle disclosure", () => {
+  const { container } = setup({}, { status: { type: "failed", reason: "fatal: /Users/x/.git/index.lock exists" } });
+  const d = container.querySelector("details.th-reason")!;
+  expect(d.querySelector("summary")!.textContent).toBe("Detalle");
+  expect(d.querySelector("pre")!.textContent).toContain("index.lock");
+  expect(container.querySelector(".th-r1 .badge")!.textContent).not.toContain("index.lock");
 });
 
 it("hides the tree toggle without a workspace", () => {
@@ -132,39 +143,30 @@ it("hides the tree toggle without a workspace", () => {
   expect(screen.queryByRole("button", { name: "Árbol de archivos" })).toBeNull();
 });
 
-it("shows the Preview control", async () => {
+it("has no Preview control in the header (it lives in the context panel)", async () => {
   setup();
-  await screen.findByRole("button", { name: "Preview" });
+  await Promise.resolve();
+  expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
 });
 
-it("a done task shows Hecha, the PR chip and the date, with no bars or autopilot", () => {
+it("a done task shows Hecha, the PR chip and the date, and the Tarea hecha banner with both reopen actions", () => {
   const { container } = setup({ pr: { number: 7 }, doneAt: "2020-01-01T00:00:00Z" }, { status: { type: "done" } });
   expect(container.querySelector(".badge")!.textContent).toBe("Hecha");
   expect(container.querySelector(".prchip")!.textContent).toContain("#7");
   expect(container.querySelector(".th-when")!.textContent).not.toBe("");
-  expect(container.querySelector(".phasebars")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Autopiloto" })).toBeNull();
+  expect(screen.getByText("Tarea hecha")).not.toBeNull();
+  screen.getByRole("button", { name: "Reabrir en Implementar" });
+  screen.getByRole("button", { name: "Reabrir en Revisión" });
 });
 
-it("a setup-failed task shows Sin iniciar", () => {
-  const { container } = setup({ phase: null }, { status: { type: "setup-failed", reason: "x" } });
-  expect(container.querySelector(".phasebars")!.getAttribute("aria-label")).toBe("Sin iniciar");
-});
-
-it("is compact at 960 or less: bars only, icon-only toggles and Preview", async () => {
+it("is compact at 960 or less, and full above", () => {
   width = 960;
-  const { container } = setup();
-  expect(container.querySelector(".th.compact")).not.toBeNull();
-  expect(container.querySelector(".phasebars .lbl")).toBeNull();
-  expect(screen.getByRole("button", { name: "Autopiloto" }).textContent).toBe("");
-  expect((await screen.findByRole("button", { name: "Preview" })).textContent).toBe("");
-});
-
-it("is full above 960", () => {
+  const narrow = setup();
+  expect(narrow.container.querySelector(".th.compact")).not.toBeNull();
+  narrow.unmount();
   width = 961;
-  const { container } = setup();
-  expect(container.querySelector(".th.compact")).toBeNull();
-  expect(container.querySelector(".phasebars .lbl")).not.toBeNull();
+  const wide = setup();
+  expect(wide.container.querySelector(".th.compact")).toBeNull();
 });
 
 it("a parent task shows its subtask progress instead of the status", () => {

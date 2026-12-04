@@ -3,28 +3,27 @@ import { EditorView } from "@codemirror/view";
 import type { EditorState } from "@codemirror/state";
 import { api, ApiError, ConflictError, taskKind, type AskPosition, type BaseStatus, type ChangeKind, type FileContent, type InboxItem, type Project, type PullRequest, type Session, type SessionKind, type SpecSummary, type Task, type TaskView as ViewMode } from "../api";
 import { sessionName } from "../chain";
-import { AskCard } from "./AskCard";
+import { AskCard, onAskAnswered } from "./AskCard";
 import { ConversationView } from "./ConversationView";
 import { createState, languageFor, languageSlot } from "../editor/codemirror";
-import { CHANGES, OFFICE, OVERVIEW, PRS, persist, sessionFor, sessionOf, sessionTab, setTreeOpen, treeOpen, treeWidth, type Tab } from "../editor/session";
+import { CHANGES, OFFICE, OVERVIEW, PRS, endedOf, endedTab, persist, sessionFor, sessionOf, sessionTab, setTreeOpen, treeOpen, treeWidth, type Tab } from "../editor/session";
 import { t } from "../i18n";
 import { on } from "../live";
 import { isMarkdown } from "../markdown";
 import { comboFromEvent, keyOf } from "../shortcuts";
 import { ChangesView } from "./ChangesView";
-import { TreeResizer } from "./TreeResizer";
-import { FileTree } from "./FileTree";
+import { ContextPanel, PreviewPane, usePreviewRunning } from "./ContextPanel";
+import { ReadOnlyBanner } from "./ReadOnlyBanner";
+import { SplitPane } from "./SplitPane";
 import { Markdown } from "./Markdown";
 import { QuickOpen } from "./QuickOpen";
 import { Icon, IconButton, Notice, useDismissals, useToast } from "./ui";
-import { SessionChain } from "./SessionChain";
-import { SessionViewSwitch } from "./SessionViewSwitch";
+import { SessionViewSwitch, splitCandidates } from "./SessionViewSwitch";
 import { TaskHeader } from "./TaskHeader";
 import { SubtaskList } from "./SubtaskList";
 import { useBreakpoints } from "../useWidth";
 import { OfficeTab } from "../playground/OfficeTab";
 import { TaskTabs, type TaskTabItem } from "./TaskTabs";
-import { headerPhaseOf } from "../phases";
 import { isSetupRunning } from "./sessionLabels";
 import { sessionDot } from "../vocab";
 import { PrView } from "./PrView";
@@ -68,9 +67,21 @@ interface Props {
   /** Where those questions sit, next to the session's terminal. */
   askPosition: AskPosition;
   onChanged: () => void;
+  /** The app's Oficina floor asked for this task's Oficina view; `onOfficeShown` clears the request. */
+  openOffice?: boolean;
+  onOfficeShown?: () => void;
 }
 
 const WATCH_MS = 3000;
+
+/** The Preview tab (only while the task's preview runs); a view id like OFFICE, never stored by the tabs. */
+const PREVIEW = "\0preview";
+
+// Tasks whose Oficina view was asked for in this run (⋯ → «Oficina de la tarea», the floor's
+// click). A persisted `office` active tab from an older version is not in here: it falls back
+// to the Tarea tab.
+const officeAsked = new Set<string>();
+const askOffice = (owner: string) => void officeAsked.add(owner);
 
 /** The base name without its remote: `origin/main` -> `main`. */
 const shortBase = (base: string | null) => (base ?? "main").replace(/^origin\//, "");
@@ -153,7 +164,7 @@ function BaseStaleBars({ owner, notices, onChanged }: { owner: string; notices: 
  * files, so open files follow the disk, and a save never overwrites what it wrote in
  * the meantime.
  */
-export function TaskScreen({ online, owner, task, spec, project, projects, tasks, sessions, asks, notices, askPosition, onChanged, onNewTask, onNewSubtask, onConvert, onOpenTask, onOpenSettings }: Props) {
+export function TaskScreen({ online, owner, task, spec, project, projects, tasks, sessions, asks, notices, askPosition, onChanged, openOffice, onOfficeShown, onNewTask, onNewSubtask, onConvert, onOpenTask, onOpenSettings }: Props) {
   const session = useMemo(() => sessionFor(owner), [owner]);
   // The settings of the project the task belongs to (`project` is set only for a project's own screen).
   const taskProjectSettings = (project ?? projects?.find((p) => p.name === task?.project))?.settings;
@@ -185,6 +196,16 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
   const [finding, setFinding] = useState(false);
   // A session just started: its tab shows before the next refresh lists it.
   const [starting, setStarting] = useState<string | null>(null);
+  // Finished sessions opened read-only (from the phase popover), listed after the live tabs.
+  const [endedOpen, setEndedOpen] = useState<string[]>([]);
+  const [reopening, setReopening] = useState<{ id: string; error?: string } | null>(null);
+  // Dividir: the chat beside another session's terminal. UI-only, never sent to the daemon.
+  const [split, setSplit] = useState<{ active: boolean; withId: string | null }>({ active: false, withId: null });
+  // Bumped to reconnect a session's terminal (Reintentar).
+  const [retries, setRetries] = useState<Record<string, number>>({});
+  const screenRef = useRef<HTMLDivElement>(null);
+  // A task's tabs are its live sessions; a finished one is reached from the phase popover.
+  const liveOnly = !!task && !project;
   // Terminals stay mounted once shown, so switching tabs keeps their scrollback.
   const [mounted, setMounted] = useState<Set<string>>(() => new Set());
   // Per Claude session, the view the user picked with the Chat / Terminal switch (in the
@@ -229,22 +250,37 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
 
   // The tab on screen: the active one if it still exists (a session may have been
   // closed elsewhere, a file may not have loaded yet), else the task's.
-  const activeSession = sessionOf(session.active);
+  const sessionById0 = (id: string | null) => sessions.find((s) => s.id === id);
+  let target = session.active;
+  if (liveOnly) {
+    // A session that ended while open shows read-only; one that was reopened gets its tab back.
+    const live = sessionOf(target);
+    const gone = endedOf(target);
+    if (live && sessionById0(live) && !sessionById0(live)!.live) target = endedTab(live);
+    else if (gone && sessionById0(gone)?.live) target = sessionTab(gone);
+  }
+  const activeSession = sessionOf(target);
+  const endedSession = endedOf(target);
+  const { preview: previewRun, reload: reloadPreview } = usePreviewRunning(owner, liveOnly);
   const exists =
-    session.active === OVERVIEW ||
-    session.active === OFFICE ||
-    (session.active === CHANGES && session.changesOpen) ||
-    (session.active === PRS && prTab) ||
-    !!tab(session.active) ||
-    (activeSession !== null && (sessions.some((s) => s.id === activeSession) || activeSession === starting));
-  const shown = exists ? session.active : OVERVIEW;
+    target === OVERVIEW ||
+    (target === OFFICE && officeAsked.has(owner)) ||
+    (target === PREVIEW && !!previewRun) ||
+    (target === CHANGES && session.changesOpen) ||
+    (target === PRS && prTab) ||
+    !!tab(target) ||
+    (activeSession !== null && (sessions.some((s) => s.id === activeSession) || activeSession === starting)) ||
+    (endedSession !== null && sessions.some((s) => s.id === endedSession && !s.live));
+  const shown = exists ? target : OVERVIEW;
   const shownRef = useRef(shown);
   shownRef.current = shown;
   // An error belongs to the tab it came up in.
   useEffect(() => setError(null), [shown]);
   const active = tab(shown);
-  const shownSession = sessionOf(shown);
-  const shownClaude = sessions.find((s) => s.id === shownSession && s.kind !== "shell");
+  const shownLive = sessionOf(shown);
+  const shownEnded = endedOf(shown);
+  const shownSession = shownLive ?? shownEnded;
+  const shownClaude = sessions.find((s) => s.id === shownLive && s.kind !== "shell");
   if (shownSession && !mounted.has(shownSession)) setMounted(new Set(mounted).add(shownSession));
 
   // The live state of a file: the view's for the active one, the stored one otherwise.
@@ -373,6 +409,31 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
     const s = id ? sessionById(id) : sessions.find((x) => x.primary);
     if (s) activate(sessionTab(s.id));
   };
+  /** A finished session, read-only. */
+  const viewSession = (id: string) => {
+    setEndedOpen((cur) => (cur.includes(id) ? cur : [...cur, id]));
+    activate(endedTab(id));
+  };
+  const reopenEnded = (id: string) => {
+    setReopening({ id });
+    api
+      .reopenSession(id)
+      .then(() => {
+        setReopening(null);
+        onChanged();
+      })
+      .catch((e) => setReopening({ id, error: (e as Error).message }));
+  };
+  const showOffice = () => {
+    askOffice(owner);
+    activate(OFFICE);
+  };
+  useEffect(() => {
+    if (!openOffice) return;
+    showOffice();
+    onOfficeShown?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openOffice]);
 
   // After a handoff the new primary's terminal is the one to look at.
   const primaryId = task?.saving_mode ? (sessions.find((s) => s.primary)?.id ?? null) : null;
@@ -408,23 +469,31 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
     activate(CHANGES);
   };
 
-  // Tabs in strip order: the task, its sessions, the changes, the files.
+  // The sessions that have a tab: the live ones of a task, all of a project's.
+  const tabSessions = liveOnly ? sessions.filter((s) => s.live) : sessions;
+  // Finished sessions open read-only: the ones asked for, and the one on screen.
+  const endedIds = [...new Set([...endedOpen, ...(shownEnded ? [shownEnded] : [])])].filter((id) => sessions.some((s) => s.id === id && !s.live));
+
+  // Tabs in strip order: the task, its sessions, the changes, the files, the preview.
   const order = () => [
     OVERVIEW,
-    OFFICE,
-    ...sessions.map((s) => sessionTab(s.id)),
+    ...tabSessions.map((s) => sessionTab(s.id)),
     ...(starting && !sessionById(starting) ? [sessionTab(starting)] : []),
+    ...endedIds.map(endedTab),
     ...session.tabs.map((t) => t.path),
     ...(session.changesOpen ? [CHANGES] : []),
     ...(prTab ? [PRS] : []),
+    ...(previewRun ? [PREVIEW] : []),
   ];
 
   const close = async (id: string, force = false) => {
-    if (id === OVERVIEW || id === OFFICE) return;
+    if (id === OVERVIEW || id === OFFICE || id === PREVIEW) return;
     const strip = order();
     const at = strip.indexOf(id);
     const sid = sessionOf(id);
-    if (sid) {
+    const ended = endedOf(id);
+    if (ended) setEndedOpen((cur) => cur.filter((x) => x !== ended));
+    else if (sid) {
       const s = sessionById(sid);
       if (!s) return;
       if (s.primary) {
@@ -634,17 +703,21 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
 
   const name = (path: string) => path.slice(path.lastIndexOf("/") + 1);
   const toggleTree = () => window.dispatchEvent(new Event("delilah:toggle-tree"));
-  const phase = task ? headerPhaseOf(task, spec) : null;
   const openTerminal = () => {
     newSession("shell").catch((e) => setError((e as Error).message));
   };
-  // The tree gives its room to the diff while the changes show.
-  const treeVisible = showTree && hasWorkspace && shown !== CHANGES;
+  // Dividir: the open chat beside another session's terminal (never for a project's sessions).
+  const named = tabSessions.map((s) => ({ ...s, name: sessionName(s) }));
+  const splitOn = !!task && !!shownClaude && split.active && splitCandidates(shownClaude, named).some((c) => c.id === split.withId);
+  useEffect(() => {
+    if (split.active && !splitOn) setSplit({ active: false, withId: null });
+  }, [split.active, splitOn]);
+  // The tree gives its room to the diff while the changes show; Dividir has no side panel.
+  const treeVisible = showTree && hasWorkspace && shown !== CHANGES && !splitOn;
 
   const tabItems: TaskTabItem[] = [
     { id: OVERVIEW, kind: project ? "project" : "task", label: project ? t("Proyecto") : t("Tarea") },
-    { id: OFFICE, kind: "office", label: t("Oficina"), attention: sessions.some((s) => sessionDot(s) === "wait") },
-    ...sessions.map((s): TaskTabItem => ({
+    ...tabSessions.map((s): TaskTabItem => ({
       id: sessionTab(s.id),
       kind: "session",
       label: sessionName(s),
@@ -653,9 +726,14 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
       closable: !s.primary,
     })),
     ...(starting && !sessionById(starting) ? [{ id: sessionTab(starting), kind: "session" as const, label: t("Iniciando…") }] : []),
+    ...endedIds.map((id): TaskTabItem => {
+      const s = sessionById(id)!;
+      return { id: endedTab(id), kind: "session", label: sessionName(s), title: s.label, dot: "neutral", closable: true, ended: true };
+    }),
     ...session.tabs.map((f): TaskTabItem => ({ id: f.path, kind: "file", label: name(f.path), title: f.path, dirty: f.dirty, closable: true })),
     ...(session.changesOpen ? [{ id: CHANGES, kind: "changes" as const, label: t("Cambios"), count: changed.size, closable: true }] : []),
     ...(prTab ? [{ id: PRS, kind: "pr" as const, label: "PR" }] : []),
+    ...(previewRun ? [{ id: PREVIEW, kind: "preview" as const, label: t("Preview") }] : []),
   ];
 
   // Chat | Terminal for the session of the open tab: not on the Tarea tab nor plain terminals.
@@ -663,6 +741,16 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
   // session's runtime); on a task it changes the runtime.
   const turnRunning =
     !!shownClaude && (shownClaude.state === "working" || asks.some((a) => a.session?.id === shownClaude.id && a.ask));
+  const splitProps = task && shownClaude
+    ? {
+        current: shownClaude,
+        sessions: named,
+        active: splitOn,
+        withId: split.withId,
+        onChange: setSplit,
+        containerRef: screenRef,
+      }
+    : undefined;
   const sessionSwitch = shownClaude && project ? (
     <SessionViewSwitch mode="view" view={viewOf(shownClaude)} chooseView={(v) => chooseView(shownClaude, v)} />
   ) : shownClaude ? (
@@ -674,23 +762,41 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
         onChanged();
       }}
       onError={setError}
+      split={splitProps}
     />
   ) : undefined;
   const pr = prs[0] ? { number: prs[0].number, snapshot: prs[0].snapshot } : null;
+  // The agent's question is answered in the chat or in the terminal bar: reload the asks either way.
+  useEffect(() => onAskAnswered(() => onChanged()), [onChanged]);
+
+  const tabStrip = (
+    <TaskTabs
+      tabs={tabItems}
+      active={shown}
+      onSelect={activate}
+      onClose={(id) => void close(id)}
+      onNewSession={(kind) => {
+        newSession(kind === "terminal" ? "shell" : "claude").catch((e) => setError((e as Error).message));
+      }}
+    />
+  );
 
   return (
     <>
       {task ? (
         <TaskHeader
           task={task}
-          phase={phase}
+          spec={spec}
+          sessions={sessions}
           owner={owner}
           hasWorkspace={hasWorkspace}
           showTree={treeVisible}
           onToggleTree={toggleTree}
+          tabs={tabStrip}
           sessionSwitch={sessionSwitch}
-          autopilotBusy={autopilotBusy}
-          onAutopilot={setAutopilotMode}
+          onOpenSession={showSession}
+          onViewSession={viewSession}
+          onOpenOffice={showOffice}
           onSavingMode={setSaving}
           pr={pr}
           doneAt={task?.finished_at}
@@ -719,21 +825,20 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
         </div>
       )}
       <div
+        ref={screenRef}
         className={`tscreen ${treeVisible ? "with-tree" : ""}`}
         style={{ "--tree-w": `${treeW}px` } as CSSProperties}
       >
         <div className="tmain">
-          {task && <SessionChain task={task} sessions={sessions} onOpenSession={showSession} onChanged={onChanged} />}
           <BaseStaleBars owner={owner} notices={notices} onChanged={onChanged} />
-          <TaskTabs
-            tabs={tabItems}
-            active={shown}
-            onSelect={activate}
-            onClose={(id) => void close(id)}
-            onNewSession={(kind) => {
-              newSession(kind === "terminal" ? "shell" : "claude").catch((e) => setError((e as Error).message));
-            }}
-          />
+          {!task && tabStrip}
+          {shownEnded && (
+            <ReadOnlyBanner
+              onReopen={() => reopenEnded(shownEnded)}
+              busy={reopening?.id === shownEnded && !reopening.error}
+              error={reopening?.id === shownEnded ? reopening.error : null}
+            />
+          )}
           {error && <div className="error selectable ts-error" role="alert">{error}</div>}
 
           {shown === OVERVIEW && project && (
@@ -764,7 +869,15 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
               onOpenTask={onOpenTask}
             />
           )}
-          {shown === OFFICE && <OfficeTab owner={owner} online={online} onOpenSession={showSession} />}
+          {shown === OFFICE && (
+            <>
+              <div className="ts-bar">
+                <button className="btn btn-ghost" onClick={() => activate(OVERVIEW)}>{t("Volver a la tarea")}</button>
+              </div>
+              <OfficeTab owner={owner} online={online} onOpenSession={showSession} />
+            </>
+          )}
+          {shown === PREVIEW && previewRun && <PreviewPane owner={owner} preview={previewRun} onStopped={reloadPreview} />}
           {shown === PRS && <PrView owner={owner} task={task} onTaskChanged={onChanged} onOpenTerminal={openTerminal} />}
           {shown === CHANGES && <ChangesView owner={owner} onEdit={openFile} />}
 
@@ -778,10 +891,13 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
             </div>
           )}
           {shownSession && !sessionById(shownSession) && <div className="empty">{t("Arrancando la sesión…")}</div>}
+          <SplitPane active={splitOn}>
           {sessions
-            .filter((s) => mounted.has(s.id))
+            .filter((s) => mounted.has(s.id) || (splitOn && split.withId === s.id))
             .map((s) => {
-              const on = shownSession === s.id;
+              const left = splitOn && shownSession === s.id;
+              const right = splitOn && split.withId === s.id;
+              const on = shownSession === s.id || right;
               const sessionAsks = asks.filter((a) => a.session?.id === s.id && a.ask);
               const asConversation = viewOf(s) === "chat" && s.kind !== "shell";
               const reopen = () =>
@@ -790,7 +906,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
                   .then(onChanged)
                   .catch((e) => setError((e as Error).message));
               return (
-                <div key={s.id} className={`tterm ts-term${on ? "" : " off"}`}>
+                <div key={s.id} className={`tterm ts-term${on ? "" : " off"}${left ? " split-left" : ""}${right ? " split-right" : ""}`}>
                   {s.kind === "setup" && s.live && task && (
                     <SetupBanner
                       task={task}
@@ -834,7 +950,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
                       </button>
                     </div>
                   )}
-                  {!s.live && !asConversation && (
+                  {!s.live && !asConversation && !liveOnly && (
                     <div className="ebar">
                       <span className="ts-grow">{t("Esta sesión no está en marcha (el daemon se reinició o el proceso terminó).")}</span>
                       <button
@@ -858,7 +974,13 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
                         onReopen={reopen}
                       />
                     ) : (
-                      <TerminalPane key={`${s.id}:${s.live}:${s.read_only}`} sessionId={s.id} kind={s.kind} focused={on} />
+                      <TerminalPane
+                        key={`${s.id}:${s.live}:${s.read_only}:${retries[s.id] ?? 0}`}
+                        sessionId={s.id}
+                        kind={s.kind}
+                        focused={on}
+                        onRetry={() => setRetries((m) => ({ ...m, [s.id]: (m[s.id] ?? 0) + 1 }))}
+                      />
                     )}
                     {!asConversation && sessionAsks.length > 0 && (
                       <div className="ask-bar">
@@ -872,6 +994,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
                 </div>
               );
             })}
+          </SplitPane>
 
           {active && (
             <div className="epath mono muted">
@@ -935,29 +1058,24 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
 
         {finding && hasWorkspace && <QuickOpen taskKey={owner} onOpen={openFile} onClose={() => setFinding(false)} />}
         {treeVisible && (
-          <aside id={treeId} className="tpanel" aria-label={t("Archivos del workspace")}>
-            <TreeResizer width={treeW} controls={treeId} onChange={setTreeW} />
-            <div className="tpanel-head">
-              <span className="sec">{t("Archivos")}</span>
-              <button className="btn btn-ghost icon-btn mono" onClick={() => setFinding(true)} title={t("Abrir un archivo por su nombre")}>
-                {keyOf("quick-open")}
-              </button>
-              <button className="btn btn-ghost icon-btn" onClick={() => setTreeRefresh((n) => n + 1)} title={t("Recargar")} aria-label={t("Actualizar el árbol")}>
-                <Icon name="refresh" />
-              </button>
-              <button className="btn btn-ghost icon-btn" onClick={toggleTree} title={t("Ocultar ({key})", { key: keyOf("toggle-tree") })} aria-label={t("Ocultar el árbol")}>
-                <Icon name="close" />
-              </button>
-            </div>
-            <FileTree
-              taskKey={owner}
-              changed={changed}
-              active={tab(session.active) ? session.active : null}
-              expanded={session.expanded}
-              refresh={treeRefresh}
-              onOpen={openFile}
-            />
-          </aside>
+          <ContextPanel
+            id={treeId}
+            owner={owner}
+            task={task}
+            width={treeW}
+            onWidth={setTreeW}
+            changed={changed}
+            active={tab(session.active) ? session.active : null}
+            expanded={session.expanded}
+            refresh={treeRefresh}
+            onRefresh={() => setTreeRefresh((n) => n + 1)}
+            onOpen={openFile}
+            onFind={() => setFinding(true)}
+            onClose={toggleTree}
+            autopilotBusy={autopilotBusy}
+            onAutopilot={setAutopilotMode}
+            onSavingMode={setSaving}
+          />
         )}
       </div>
     </>

@@ -9,7 +9,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-02 | 3 | 2A | verified | 0 | | menu + autopilot chip |
 | WP-03 | 4 | 2A | verified | 0 | | file icons + preview |
 | WP-04 | 5 | 2A | verified | 0 | | dividir, terminal, chat |
-| WP-05 | 6 | 6A | pending | 0 | | integration |
+| WP-05 | 6 | 6A | verified | 0 | | integration |
 | WP-06 | 7 | 7A | pending | 0 | | docs + screens |
 
 ## Open findings

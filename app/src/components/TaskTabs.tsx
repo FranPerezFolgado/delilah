@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { keyOf } from "../shortcuts";
 import type { SessionDot } from "../vocab";
+import { FileIcon } from "./FileIcon";
 import { Count, Icon, Menu } from "./ui";
 import "./TaskTabs.css";
 
 export interface TaskTabItem {
   /** Unique: a path for files, a session id, or "task" | "project" | "changes" | "pr". */
   id: string;
-  kind: "task" | "project" | "session" | "file" | "changes" | "pr" | "office";
+  kind: "task" | "project" | "session" | "file" | "changes" | "pr" | "office" | "preview";
   label: string;
   /** Session tabs. */
   dot?: SessionDot;
@@ -94,6 +95,7 @@ export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession }: Task
               >
                 {tab.kind === "session" && <span className={`ttab-dot ${tab.dot ?? "neutral"}`} aria-hidden="true" />}
                 {tab.kind === "office" && <Icon name="office" className="ttab-icon" />}
+                {tab.kind === "file" && <FileIcon name={tab.label} />}
                 <span className="ttab-label">{tab.label}</span>
                 {tab.ended && (
                   <span className="ttab-ro" role="img" aria-label={t("solo lectura")}>

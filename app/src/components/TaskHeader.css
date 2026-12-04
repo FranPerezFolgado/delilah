@@ -1,6 +1,8 @@
-.th { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 16px; min-height: 48px; border-bottom: 1px solid var(--bd); }
+/* Two rows: r1 = key, title, status, agent, phase, chip, menu; r2 = tabs + the fixed right group. */
+.th { min-width: 0; border-bottom: 1px solid var(--bd); }
+.th-r1 { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 16px; min-height: 44px; }
 .th-key { flex: none; white-space: nowrap; color: var(--tx2); font-size: 13.5px; }
-.th-title { flex: 1 1 0; min-width: 0; margin: 0; font-size: 15px; font-weight: 600; color: var(--tx-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
+.th-title { flex: 1 1 auto; min-width: 40px; margin: 0; font-size: 15px; font-weight: 600; color: var(--tx-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
 .th-edit { flex: 1 1 0; min-width: 0; font-size: 15px; color: var(--tx-strong); background: var(--card); border: 1px solid var(--focus); border-radius: 7px; padding: 4px 8px; }
 /* Gives way before the current title does; Restaurar stays visible. */
 .th-before { flex: 0 1000 auto; display: flex; gap: 4px; min-width: 6em; color: var(--tx3); font-size: 12px; white-space: nowrap; }
@@ -9,11 +11,14 @@
 .th.compact .th-before { flex: none; min-width: 0; }
 .th.compact .th-before-text, .th.compact .th-before-sep { display: none; }
 .th-link { border: 0; background: transparent; padding: 0; color: var(--tx2); font: inherit; text-decoration: underline; cursor: pointer; }
-.th-when { flex: none; color: var(--tx3); font-size: 12px; white-space: nowrap; }
-.th-phase { flex: none; border: 0; background: transparent; padding: 4px 6px; border-radius: 7px; cursor: pointer; }
-.th-phase:hover { background: var(--hov); }
-.th-spacer { flex: none; }
-.th > :where(.apc, .svs, .preview-ctl, .badge, .prchip, .phasebars, .menu-wrap) { flex: none; }
-.th.compact { gap: 8px; padding: 0 12px; }
-.th .toggle, .th .apc { flex: none; white-space: nowrap; }
-.th-title { flex: 1 1 auto; min-width: 40px; }
+.th-when, .th-agent { flex: none; color: var(--tx3); font-size: 12px; white-space: nowrap; }
+.th-reason { flex: none; position: relative; font-size: 12px; color: var(--tx2); }
+.th-reason summary { cursor: pointer; }
+.th-reason pre { position: absolute; z-index: 20; top: 100%; right: 0; margin: 4px 0 0; max-width: 420px; max-height: 240px; overflow: auto; padding: 8px 10px; white-space: pre-wrap; background: var(--card); border: 1px solid var(--bd); border-radius: 7px; }
+.th-r1 > :where(.badge, .prchip, .menu-wrap, .apchip-wrap, .phase-ind, button, .th-parent) { flex: none; }
+.th.compact .th-r1 { gap: 8px; padding: 0 12px; }
+/* Row 2: the strip scrolls; the right group never moves. */
+.th-r2 { display: flex; align-items: stretch; min-width: 0; border-top: 1px solid var(--bd); }
+.th-tabs { flex: 1 1 0; min-width: 0; display: flex; }
+.th-tabs > .ttabs { flex: 1; border-bottom: 0; }
+.th-end { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--panel); }

@@ -5,4 +5,5 @@ export const EN: Record<string, string> = {
   "{base} avanzó 1 commit": "{base} moved ahead 1 commit",
   "{base} avanzó {n} commits": "{base} moved ahead {n} commits",
   "Actualizar rama": "Update branch",
+  "Volver a la tarea": "Back to the task",
 };
