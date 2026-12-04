@@ -86,3 +86,27 @@ it("shows the Oficina tab with an attention dot only when an agent waits, and no
   expect(tab.querySelector(".ttab-attn")).not.toBeNull();
   expect(tab.querySelector(".ttab-x")).toBeNull();
 });
+
+it("marks an ended session tab as read-only and keeps it a normal tab", () => {
+  const f = { onSelect: vi.fn(), onClose: vi.fn(), onNewSession: vi.fn() };
+  render(
+    <TaskTabs
+      tabs={[{ id: "task", kind: "task", label: "Tarea" }, { id: "e1", kind: "session", label: "Plan", ended: true, closable: true }]}
+      active="e1"
+      {...f}
+    />,
+  );
+  const tab = screen.getByRole("tab", { name: /Plan/ });
+  expect(tab.closest(".ttab")!.className).toContain("ended");
+  expect(within(tab).getByLabelText("solo lectura")).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Tarea" }).closest(".ttab")!.className).not.toContain("ended");
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar Plan" }));
+  expect(f.onClose).toHaveBeenCalledWith("e1");
+});
+
+it("keeps the new-session group out of the tab strip", () => {
+  setup();
+  const list = screen.getByRole("tablist");
+  expect(within(list).queryByText("+ Sesión")).toBeNull();
+  expect(list.contains(screen.getByRole("button", { name: "+ Sesión" }))).toBe(false);
+});

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Session, type Task } from "../api";
-import { chainOf, stepLabel, type ChainState } from "../chain";
+import { chainOf, stepLabel, type ChainState, type ChainStep } from "../chain";
 import { t } from "../i18n";
 import { HandoffActions } from "./HandoffActions";
 import "./SessionChain.css";
@@ -19,6 +19,39 @@ interface Props {
   /** Shows a session's tab. */
   onOpenSession: (sessionId: string) => void;
   onChanged: () => void;
+}
+
+/** One step of the chain: its mark, name and Abrir/Reabrir. Also the rows of the phase popover. */
+export function SessionChainRow({
+  chain: c,
+  first = false,
+  onOpen,
+  onReopen,
+}: {
+  chain: ChainStep;
+  first?: boolean;
+  onOpen: (sessionId: string) => void;
+  onReopen: (s: Session) => void;
+}) {
+  const label = stepLabel(c.step);
+  const s = c.session;
+  return (
+    <div className={`chain-step is-${c.state}`} role="listitem" aria-label={`${label}, ${t(STATES[c.state])}`}>
+      {!first && <span className="chain-arrow" aria-hidden="true">→</span>}
+      <span className="chain-mark" aria-hidden="true">{MARKS[c.state]}</span>
+      <span className="chain-name">{label}</span>
+      {c.state === "active" && s && (
+        <button className="btn btn-ghost" onClick={() => onOpen(s.id)}>
+          {t("Abrir")}
+        </button>
+      )}
+      {c.state === "done" && s && (
+        <button className="btn btn-ghost" onClick={() => (s.live ? onOpen(s.id) : onReopen(s))}>
+          {s.live ? t("Abrir") : t("Reabrir")}
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** The steps of a saving-mode task, each in its own session: done, current, waiting for
@@ -57,27 +90,9 @@ export function SessionChain({ task, sessions, onOpenSession, onChanged }: Props
 
   return (
     <div className="chain" role="list" aria-label={t("Modo ahorro")}>
-      {chain.map((c, i) => {
-        const label = stepLabel(c.step);
-        const s = c.session;
-        return (
-          <div key={c.step} className={`chain-step is-${c.state}`} role="listitem" aria-label={`${label}, ${t(STATES[c.state])}`}>
-            {i > 0 && <span className="chain-arrow" aria-hidden="true">→</span>}
-            <span className="chain-mark" aria-hidden="true">{MARKS[c.state]}</span>
-            <span className="chain-name">{label}</span>
-            {c.state === "active" && s && (
-              <button className="btn btn-ghost" onClick={() => onOpenSession(s.id)}>
-                {t("Abrir")}
-              </button>
-            )}
-            {c.state === "done" && s && (
-              <button className="btn btn-ghost" onClick={() => (s.live ? onOpenSession(s.id) : reopen(s))}>
-                {s.live ? t("Abrir") : t("Reabrir")}
-              </button>
-            )}
-          </div>
-        );
-      })}
+      {chain.map((c, i) => (
+        <SessionChainRow key={c.step} chain={c} first={i === 0} onOpen={onOpenSession} onReopen={reopen} />
+      ))}
       {/* In a row of its own, so the banner doesn't break the steps' line; chainOf leaves one step waiting. */}
       {chain.some((c) => c.state === "waiting") && (
         <div className="chain-actions">

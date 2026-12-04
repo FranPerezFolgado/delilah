@@ -602,11 +602,9 @@ async function playgroundScene(page: Page, env: E2eEnv) {
   await page.reload();
   await nav(page).getByRole("button", { name: /^(Bandeja|Inbox)/ }).waitFor();
   await page.keyboard.press("ControlOrMeta+4");
-  // A click on the floor opens the task's Office tab.
+  // A click on the floor opens the task's Office view (not a tab any more).
   await page.getByTitle(tr("Paginación por cursor en GET /invoices", "Cursor pagination in GET /invoices")).click();
-  const office = page.getByRole("tab", { name: /^(Oficina|Office)/ });
-  await expect(office).toBeVisible();
-  await office.click();
+  await expect(page.getByRole("button", { name: /^(Volver a la tarea|Back to the task)/ })).toBeVisible();
   await expect(page.getByText("Edit · src/pagination.rs").first()).toBeVisible();
 }
 

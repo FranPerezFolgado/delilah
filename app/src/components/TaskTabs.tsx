@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { keyOf } from "../shortcuts";
 import type { SessionDot } from "../vocab";
+import { FileIcon } from "./FileIcon";
 import { Count, Icon, Menu } from "./ui";
 import "./TaskTabs.css";
 
 export interface TaskTabItem {
   /** Unique: a path for files, a session id, or "task" | "project" | "changes" | "pr". */
   id: string;
-  kind: "task" | "project" | "session" | "file" | "changes" | "pr" | "office";
+  kind: "task" | "project" | "session" | "file" | "changes" | "pr" | "office" | "preview";
   label: string;
   /** Session tabs. */
   dot?: SessionDot;
@@ -21,6 +22,8 @@ export interface TaskTabItem {
   /** Files and Cambios can be closed. */
   closable?: boolean;
   title?: string;
+  /** A finished session shown read-only (not `Session.read_only`, the edit lock). */
+  ended?: boolean;
 }
 
 export interface TaskTabsProps {
@@ -81,7 +84,7 @@ export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession }: Task
         {tabs.map((tab) => {
           const on = tab.id === active;
           return (
-            <div key={tab.id} data-tab={tab.id} className={`ttab ${tab.kind}${on ? " on" : ""}${tab.closable ? " closable" : ""}`}>
+            <div key={tab.id} data-tab={tab.id} className={`ttab ${tab.kind}${on ? " on" : ""}${tab.closable ? " closable" : ""}${tab.ended ? " ended" : ""}`}>
               <button
                 type="button"
                 role="tab"
@@ -92,7 +95,13 @@ export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession }: Task
               >
                 {tab.kind === "session" && <span className={`ttab-dot ${tab.dot ?? "neutral"}`} aria-hidden="true" />}
                 {tab.kind === "office" && <Icon name="office" className="ttab-icon" />}
+                {tab.kind === "file" && <FileIcon name={tab.label} />}
                 <span className="ttab-label">{tab.label}</span>
+                {tab.ended && (
+                  <span className="ttab-ro" role="img" aria-label={t("solo lectura")}>
+                    <Icon name="lock" />
+                  </span>
+                )}
                 {tab.kind === "office" && tab.attention && <span className="ttab-attn" aria-label={t("Un agente te espera")} />}
                 {tab.kind === "changes" && <Count n={tab.count ?? 0} />}
               </button>

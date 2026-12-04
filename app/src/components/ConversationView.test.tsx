@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { api, type Conversation, type ConversationEntry, type Session } from "../api";
 import { setLanguage } from "../i18n";
-import { ConversationView } from "./ConversationView";
+import { ConversationView, DetailSwitch, readChatDetail } from "./ConversationView";
 
 const live = vi.hoisted(() => ({ handlers: new Map<string, Set<() => void>>() }));
 vi.mock("../live", () => ({
@@ -18,6 +18,8 @@ const emit = (topic: string) => act(() => live.handlers.get(topic)?.forEach((cb)
 beforeEach(() => {
   setLanguage("es");
   live.handlers.clear();
+  // The tests about tool rows read the full detail; the default (summary) has its own tests.
+  localStorage.setItem("delilah.chat-detail", "full");
 });
 
 afterEach(() => {
@@ -730,3 +732,30 @@ describe("ConversationView chat mode", () => {
   });
 });
 
+
+describe("ConversationView detail (FR-015)", () => {
+  afterEach(() => localStorage.removeItem("delilah.chat-detail"));
+  const entries = () => [claude(1, "hola"), tool("t:x1", "2024-01-01T00:00:01Z")];
+
+  it("hides tool and thinking rows by default (summary)", async () => {
+    localStorage.removeItem("delilah.chat-detail");
+    const { container } = setup(conv(entries()));
+    await screen.findByText("hola");
+    expect(screen.queryByText("Leyó main.rs")).toBeNull();
+    expect(container.querySelector(".conv-msg")).not.toBeNull();
+  });
+
+  it("shows them when the stored preference is full", async () => {
+    localStorage.setItem("delilah.chat-detail", "full");
+    setup(conv(entries()));
+    await screen.findByText("hola");
+    expect(screen.getByText("Leyó main.rs")).toBeTruthy();
+  });
+
+  it("DetailSwitch persists the choice", () => {
+    render(<DetailSwitch />);
+    fireEvent.click(screen.getByRole("button", { name: "Completo" }));
+    expect(localStorage.getItem("delilah.chat-detail")).toBe("full");
+    expect(readChatDetail()).toBe("full");
+  });
+});

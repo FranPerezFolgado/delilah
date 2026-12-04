@@ -12,4 +12,5 @@ export const EN: Record<string, string> = {
   "Cerrar {name}": "Close {name}",
   "›› {n} más": "›› {n} more",
   "sin guardar": "unsaved",
+  "solo lectura": "read-only",
 };

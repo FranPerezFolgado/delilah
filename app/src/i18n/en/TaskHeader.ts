@@ -7,4 +7,6 @@ export const EN: Record<string, string> = {
   "Tarea padre": "Parent task",
   "Convertir en tarea padre": "Make parent task",
   "Volver a subir la rama": "Push branch again",
+  "Detalle": "Detail",
+  "Detalles": "Details",
 };

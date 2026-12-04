@@ -15,10 +15,12 @@ interface Props {
   status?: TaskStatus;
   /** Compact header: only the icon (the text goes to the tooltip). */
   iconOnly?: boolean;
+  /** `panel`: labelled buttons ("Iniciar vista previa", "Detener") for a side panel. */
+  layout?: "panel";
 }
 
 /** Starts, shows and stops a task's preview (the project's preview command). */
-export function PreviewControl({ taskKey, project, status, iconOnly }: Props) {
+export function PreviewControl({ taskKey, project, status, iconOnly, layout }: Props) {
   const [hasCommand, setHasCommand] = useState(false);
   const [preview, setPreview] = useState<PreviewView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,6 +72,29 @@ export function PreviewControl({ taskKey, project, status, iconOnly }: Props) {
   const label = port ? t("Preview :{port}", { port }) : t("Preview");
   const shown = iconOnly ? undefined : label;
   const open = () => preview?.url && openExternal(preview.url);
+
+  if (layout === "panel") {
+    return (
+      <span className="preview-ctl panel">
+        {!preview && <Button variant="secondary" size={28} icon="external" disabled={busy} onClick={start}>{t("Iniciar vista previa")}</Button>}
+        {preview?.state === "starting" && <Button variant="secondary" size={28} disabled>{t("Preview iniciándose")}</Button>}
+        {preview?.state === "running" && (
+          <>
+            <span className="preview-dot" aria-hidden="true" />
+            <Button variant="secondary" size={28} icon="external" disabled={!preview.url} onClick={open}>{label}</Button>
+            <Button variant="secondary" size={28} disabled={busy} onClick={stop}>{t("Detener")}</Button>
+          </>
+        )}
+        {preview?.state === "failed" && (
+          <>
+            <span className="preview-err" title={preview.error}>{t("Preview fallida")}{preview.error ? `: ${preview.error}` : ""}</span>
+            <Button variant="secondary" size={28} disabled={busy} onClick={start}>{t("Reintentar")}</Button>
+          </>
+        )}
+        {error && <span className="preview-err" title={error}>{error}</span>}
+      </span>
+    );
+  }
 
   return (
     <span className="preview-ctl">

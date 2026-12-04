@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   api,
   liveSocket,
@@ -9,14 +9,14 @@ import {
 } from "../api";
 import { on } from "../live";
 import { t } from "../i18n";
-import { AskCard } from "./AskCard";
+import { AskCard, onAskAnswered } from "./AskCard";
 import { foldBackground } from "../backgroundItems";
 import { BackgroundDoneItem } from "./BackgroundDoneItem";
 import { BackgroundStrip } from "./BackgroundStrip";
 import { Markdown } from "./Markdown";
 import { WorkingIndicator } from "./WorkingIndicator";
 import { ToolCard } from "./ToolCard";
-import { Button, Skeleton } from "./ui";
+import { Button, Segmented, Skeleton } from "./ui";
 import "./ConversationView.css";
 
 interface Props {
@@ -29,6 +29,62 @@ interface Props {
 }
 
 const noop = () => {};
+
+/** How much of the agent's work the chat shows: "summary" hides tool rows, "full" shows them. */
+export type ChatDetail = "summary" | "full";
+const DETAIL_KEY = "delilah.chat-detail";
+const detailListeners = new Set<() => void>();
+
+/** The stored preference; "summary" when missing, invalid or unreadable. */
+export function readChatDetail(): ChatDetail {
+  try {
+    return localStorage.getItem(DETAIL_KEY) === "full" ? "full" : "summary";
+  } catch {
+    return "summary";
+  }
+}
+
+export function setChatDetail(d: ChatDetail) {
+  try {
+    localStorage.setItem(DETAIL_KEY, d);
+  } catch {
+    // No storage: it applies until reload.
+    memoryDetail = d;
+  }
+  detailListeners.forEach((l) => l());
+}
+let memoryDetail: ChatDetail | null = null;
+
+function useChatDetail(): ChatDetail {
+  return useSyncExternalStore(
+    (l) => {
+      detailListeners.add(l);
+      window.addEventListener("storage", l);
+      return () => {
+        detailListeners.delete(l);
+        window.removeEventListener("storage", l);
+      };
+    },
+    () => memoryDetail ?? readChatDetail(),
+  );
+}
+
+/** Resumen | Completo: the conversation's detail level, remembered. */
+export function DetailSwitch() {
+  const detail = useChatDetail();
+  return (
+    <Segmented
+      mode="pressed"
+      label={t("Detalle")}
+      value={detail}
+      onChange={(v) => setChatDetail(v as ChatDetail)}
+      options={[
+        { value: "summary", label: t("Resumen") },
+        { value: "full", label: t("Completo") },
+      ]}
+    />
+  );
+}
 
 /** Folds a response into what is on screen. Without a cursor it is everything; with one,
  *  the stored entries (ids not starting with "t:") are replaced by the new set and the
@@ -213,12 +269,17 @@ export function ConversationView({
 
   useEffect(() => {
     load();
-    const offs = [on("conversations", load), on("inbox", load)];
+    // An ask answered from another card (the terminal's bar) refreshes this chat too.
+    const offs = [on("conversations", load), on("inbox", load), onAskAnswered(load)];
     return () => offs.forEach((off) => off());
   }, [load]);
 
   // Notification + hand-back pairs show as one item; the raw entries stay in state.
-  const shown = useMemo(() => foldBackground(conv?.entries ?? []), [conv?.entries]);
+  const detail = useChatDetail();
+  const shown = useMemo(
+    () => foldBackground(conv?.entries ?? []).filter((e) => detail === "full" || e.kind !== "tool"),
+    [conv?.entries, detail],
+  );
   const count = (conv?.entries.length ?? 0) + shownWriting.length;
 
   useEffect(() => {
