@@ -41,33 +41,33 @@ it("folds empty phase columns", () => {
   expect(screen.getByRole("region", { name: "Backlog" }).className).not.toContain("folded");
 });
 
-it("a card is a link with key and title, status text and mini bars", () => {
+it("a card is an article with key and title, status text and mini bars", () => {
   const { onOpen } = setup([task("A-1")]);
-  const card = screen.getByRole("link", { name: "A-1 Title A-1" });
+  const card = screen.getByRole("article", { name: "A-1 Title A-1" });
   expect(within(card).getByText("Trabajando")).not.toBeNull();
   expect(card.querySelector(".bars.mini")).not.toBeNull();
-  fireEvent.click(card);
+  fireEvent.click(within(card).getByRole("button", { name: "A-1 Title A-1" }));
   expect(onOpen).toHaveBeenCalledWith("A-1");
 });
 
 it("Backlog and Hecha cards have no phase bars", () => {
   setup([task("A-1", { status: { type: "queued" } }), task("A-2", { status: { type: "done" } })]);
-  expect(screen.getByRole("link", { name: "A-1 Title A-1" }).querySelector(".bars")).toBeNull();
-  expect(screen.getByRole("link", { name: "A-2 Title A-2" }).querySelector(".bars")).toBeNull();
+  expect(screen.getByRole("article", { name: "A-1 Title A-1" }).querySelector(".bars")).toBeNull();
+  expect(screen.getByRole("article", { name: "A-2 Title A-2" }).querySelector(".bars")).toBeNull();
 });
 
 it("filters by project", () => {
   setup([task("A-1"), task("B-1", { project: "beta" })]);
   fireEvent.click(screen.getByRole("radio", { name: "beta" }));
-  expect(screen.queryByRole("link", { name: "A-1 Title A-1" })).toBeNull();
-  expect(screen.getByRole("link", { name: "B-1 Title B-1" })).not.toBeNull();
+  expect(screen.queryByRole("article", { name: "A-1 Title A-1" })).toBeNull();
+  expect(screen.getByRole("article", { name: "B-1 Title B-1" })).not.toBeNull();
 });
 
 it("statusFilter keeps only that status and can be cleared", () => {
   const onClear = vi.fn();
   setup([task("A-1"), task("A-2", { status: { type: "waiting-for-user" } })], { statusFilter: "wait", onClearStatusFilter: onClear });
-  expect(screen.queryByRole("link", { name: "A-1 Title A-1" })).toBeNull();
-  expect(screen.getByRole("link", { name: "A-2 Title A-2" })).not.toBeNull();
+  expect(screen.queryByRole("article", { name: "A-1 Title A-1" })).toBeNull();
+  expect(screen.getByRole("article", { name: "A-2 Title A-2" })).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Estado/ }));
   expect(onClear).toHaveBeenCalled();
 });
@@ -92,7 +92,7 @@ it("Hecha shows the merged PR chip and the date", () => {
     prs: [{ task: "A-1", state: "merged", draft: false, ci: "none", review_decision: null, count: 1, number: 7 }],
     finished: { "A-1": new Date().toISOString() },
   });
-  const card = screen.getByRole("link", { name: "A-1 Title A-1" });
+  const card = screen.getByRole("article", { name: "A-1 Title A-1" });
   expect(within(card).getByText("#7")).not.toBeNull();
   expect(within(card).getByText("Fusionada")).not.toBeNull();
   expect(within(card).getByText("hace un momento")).not.toBeNull();
@@ -105,9 +105,9 @@ it("autopilot shows a small icon with its state in the tooltip", () => {
 
 it("folds long columns behind «N más»", () => {
   setup(Array.from({ length: 15 }, (_, i) => task(`A-${i + 1}`)));
-  expect(screen.getAllByRole("link").length).toBe(12);
+  expect(screen.getAllByRole("article").length).toBe(12);
   fireEvent.click(screen.getByRole("button", { name: "3 más" }));
-  expect(screen.getAllByRole("link").length).toBe(15);
+  expect(screen.getAllByRole("article").length).toBe(15);
 });
 
 it("mounts the first-run checklist with no projects", async () => {
@@ -162,10 +162,10 @@ it("each card shows its own task's PR, never another task's", () => {
       { task: "A-1", state: "merged", draft: false, ci: "success", review_decision: null, count: 1, number: 12 },
     ],
   });
-  const done = screen.getByRole("link", { name: "A-1 Title A-1" });
+  const done = screen.getByRole("article", { name: "A-1 Title A-1" });
   expect(within(done).getByText("#12")).not.toBeNull();
   expect(within(done).queryByText("#14")).toBeNull();
-  expect(within(screen.getByRole("link", { name: "A-2 Title A-2" })).getByText("#14")).not.toBeNull();
+  expect(within(screen.getByRole("article", { name: "A-2 Title A-2" })).getByText("#14")).not.toBeNull();
 });
 
 it("one hidden column reads in the singular", () => {
@@ -186,4 +186,83 @@ it("one hidden column reads in the singular", () => {
       else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
     });
   }
+});
+
+it("the card has no nested interactive controls: the title button and Responder are siblings", () => {
+  setup([task("A-1", { status: { type: "waiting-for-user" } })]);
+  const card = screen.getByRole("article", { name: "A-1 Title A-1" });
+  expect(card.getAttribute("role")).toBeNull();
+  expect(card.getAttribute("tabindex")).toBeNull();
+  const buttons = within(card).getAllByRole("button");
+  expect(buttons.map((b) => b.textContent)).toEqual(["Title A-1", "Responder"]);
+  for (const b of buttons) expect(b.querySelector("button, a, [role=button], [role=link]")).toBeNull();
+  expect(within(card).queryByRole("link")).toBeNull();
+});
+
+it("the title button opens the task with Enter and Space (native button) and carries the full title on hover", () => {
+  const { onOpen } = setup([task("A-1", { title: "A very long title that must be cut" })]);
+  const b = screen.getByRole("button", { name: "A-1 A very long title that must be cut" });
+  expect(b.getAttribute("title")).toBe("A very long title that must be cut");
+  expect(b.tagName).toBe("BUTTON");
+  fireEvent.click(b);
+  expect(onOpen).toHaveBeenCalledWith("A-1");
+});
+
+it("shows «N esperan» in the header and filters to the waiting tasks", () => {
+  setup([task("A-1"), task("A-2", { status: { type: "waiting-for-user" } }), task("A-3", { status: { type: "waiting-for-user" } })]);
+  const head = document.querySelector(".board-head") as HTMLElement;
+  const ctl = within(head).getByRole("button", { name: /2 esperan/ });
+  expect(ctl.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(ctl);
+  expect(ctl.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByRole("article", { name: "A-1 Title A-1" })).toBeNull();
+  expect(screen.getByRole("article", { name: "A-2 Title A-2" })).not.toBeNull();
+  fireEvent.click(ctl);
+  expect(screen.getByRole("article", { name: "A-1 Title A-1" })).not.toBeNull();
+});
+
+it("no «N esperan» control and no banner when nothing waits", () => {
+  setup([task("A-1")], { onOpenInbox: () => {} });
+  expect(screen.queryByRole("button", { name: /esperan/ })).toBeNull();
+  expect(document.querySelector(".board-banner")).toBeNull();
+});
+
+it("one attention banner counts waiting tasks and goes to the Inbox", () => {
+  const onOpenInbox = vi.fn();
+  setup([task("A-1", { status: { type: "waiting-for-user" } }), task("A-2", { status: { type: "waiting-for-user" } })], { onOpenInbox });
+  const banners = document.querySelectorAll(".board-banner");
+  expect(banners.length).toBe(1);
+  expect(banners[0].textContent).toContain("2 tareas esperan");
+  fireEvent.click(within(banners[0] as HTMLElement).getByRole("button", { name: "Ir a la Bandeja" }));
+  expect(onOpenInbox).toHaveBeenCalled();
+});
+
+it("a left edge indicator appears once the board is scrolled, with the hidden columns", () => {
+  const defs = ["clientWidth", "offsetLeft", "offsetWidth", "scrollLeft"].map((k) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, k));
+  const isBoard = (el: HTMLElement) => el.classList.contains("board");
+  const isCol = (el: HTMLElement) => el.classList.contains("col");
+  const index = (el: HTMLElement) => [...el.parentElement!.children].indexOf(el);
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return isBoard(this) ? 700 : 0; } });
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get() { return isCol(this) ? 220 : 0; } });
+  Object.defineProperty(HTMLElement.prototype, "offsetLeft", { configurable: true, get() { return isCol(this) ? index(this) * 232 : 0; } });
+  Object.defineProperty(HTMLElement.prototype, "scrollLeft", { configurable: true, get() { return isBoard(this) ? 464 : 0; }, set() {} });
+  try {
+    setup([task("A-1")]);
+    // scrolled 464 px: columns 1 and 2 (ending at 220 and 452) are out of sight on the left.
+    const left = screen.getByRole("button", { name: /^‹/ });
+    expect(left.textContent).toBe("‹ 2 columnas más");
+    expect(left.closest(".board-head")).not.toBeNull();
+    expect(screen.getByRole("button", { name: /^1 columna más/ }).textContent).toBe("1 columna más ›");
+  } finally {
+    ["clientWidth", "offsetLeft", "offsetWidth", "scrollLeft"].forEach((k, i) => {
+      if (defs[i]) Object.defineProperty(HTMLElement.prototype, k, defs[i]!);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+    });
+  }
+});
+
+it("no left indicator at the start of the board", () => {
+  setup([task("A-1")]);
+  expect(document.querySelector(".board-edge.left")).toBeNull();
+  expect(screen.queryByRole("button", { name: /‹/ })).toBeNull();
 });

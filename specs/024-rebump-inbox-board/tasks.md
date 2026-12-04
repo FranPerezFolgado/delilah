@@ -45,8 +45,8 @@
 
 ## Phase 7: US5 — Board fully visible (P1)
 
-- [ ] T019 [US5] Failing tests in `app/src/components/BoardView.test.tsx`: left/right edge indicators, "N esperan" header control, one attention banner, card has no nested interactive controls, 2-line titles
-- [ ] T020 [US5] Implement in `app/src/components/BoardView.tsx` and `BoardView.css` (min column 164 px, un-nested card, banner)
+- [X] T019 [US5] Failing tests in `app/src/components/BoardView.test.tsx`: left/right edge indicators, "N esperan" header control, one attention banner, card has no nested interactive controls, 2-line titles
+- [X] T020 [US5] Implement in `app/src/components/BoardView.tsx` and `BoardView.css` (min column 164 px, un-nested card, banner)
 
 ## Phase 8: US6 — Sidebar and status bar (P3)
 

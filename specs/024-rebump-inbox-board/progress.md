@@ -14,7 +14,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-07 | 5 | 5A | verified | 1 | c53ddc6 | |
 | WP-08 | 6 | 6A | verified | 1 | c1af531 | |
 | WP-09 | 6 | 6B | verified | 1 | a4b7137 | WP-09F pending strip + board link |
-| WP-10 | 7 | 7A | pending | 0 | | |
+| WP-10 | 7 | 7A | verified | 1 | | onOpenInbox wiring in App.tsx pending (goes with WP-11) | |
 | WP-11 | 8 | 8A | pending | 0 | | |
 | WP-12 | 8 | 8A | pending | 0 | | |
 | WP-13 | 9 | 9A | pending | 0 | | |
