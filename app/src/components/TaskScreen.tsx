@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import { EditorView } from "@codemirror/view";
 import type { EditorState } from "@codemirror/state";
+import { registerCommand } from "../commands";
 import { api, ApiError, ConflictError, taskKind, type AskPosition, type BaseStatus, type ChangeKind, type FileContent, type InboxItem, type Project, type PullRequest, type Session, type SessionKind, type SpecSummary, type Task, type TaskView as ViewMode } from "../api";
 import { sessionName } from "../chain";
 import { AskCard, onAskAnswered } from "./AskCard";
@@ -17,7 +18,7 @@ import { ReadOnlyBanner } from "./ReadOnlyBanner";
 import { SplitPane } from "./SplitPane";
 import { Markdown } from "./Markdown";
 import { QuickOpen } from "./QuickOpen";
-import { Icon, IconButton, Notice, useDismissals, useToast } from "./ui";
+import { Icon, IconButton, Notice, pushToast, useDismissals, useToast } from "./ui";
 import { SessionViewSwitch, splitCandidates } from "./SessionViewSwitch";
 import { TaskHeader } from "./TaskHeader";
 import { SubtaskList } from "./SubtaskList";
@@ -25,6 +26,8 @@ import { useBreakpoints } from "../useWidth";
 import { OfficeTab } from "../playground/OfficeTab";
 import { TaskTabs, type TaskTabItem } from "./TaskTabs";
 import { isSetupRunning } from "./sessionLabels";
+import { headerPhaseOf } from "../phases";
+import { SessionChain } from "./SessionChain";
 import { sessionDot } from "../vocab";
 import { PrView } from "./PrView";
 import { ProjectView } from "./ProjectView";
@@ -76,12 +79,6 @@ const WATCH_MS = 3000;
 
 /** The Preview tab (only while the task's preview runs); a view id like OFFICE, never stored by the tabs. */
 const PREVIEW = "\0preview";
-
-// Tasks whose Oficina view was asked for in this run (⋯ → «Oficina de la tarea», the floor's
-// click). A persisted `office` active tab from an older version is not in here: it falls back
-// to the Tarea tab.
-const officeAsked = new Set<string>();
-const askOffice = (owner: string) => void officeAsked.add(owner);
 
 /** The base name without its remote: `origin/main` -> `main`. */
 const shortBase = (base: string | null) => (base ?? "main").replace(/^origin\//, "");
@@ -203,9 +200,16 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
   const [split, setSplit] = useState<{ active: boolean; withId: string | null }>({ active: false, withId: null });
   // Bumped to reconnect a session's terminal (Reintentar).
   const [retries, setRetries] = useState<Record<string, number>>({});
+  // In Dividir, the pane the user last interacted with takes the keyboard; the chat by default.
+  const [focusPane, setFocusPane] = useState<"left" | "right">("left");
   const screenRef = useRef<HTMLDivElement>(null);
   // A task's tabs are its live sessions; a finished one is reached from the phase popover.
-  const liveOnly = !!task && !project;
+  // A parent task or a subtask keeps its header and tabs as they were until spec I.
+  const legacy = !!task && taskKind(task) !== "normal";
+  const liveOnly = !!task && !project && !legacy;
+  // The Oficina view was asked for (⋯, the floor's click) for this task in this visit. A persisted
+  // `office` active tab from an older version is not asked: it falls back to the Tarea tab.
+  const [officeAsked, setOfficeAsked] = useState<string | null>(null);
   // Terminals stay mounted once shown, so switching tabs keeps their scrollback.
   const [mounted, setMounted] = useState<Set<string>>(() => new Set());
   // Per Claude session, the view the user picked with the Chat / Terminal switch (in the
@@ -250,21 +254,23 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
 
   // The tab on screen: the active one if it still exists (a session may have been
   // closed elsewhere, a file may not have loaded yet), else the task's.
-  const sessionById0 = (id: string | null) => sessions.find((s) => s.id === id);
+  const sessionById = (id: string | null) => sessions.find((s) => s.id === id);
   let target = session.active;
   if (liveOnly) {
     // A session that ended while open shows read-only; one that was reopened gets its tab back.
     const live = sessionOf(target);
     const gone = endedOf(target);
-    if (live && sessionById0(live) && !sessionById0(live)!.live) target = endedTab(live);
-    else if (gone && sessionById0(gone)?.live) target = sessionTab(gone);
+    if (live && sessionById(live) && !sessionById(live)!.live) target = endedTab(live);
+    else if (gone && sessionById(gone)?.live) target = sessionTab(gone);
   }
   const activeSession = sessionOf(target);
   const endedSession = endedOf(target);
-  const { preview: previewRun, reload: reloadPreview } = usePreviewRunning(owner, liveOnly);
+  const { preview: runningPreview, reload: reloadPreview } = usePreviewRunning(owner, !!task && !project);
+  // Only the new layout has the Preview tab.
+  const previewRun = liveOnly ? runningPreview : null;
   const exists =
     target === OVERVIEW ||
-    (target === OFFICE && officeAsked.has(owner)) ||
+    (target === OFFICE && (legacy || officeAsked === owner)) ||
     (target === PREVIEW && !!previewRun) ||
     (target === CHANGES && session.changesOpen) ||
     (target === PRS && prTab) ||
@@ -394,8 +400,6 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
     activate(path);
   };
 
-  const sessionById = (id: string | null) => sessions.find((s) => s.id === id);
-
   /** Starts a Claude or a terminal in the workspace and shows its tab. */
   const newSession = async (kind: SessionKind, prompt?: string, label?: string, conversation?: boolean) => {
     const created = project
@@ -425,15 +429,32 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
       .catch((e) => setReopening({ id, error: (e as Error).message }));
   };
   const showOffice = () => {
-    askOffice(owner);
+    setOfficeAsked(owner);
     activate(OFFICE);
   };
+  // Another task starts without Oficina asked for.
+  useEffect(() => setOfficeAsked(null), [owner]);
   useEffect(() => {
     if (!openOffice) return;
     showOffice();
     onOfficeShown?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openOffice]);
+
+  // ⌘K «Iniciar vista previa»: tied to the task, not to the side panel, so it is there in Dividir,
+  // on Cambios and with the tree hidden. Offered while the project has a command and no preview runs.
+  const previewCommand = !!task && !project && hasWorkspace && !runningPreview && !!projects?.find((p) => p.name === task.project)?.preview_command;
+  useEffect(() => {
+    if (!previewCommand) return;
+    return registerCommand({
+      id: "preview-start",
+      label: t("Iniciar vista previa"),
+      keywords: ["vista previa", "preview"],
+      run: () => {
+        api.startPreview(owner).catch((e) => pushToast({ text: e instanceof Error ? e.message : String(e), kind: "error" }));
+      },
+    });
+  }, [previewCommand, owner]);
 
   // After a handoff the new primary's terminal is the one to look at.
   const primaryId = task?.saving_mode ? (sessions.find((s) => s.primary)?.id ?? null) : null;
@@ -477,6 +498,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
   // Tabs in strip order: the task, its sessions, the changes, the files, the preview.
   const order = () => [
     OVERVIEW,
+    ...(legacy ? [OFFICE] : []),
     ...tabSessions.map((s) => sessionTab(s.id)),
     ...(starting && !sessionById(starting) ? [sessionTab(starting)] : []),
     ...endedIds.map(endedTab),
@@ -709,6 +731,8 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
   // Dividir: the open chat beside another session's terminal (never for a project's sessions).
   const named = tabSessions.map((s) => ({ ...s, name: sessionName(s) }));
   const splitOn = !!task && !!shownClaude && split.active && splitCandidates(shownClaude, named).some((c) => c.id === split.withId);
+  // The right-hand terminal stays mounted (hidden) after leaving Dividir, like any shown terminal.
+  if (splitOn && split.withId && !mounted.has(split.withId)) setMounted(new Set(mounted).add(split.withId));
   useEffect(() => {
     if (split.active && !splitOn) setSplit({ active: false, withId: null });
   }, [split.active, splitOn]);
@@ -717,6 +741,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
 
   const tabItems: TaskTabItem[] = [
     { id: OVERVIEW, kind: project ? "project" : "task", label: project ? t("Proyecto") : t("Tarea") },
+    ...(legacy ? [{ id: OFFICE, kind: "office" as const, label: t("Oficina"), attention: sessions.some((s) => sessionDot(s) === "wait") }] : []),
     ...tabSessions.map((s): TaskTabItem => ({
       id: sessionTab(s.id),
       kind: "session",
@@ -733,7 +758,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
     ...session.tabs.map((f): TaskTabItem => ({ id: f.path, kind: "file", label: name(f.path), title: f.path, dirty: f.dirty, closable: true })),
     ...(session.changesOpen ? [{ id: CHANGES, kind: "changes" as const, label: t("Cambios"), count: changed.size, closable: true }] : []),
     ...(prTab ? [{ id: PRS, kind: "pr" as const, label: "PR" }] : []),
-    ...(previewRun ? [{ id: PREVIEW, kind: "preview" as const, label: t("Preview") }] : []),
+    ...(previewRun ? [{ id: PREVIEW, kind: "preview" as const, label: t("Vista previa") }] : []),
   ];
 
   // Chat | Terminal for the session of the open tab: not on the Tarea tab nor plain terminals.
@@ -792,7 +817,11 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
           hasWorkspace={hasWorkspace}
           showTree={treeVisible}
           onToggleTree={toggleTree}
-          tabs={tabStrip}
+          tabs={legacy ? undefined : tabStrip}
+          legacy={legacy}
+          phase={headerPhaseOf(task, spec)}
+          autopilotBusy={autopilotBusy}
+          onAutopilot={setAutopilotMode}
           sessionSwitch={sessionSwitch}
           onOpenSession={showSession}
           onViewSession={viewSession}
@@ -831,7 +860,8 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
       >
         <div className="tmain">
           <BaseStaleBars owner={owner} notices={notices} onChanged={onChanged} />
-          {!task && tabStrip}
+          {(!task || legacy) && tabStrip}
+          {legacy && task && <SessionChain task={task} sessions={sessions} onOpenSession={showSession} onChanged={onChanged} />}
           {shownEnded && (
             <ReadOnlyBanner
               onReopen={() => reopenEnded(shownEnded)}
@@ -893,7 +923,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
           {shownSession && !sessionById(shownSession) && <div className="empty">{t("Arrancando la sesión…")}</div>}
           <SplitPane active={splitOn}>
           {sessions
-            .filter((s) => mounted.has(s.id) || (splitOn && split.withId === s.id))
+            .filter((s) => mounted.has(s.id))
             .map((s) => {
               const left = splitOn && shownSession === s.id;
               const right = splitOn && split.withId === s.id;
@@ -906,7 +936,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
                   .then(onChanged)
                   .catch((e) => setError((e as Error).message));
               return (
-                <div key={s.id} className={`tterm ts-term${on ? "" : " off"}${left ? " split-left" : ""}${right ? " split-right" : ""}`}>
+                <div key={s.id} onPointerDownCapture={splitOn && (left || right) ? () => setFocusPane(right ? "right" : "left") : undefined} className={`tterm ts-term${on ? "" : " off"}${left ? " split-left" : ""}${right ? " split-right" : ""}`}>
                   {s.kind === "setup" && s.live && task && (
                     <SetupBanner
                       task={task}
@@ -978,7 +1008,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
                         key={`${s.id}:${s.live}:${s.read_only}:${retries[s.id] ?? 0}`}
                         sessionId={s.id}
                         kind={s.kind}
-                        focused={on}
+                        focused={on && (!splitOn || focusPane === (right ? "right" : "left"))}
                         onRetry={() => setRetries((m) => ({ ...m, [s.id]: (m[s.id] ?? 0) + 1 }))}
                       />
                     )}

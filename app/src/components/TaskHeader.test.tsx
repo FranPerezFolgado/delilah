@@ -130,10 +130,10 @@ it("row 2 holds the tabs and, on the right, the session switch slot and the tree
   expect(props.onToggleTree).toHaveBeenCalled();
 });
 
-it("summarises a technical failure: the reason sits behind a Detalle disclosure", () => {
+it("summarises a technical failure: the reason sits behind a Detalles disclosure", () => {
   const { container } = setup({}, { status: { type: "failed", reason: "fatal: /Users/x/.git/index.lock exists" } });
   const d = container.querySelector("details.th-reason")!;
-  expect(d.querySelector("summary")!.textContent).toBe("Detalle");
+  expect(d.querySelector("summary")!.textContent).toBe("Detalles");
   expect(d.querySelector("pre")!.textContent).toContain("index.lock");
   expect(container.querySelector(".th-r1 .badge")!.textContent).not.toContain("index.lock");
 });

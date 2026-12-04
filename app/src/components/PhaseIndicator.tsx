@@ -43,7 +43,8 @@ export function PhaseIndicator({ task, spec, sessions, onOpenSession, onViewSess
 
   const current = columnOf(task, spec);
   const at = COLUMNS.findIndex((c) => c.id === current);
-  const n = headerPhaseOf(task, spec)?.step ?? (current === "done" ? COLUMNS.length : null);
+  // Without a spec the phase is still known from the task (specify = 1/5); only a queued task has none.
+  const n = headerPhaseOf(task, spec)?.step ?? (current === "done" ? COLUMNS.length : task.status.type === "queued" ? null : at + 1);
   const saving = !!task.saving_mode;
 
   const onKeyDown = (e: KeyboardEvent) => {

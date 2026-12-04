@@ -89,3 +89,11 @@ it("in saving mode the popover includes the SessionChain rows with Abrir/Reabrir
   fireEvent.click(within(screen.getByRole("list", { name: "Modo ahorro" })).getByRole("button", { name: "Reabrir" }));
   expect(reopen).toHaveBeenCalledWith("p");
 });
+
+it("counts the phase of a task without a spec: specify is 1/5, queued has none", () => {
+  const { unmount } = render(<PhaseIndicator task={task({ phase: "specify" })} sessions={[]} onOpenSession={vi.fn()} onViewSession={vi.fn()} onChanged={vi.fn()} />);
+  expect(screen.getByRole("button", { name: /Fase · 1\/5/ })).not.toBeNull();
+  unmount();
+  render(<PhaseIndicator task={task({ status: { type: "queued" } as Task["status"] })} sessions={[]} onOpenSession={vi.fn()} onViewSession={vi.fn()} onChanged={vi.fn()} />);
+  expect(screen.getByRole("button", { name: /Fase · –\/5/ })).not.toBeNull();
+});

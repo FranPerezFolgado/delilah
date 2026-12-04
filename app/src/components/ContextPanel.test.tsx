@@ -2,8 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DEFAULT_PROJECT_SETTINGS, api, type Task } from "../api";
-import { registerCommand, resetCommands } from "../commands";
-import * as commands from "../commands";
+import { resetCommands } from "../commands";
 import { setLanguage } from "../i18n";
 import { ContextPanel, PreviewPane, usePreviewRunning, type ContextPanelProps } from "./ContextPanel";
 
@@ -74,30 +73,6 @@ it("has no Autopilot / Ahorro on a done task nor on a project's panel", () => {
   setup({ task: undefined });
   expect(screen.queryByRole("button", { name: "Autopiloto" })).toBeNull();
   expect(screen.getByTestId("tree")).not.toBeNull();
-});
-
-it("registers the ⌘K command «Iniciar vista previa», runs it, and unregisters on unmount", async () => {
-  const start = vi.spyOn(api, "startPreview").mockResolvedValue({ state: "starting", started_at: "" });
-  const spy = vi.spyOn(commands, "registerCommand");
-  const { unmount } = setup();
-  await waitFor(() => expect(spy).toHaveBeenCalled());
-  const cmd = spy.mock.calls[0][0];
-  expect(cmd.label).toBe("Iniciar vista previa");
-  cmd.run();
-  expect(start).toHaveBeenCalledWith("DEL-1");
-  unmount();
-  // Registering the same id again must not find a leftover of the panel.
-  const probe = registerCommand({ id: cmd.id, label: "x", run: () => {} });
-  probe();
-});
-
-it("registers no command when the project has no preview command", async () => {
-  vi.spyOn(api, "projects").mockResolvedValue([{ name: "app", path: "/x", kind: "repo", workflow: "feature", settings: DEFAULT_PROJECT_SETTINGS }]);
-  const spy = vi.spyOn(commands, "registerCommand");
-  setup();
-  await Promise.resolve();
-  await Promise.resolve();
-  expect(spy).not.toHaveBeenCalled();
 });
 
 it("the Preview pane offers Abrir and Detener", async () => {

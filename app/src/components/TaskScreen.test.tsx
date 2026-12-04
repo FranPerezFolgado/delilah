@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiError, DEFAULT_PROJECT_SETTINGS, type InboxItem, type Project, type Session, type SpecSummary, type Task, type TaskStatus } from "../api";
 import { OFFICE, sessionFor, sessionTab } from "../editor/session";
+import { resetCommands, useCommands } from "../commands";
 import { setLanguage } from "../i18n";
 import { TaskScreen } from "./TaskScreen";
 import { ToastHost, clearToasts } from "./ui";
@@ -958,5 +959,74 @@ describe("TaskScreen parent tasks", () => {
   it("shows no subtask list on a normal task", () => {
     open(task({ type: "running" }));
     expect(document.querySelector(".subtasks")).toBeNull();
+  });
+});
+
+describe("TaskScreen parent tasks and subtasks keep their layout until spec I", () => {
+  const open = (t: Task) => {
+    sessionFor(t.key).active = "\0overview";
+    return render(<TaskScreen owner={t.key} task={t} sessions={[]} asks={[]} notices={[]} askPosition="right" onChanged={() => {}} />);
+  };
+  const parent = () => ({ ...task({ type: "running" }), kind: "parent_task" as const, subtask_progress: { merged: 0, counted: 0, dropped: 0, ready: false } });
+
+  it("a parent task has the one-row header and the Oficina tab", () => {
+    open(parent());
+    expect(document.querySelector(".th-r2")).toBeNull();
+    expect(document.querySelector(".phase-btn")).toBeNull();
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toContain("Oficina");
+  });
+
+  it("a subtask has it too", () => {
+    open({ ...task({ type: "running" }), kind: "subtask", parent_task: "PROJ-0" });
+    expect(document.querySelector(".th-r2")).toBeNull();
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toContain("Oficina");
+  });
+});
+
+describe("TaskScreen Dividir", () => {
+  const sess = (id: string, over: Partial<Session> = {}): Session => ({
+    effective_runtime: "pty", runtime_override: null, last_activity_at: null, last_message: null, id, task: "PROJ-1", kind: "claude", label: id, primary: false, closed: false, live: true, read_only: false, conversation: false, state: "idle", step: null, runtime: "pty", ...over,
+  } as Session);
+  const Palette = () => <ul data-testid="palette">{useCommands().map((c) => <li key={c.id}>{c.label}</li>)}</ul>;
+  const withProject: Project = { ...project, preview_command: "npm run dev" };
+  const mount = () => {
+    vi.stubGlobal("ResizeObserver", class { cb: (e: unknown[]) => void; constructor(cb: (e: unknown[]) => void) { this.cb = cb; } observe() { this.cb([{ contentRect: { width: 1200 } }]); } disconnect() {} });
+    sessionFor("PROJ-1").active = sessionTab("c1");
+    return render(
+      <>
+        <Palette />
+        <TaskScreen
+          owner="PROJ-1"
+          task={task({ type: "running" })}
+          projects={[withProject]}
+          sessions={[sess("c1", { primary: true, runtime: "stream", effective_runtime: "stream" }), sess("t1")]}
+          asks={[]}
+          notices={[]}
+          askPosition="right"
+          onChanged={() => {}}
+        />
+      </>,
+    );
+  };
+  afterEach(() => {
+    resetCommands();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps ⌘K «Iniciar vista previa» while the screen is split (no side panel)", () => {
+    mount();
+    expect(screen.getByTestId("palette").textContent).toContain("Iniciar vista previa");
+    fireEvent.click(screen.getByRole("button", { name: "Dividir" }));
+    expect(document.querySelector(".cpanel")).toBeNull();
+    expect(screen.getByTestId("palette").textContent).toContain("Iniciar vista previa");
+  });
+
+  it("keeps the right-hand terminal mounted (hidden) after leaving Dividir", () => {
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Dividir" }));
+    expect(document.querySelectorAll(".ts-term:not(.off)").length).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: /^Chat/ }));
+    expect(document.querySelectorAll(".ts-term").length).toBe(2);
+    expect(document.querySelectorAll(".ts-term.off").length).toBe(1);
   });
 });

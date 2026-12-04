@@ -2,12 +2,15 @@ import { useRef, useState, type ReactNode } from "react";
 import { api, taskKind, type PrSnapshot, type Session, type SpecPhase, type SpecSummary, type Task } from "../api";
 import { t } from "../i18n";
 import { keyOf } from "../shortcuts";
+import { COLUMNS, phaseLabel, type HeaderPhase } from "../phases";
 import { relativeTime } from "../time";
 import { COMPACT_MAIN, useContainerWidth } from "../useWidth";
+import { AutopilotControls } from "./AutopilotControls";
+import { PreviewControl } from "./PreviewControl";
 import { AutopilotChip } from "./AutopilotChip";
 import { PhaseIndicator } from "./PhaseIndicator";
 import { reopenInto, TaskDoneBanner, TaskMenu } from "./TaskMenu";
-import { Button, IconButton, Menu, PrChip, StatusBadge } from "./ui";
+import { Button, IconButton, Menu, PhaseBars, PrChip, StatusBadge } from "./ui";
 import { progressLabel } from "./SubtaskList";
 import "./TaskHeader.css";
 
@@ -22,6 +25,12 @@ export interface TaskHeaderProps {
   hasWorkspace: boolean;
   showTree: boolean;
   onToggleTree: () => void;
+  /** A parent task or a subtask: the one-row header as it was, until spec I. */
+  legacy?: boolean;
+  /** Legacy only: the phase for the bars, and the Autopilot controls. */
+  phase?: HeaderPhase | null;
+  autopilotBusy?: boolean;
+  onAutopilot?: (action: "on" | "off" | "resume") => void;
   /** Row 2, left: the tab strip. */
   tabs?: ReactNode;
   /** The SessionViewSwitch for the open session; the caller leaves it out on the Tarea tab and plain terminals. */
@@ -79,6 +88,94 @@ export function TaskHeader(p: TaskHeaderProps) {
   // A technical reason (git paths and the like) goes behind a disclosure, not into the header.
   const reason = task.status.type === "failed" || task.status.type === "setup-failed" ? task.status.reason : null;
 
+  if (p.legacy) {
+    const phase = p.phase ?? null;
+    const bars = <PhaseBars phase={phase} status={task.status} labelInTooltip={compact} />;
+    const phases = COLUMNS.filter((c) => c.id !== "done");
+    const setPhase = (column: SpecPhase) => api.setPhase(owner, column).then(p.onChanged).catch(fail);
+    return (
+      <div className={`th th-legacy${compact ? " compact" : ""}`} ref={root} data-tauri-drag-region role="group" aria-label={t("Cabecera de la tarea")}>
+        <div className="th-r1" data-tauri-drag-region>
+          <span className="th-key mono">{task.key}</span>
+          {editing === null ? (
+            <h1 className="th-title" data-tauri-drag-region title={`${task.title}\n${t("Clic para renombrar")}`} onClick={() => setEditing(task.title)}>
+              {task.title}
+            </h1>
+          ) : (
+            <input
+              className="th-edit"
+              autoFocus
+              aria-label={t("Título de la tarea")}
+              value={editing}
+              onChange={(e) => setEditing(e.target.value)}
+              onBlur={() => setEditing(null)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") save();
+                else if (e.key === "Escape") setEditing(null);
+              }}
+            />
+          )}
+          {kind === "subtask" && task.parent_task && (
+            <span className="th-parent">
+              {t("Subtarea de")}{" "}
+              <button type="button" className="th-link mono" onClick={() => p.onOpenTask?.(task.parent_task!)}>{task.parent_task}</button>
+            </span>
+          )}
+          {kind === "parent_task" ? (
+            <span className="badge neutral th-progress" title={t("Tarea padre")}>{progressLabel(task)}</span>
+          ) : (
+            <StatusBadge status={task.status} />
+          )}
+          {p.branchMissing && parentKey && (
+            <Button variant="secondary" size={28} onClick={pushBranch}>{t("Volver a subir la rama")}</Button>
+          )}
+          {done ? (
+            <>
+              {p.pr && <PrChip pr={p.pr} />}
+              {p.doneAt && <span className="th-when">{relativeTime(p.doneAt)}</span>}
+            </>
+          ) : phase ? (
+            <Menu
+              trigger={(m) => (
+                <button type="button" className="th-phase" aria-label={t("Cambiar de fase")} {...m}>
+                  {bars}
+                </button>
+              )}
+              items={phases.map((c) => ({
+                label: `${c.id === phase.column ? "✓ " : ""}${phaseLabel(c.id)}`,
+                onSelect: () => setPhase(c.id as SpecPhase),
+              }))}
+            />
+          ) : (
+            bars
+          )}
+          <span className="th-spacer" />
+          {p.sessionSwitch}
+          {!done && p.onAutopilot && (
+            <AutopilotControls
+              autopilot={task.autopilot}
+              savingMode={task.saving_mode}
+              onAutopilot={p.onAutopilot}
+              onSavingMode={p.onSavingMode}
+              busy={p.autopilotBusy}
+              iconOnly={compact}
+            />
+          )}
+          <PreviewControl taskKey={owner} project={task.project} status={task.status} iconOnly={compact} />
+          {p.hasWorkspace && (
+            <IconButton
+              label={t("Árbol de archivos")}
+              title={t("Árbol de archivos ({key})", { key: keyOf("toggle-tree") })}
+              icon="sidebar"
+              pressed={p.showTree}
+              onClick={p.onToggleTree}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`th${compact ? " compact" : ""}`} ref={root} data-tauri-drag-region role="group" aria-label={t("Cabecera de la tarea")}>
       <div className="th-r1" data-tauri-drag-region>
@@ -121,7 +218,7 @@ export function TaskHeader(p: TaskHeaderProps) {
         )}
         {reason && (
           <details className="th-reason">
-            <summary>{t("Detalle")}</summary>
+            <summary>{t("Detalles")}</summary>
             <pre className="selectable">{reason}</pre>
           </details>
         )}

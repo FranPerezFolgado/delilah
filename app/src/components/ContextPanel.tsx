@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type ChangeKind, type PreviewView, type Task } from "../api";
-import { registerCommand } from "../commands";
 import { t } from "../i18n";
 import { on } from "../live";
 import { openExternal } from "../platform";
@@ -44,41 +43,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Registers «Iniciar vista previa» in ⌘K while the task has a preview command. */
-function usePreviewCommand(task: Task | undefined) {
-  const key = task?.key;
-  const project = task?.project;
-  useEffect(() => {
-    if (!key || !project) return;
-    let alive = true;
-    let off: (() => void) | null = null;
-    api
-      .projects()
-      .then((ps) => {
-        if (!alive || !ps.find((p) => p.name === project)?.preview_command) return;
-        off = registerCommand({
-          id: "preview-start",
-          label: t("Iniciar vista previa"),
-          keywords: ["vista previa", "preview"],
-          run: () => {
-            api.startPreview(key).catch((e) => pushToast({ text: e instanceof Error ? e.message : String(e), kind: "error" }));
-          },
-        });
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-      off?.();
-    };
-  }, [key, project]);
-}
-
 /** The right-hand panel of a task: the workspace tree and the switches that shape the screen
  *  (chat detail, Autopilot, Ahorro, preview). Not shown while the screen is split. */
 export function ContextPanel(p: ContextPanelProps) {
   const { task } = p;
   const done = task?.status.type === "done";
-  usePreviewCommand(task);
   return (
     <aside id={p.id} className="tpanel cpanel" aria-label={t("Archivos del workspace")}>
       <TreeResizer width={p.width} controls={p.id} onChange={p.onWidth} />
