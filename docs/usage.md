@@ -197,7 +197,13 @@ statusbar: "Connected" (or "No connection to delilahd · retrying…"), "N worki
 View logs and ⌘⇧L do too). No notice bars sit over the views. With the daemon away the app keeps the last data under a banner
 with its age ("Data from 2 min ago"), "Retry now" and the command to start it; it
 reconnects by itself. The sidebar folds to a rail with ⌘\ (and by itself below 1300 px of
-window); it lists each project's most urgent tasks with "Show N more", a task filter, and
+window); the fold button sits at the top of the sidebar, in the wide sidebar and in the rail.
+Drag its right edge to resize it (180–380 px, 248 by default); a double click resets the
+width, the arrow keys move it (Shift+arrows in bigger steps), Home and End jump to the
+limits, and the width is remembered. Titles stay on one line with an ellipsis and show the
+full text in a tooltip. In the rail, Inbox shows its count in the hot colour and Tareas
+a neutral count (capped at "99+", nothing at 0); a project's avatar gets a waiting mark at
+the top right, and the tooltips give the names with their counts. The sidebar lists each project's most urgent tasks with "Show N more", a task filter, and
 "Delete task…" in a task's menu. The first time (no project) "Getting started" walks
 through adding a project, connecting Jira (optional) and creating the first task. The same
 words mean the same thing everywhere: a task is Backlog, Working, Waiting for you, Paused,
@@ -238,6 +244,15 @@ branch has been writing to (a `specs/` kept in `.gitignore` counts too). Inside 
 and the `tasks.md` checklist with the item the agent is on. Phase changes go to
 the task's history. Delilah only reads these files; the repo stays the source of
 truth.
+
+The board's columns are at least 164 px wide and share the width; when they do not fit it scrolls
+sideways, with a shadow on each edge that hides tasks and the number of waiting tasks hidden
+there. A long title is cut at two lines (full text on hover). One banner at the top says how many tasks
+wait for you and goes to the Inbox, and the "N esperan" chip in the header also filters the board
+to the waiting tasks (click again to show all). The sidebar lists waiting tasks first, then
+running, then the rest, with "Ver las N tareas…" (opens the board) for the hidden ones. At 860 px
+or less the status bar folds its counters and meters, and keeps "Logs" and the "Ajustes" button
+(opens Settings).
 
 The task screen's header shows the task's phase (step number and name) next to its status, with the progress ("Implement · 4/12") while implementing.
 
@@ -317,7 +332,7 @@ paused" with the reason, and the Inbox offers "Resume autopilot" or "Carry on by
 hand". Autopilot waits while the agent's background subagents run, and only nudges or
 pauses when the agent has really stopped. In the terminal too, a task whose agent ended its turn while its sub-agents still work stays "Working", not "Waiting", until they report back, and no "is waiting for you" or "finished its turn" notification is sent meanwhile. On the idea card, the autopilot option creates the task and starts it.
 Delilah pushes and opens the PR without asking again, so turn it on only where that is
-what you want. It never merges.
+what you want. It never merges on its own: only a person merges, or arms "Merge when green" (PR tab).
 
 **Task previews.** A project can have a preview command (field in the project view;
 for Delilah itself, `scripts/preview.sh`). "Start preview" in a task's header runs it in the
@@ -414,11 +429,25 @@ what an agent asks at the end of its turn (its last message, with a box to answe
 it right there), a permission it needs (answered in its terminal, or with the permission card for a task in chat mode), a failed turn,
 tasks ready for review, paused by the usage limit (with "Resume now") or failed.
 Each item opens the task on the right tab, and questions and permissions can be
-answered inline. The sidebar counts what blocks an
-agent; ⌘I opens it. Notices (what does not block an agent: "Finished its turn" of a
-secondary session, a PR opened, review ready, paused, failed, branch behind) go away one by one
-with "Remove" or all at once with "Clear notices" (a toast offers "Undo"); what waits on
-an answer stays. With nothing waiting it says "Nothing is waiting for you" and the last activity. The daemon keeps what each session waits for from its hooks,
+answered inline; ⌘I opens it. Every task that shows "Te espera" or "Error" has an item.
+- **Counting.** The Inbox pill, the sidebar badge, the Dock and menu-bar badge and the status bar
+  count **items** ("N por resolver"); the board and the status bar's "trabajando" count **tasks**.
+  A task with a question and a failed CI is 2 items and 1 task. A zero is not shown.
+- **Notices** (what does not block an agent: "Finished its turn" of a secondary session, a PR
+  opened, paused) expire by themselves and say "caduca en N h/d" (paused 24 h, PR opened and
+  turn done 2 d, others 7 d); the "Caducados" group keeps the last 7 days. Remove one with ✕
+  (the toast offers "Deshacer"), or all with "Limpiar avisos" in the group header (also with
+  "Deshacer"). What waits on an answer never expires.
+- **Keyboard.** J/K or the arrows move through the items, Enter goes to the detail's main
+  control, Esc back to the list. `A` and `D` do not answer: they arm "Permitir una vez" or
+  "Denegar", and ⌘↵ confirms. After confirming, "Enviando en 5 s · Cancelar" runs before
+  anything reaches the agent (nothing is sent if you cancel, close the app or the item goes away);
+  once sent there is no Undo. The free-text reply box sends directly. "Permitir siempre" shows
+  the rule it creates (command and scope: this task) and is disabled, with the reason, when there
+  is none.
+- **Resolving.** A resolved item collapses to a "Resuelto" line and the focus moves to the next
+  one. With nothing left it says "Todo al día" with a link to the board.
+With nothing waiting it also shows the last activity. The daemon keeps what each session waits for from its hooks,
 so it survives a restart (`GET /api/v1/inbox`, `POST /api/v1/sessions/{id}/reply`).
 
 **Toasts.** Tasks that wait for you show one grouped toast, not one per task: "{key} is waiting
@@ -460,6 +489,20 @@ binary swaps `gh` (previews use a fake one).
   merged or closed, each CI check, the review state and the comment count, the
   account `gh` uses and when it was last checked. "Update" checks at once. If `gh`
   is missing, signed out or has no access to the repo, the tab says so.
+  - **Checks block:** a summary pill above the list ("Checks en verde", "N checks fallan",
+    "N en curso") and, when GitHub reports more checks than Delilah reads (100), a line with
+    how many are omitted. A failed GitHub Actions check has **"Reintentar"**, which re-runs
+    that job (`gh run rerun --job`); other checks (external statuses, no run id) have none.
+  - **"Merge when green"** (next to "Merge"): asks for confirmation, stating the PR, the method
+    and that it only merges **while Delilah is open**. When armed the tab shows a banner "Se
+    fusionará cuando todo esté en verde · <method>" with "Cancelar". Delilah (not GitHub)
+    merges once the checks pass. Only you arm it; the agent never does. A PR with no checks
+    cannot be armed (use "Merge"). The arm is tied to the commit and the `gh` account you saw
+    when you armed it. It stops, and the tab says why, if the PR is closed, merged, a draft or
+    has changes requested, if a new commit arrives (`head-changed`), if the `gh` account
+    changes, if the method is no longer allowed, or if the merge fails (`merge-failed`, with
+    an item for the problem). Failing checks leave it waiting. Arming a PR that is already
+    green merges at once.
 - **The PR badge** on the board cards and the sidebar shows the same state at a glance;
   for a parent with several PRs it shows the worst one.
 - **Inbox items:** CI failed, changes requested and new comments on the PR, from
@@ -504,8 +547,8 @@ binary swaps `gh` (previews use a fake one).
 - **"Merge"** (PR tab) merges an open, non-draft PR whose checks passed, with the
   method the repository allows (the tab shows the method and what will happen) and only
   while `gh` is still the account the tab showed. Each check shows its time and the review
-  comments their file and line. The task is then archived as below; Delilah never merges
-  on its own.
+  comments their file and line. The task is then archived as below; Delilah merges only when you press
+  "Merge" or arm "Merge when green", never on its own.
 - **"Update branch"** appears under the task header as "main moved N commits ahead" when the
   base moved on: it merges the base into the branch (never a rebase), refuses with a
   reason if the workspace has tracked changes or the merge conflicts (then the branch is
@@ -761,6 +804,11 @@ terminal has focus. ⌘P stays the file finder.
   commits, uncommitted edits and new files all count. Arrow keys or j/k move through
   the files. When every item of `tasks.md` is checked, the task offers to review the
   changes or start a "Review" session with Claude. ⌘S saves a file, ⌘F searches.
+  **Line comments:** each diff line has a comment button; the comments are drafts (kept in
+  the browser) shown in a review bar with their count. "Send" gives them all to the task's
+  agent as the person's review comments (1 to 50, 2000 bytes each; two batches if too large);
+  with no session or a paused agent the drafts stay and the message says why. They go to the
+  agent only, never to GitHub.
 - **The tree** marks the branch's changes. **Files** open in CodeMirror 6, with the
   language picked from the file name. The agent works on the same files, so an open
   file reloads by itself when it changes on disk. If you had unsaved edits, the

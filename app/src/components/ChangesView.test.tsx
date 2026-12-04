@@ -56,4 +56,36 @@ describe("ChangesView", () => {
     fireEvent.click(await findByText("Reload"));
     await waitFor(() => expect(changes).toHaveBeenCalledTimes(2));
   });
+
+  it("adds a line comment, keeps it under its line and sends it to the agent", async () => {
+    localStorage.clear();
+    vi.spyOn(api, "changes").mockResolvedValue([repo([file("src/a.ts")])]);
+    vi.spyOn(api, "diff").mockResolvedValue("@@ -1,1 +1,2 @@\n a\n+b\n");
+    const send = vi.spyOn(api, "sendReviewComments").mockResolvedValue(null);
+    const { findAllByRole, findByRole, getByText, container } = render(<ChangesView owner="K-1" onEdit={() => {}} />);
+    await findAllByRole("button", { name: "Comment on line 2 (added)" });
+    getByText("No comments");
+    fireEvent.click((await findAllByRole("button", { name: "Comment on line 2 (added)" }))[0]);
+    fireEvent.change(await findByRole("textbox"), { target: { value: "rename b" } });
+    fireEvent.keyDown(await findByRole("textbox"), { key: "Enter", metaKey: true });
+    expect(container.querySelector(".dl.add + .rv-card")?.textContent).toContain("rename b");
+    getByText("1 unsent comment");
+    expect(JSON.parse(localStorage.getItem("delilah.review-drafts.K-1")!)).toHaveLength(1);
+    fireEvent.click(await findByRole("button", { name: "Send to the agent" }));
+    await waitFor(() => getByText("No comments"));
+    expect(send).toHaveBeenCalledWith("K-1", [{ file: "src/a.ts", line: 2, side: "add", text: "rename b" }]);
+  });
+
+  it("shows a draft whose line is no longer in the diff as stale", async () => {
+    localStorage.clear();
+    localStorage.setItem(
+      "delilah.review-drafts.K-1",
+      JSON.stringify([{ id: "d1", file: "src/a.ts", line: 40, side: "add", text: "old note", created_at: "" }]),
+    );
+    vi.spyOn(api, "changes").mockResolvedValue([repo([file("src/a.ts")])]);
+    vi.spyOn(api, "diff").mockResolvedValue("@@ -1,1 +1,2 @@\n a\n+b\n");
+    const { findByText, container } = render(<ChangesView owner="K-1" onEdit={() => {}} />);
+    await findByText("no longer in the diff");
+    expect(container.querySelector(".rv-card.stale")?.textContent).toContain("old note");
+  });
 });

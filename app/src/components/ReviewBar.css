@@ -1,0 +1,11 @@
+.rv-bar { display: flex; align-items: center; gap: 10px; flex: none; min-height: 36px; padding: 4px 14px; border-top: 1px solid var(--bd); background: var(--panel); font-size: 12px; }
+.rv-count { flex: 1; color: var(--tx2); }
+.rv-error { flex: 2; min-width: 0; }
+.rv-box { display: flex; flex-direction: column; gap: 6px; margin: 4px 16px 6px 100px; font-family: inherit; }
+.rv-text { width: 100%; resize: vertical; font: inherit; font-size: 12px; }
+.rv-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.rv-card { display: flex; align-items: flex-start; gap: 8px; margin: 4px 16px 6px 100px; padding: 6px 8px; border: 1px solid var(--bd); border-radius: 7px; background: var(--panel); color: var(--tx); font-family: inherit; white-space: normal; }
+.rv-card.stale { border-style: dashed; opacity: 0.8; }
+.rv-card-body { flex: 1; min-width: 0; }
+.rv-card-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-stale { margin-left: 8px; color: var(--wait-tx); }

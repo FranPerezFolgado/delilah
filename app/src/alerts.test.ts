@@ -8,12 +8,13 @@ import { useDesktopAlerts } from "./alerts";
 const platform = vi.hoisted(() => ({
   notify: vi.fn(async () => {}),
   popUpTrayPanel: vi.fn(async () => {}),
+  setBadge: vi.fn(async (_n: number) => {}),
 }));
 vi.mock("./platform", () => ({
   notify: platform.notify,
   popUpTrayPanel: platform.popUpTrayPanel,
   onTrayPick: async () => () => {},
-  setBadge: async () => {},
+  setBadge: platform.setBadge,
   setTray: async () => {},
 }));
 
@@ -44,6 +45,14 @@ function arrive(first: InboxItem[], next: InboxItem[], focused = false) {
 beforeEach(() => {
   platform.notify.mockClear();
   platform.popUpTrayPanel.mockClear();
+  platform.setBadge.mockClear();
+});
+
+describe("the badge", () => {
+  it("counts what needs you (the one rule): failed and branch items too, not a finished turn", () => {
+    arrive([], [item("error", "D-1"), item("failed", "D-2"), item("branch", "D-3"), item("turn-done", "D-4")], true);
+    expect(platform.setBadge).toHaveBeenLastCalledWith(3);
+  });
 });
 
 describe("the popover pops up by itself", () => {

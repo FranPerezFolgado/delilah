@@ -79,6 +79,12 @@ interface Props {
  *  (`queued`) sit in their own folded section: they are not pending work. */
 const ORDER = ["waiting-for-user", "paused-by-limit", "running", "preparing-workspace", "failed", "setup-failed"];
 
+/** Attention first (what «Te espera»), then running, then the rest. */
+const urgency = (t: Task): number => {
+  const tone = statusOf(t.status).tone;
+  return tone === "wait" ? 0 : tone === "run" ? 1 : 2;
+};
+
 /** Active tasks shown per project before the «Mostrar N más» expander. */
 const VISIBLE_TASKS = 6;
 const COLLAPSED_KEY = "delilah.collapsed-projects";
@@ -111,6 +117,12 @@ function useRememberedSet(key: string) {
   return [set, toggle] as const;
 }
 
+/** Count badge on a rail button: «99+» from 100, nothing at 0. */
+function RailBadge({ n, hot }: { n: number; hot?: boolean }) {
+  if (n <= 0) return null;
+  return <span className={hot ? "cnt hot sb-railcnt" : "cnt sb-railcnt"}>{n >= 100 ? "99+" : n}</span>;
+}
+
 export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, selected, onSelect, onOpenSession, onAsk, onIdea, onOpenIdeas, onAddProject, onDelete, onDone, waiting, rail = false, onToggleRail }: Props) {
   // Folded projects, remembered per viewer: a project with many sessions and tasks
   // would otherwise take the whole sidebar.
@@ -119,6 +131,16 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
   const [foldedSubtasks, toggleSubtasks] = useRememberedSet(FOLDED_SUBTASKS_KEY);
   const navRef = useRef<HTMLElement>(null);
   const keptFocus = useKeptFocus(navRef);
+  const topRef = useRef<HTMLDivElement>(null);
+  const topFocused = useRef(false);
+  const lastRail = useRef(rail);
+  // After the flip, the new top button takes the focus the old one had.
+  useLayoutEffect(() => {
+    if (lastRail.current === rail) return;
+    lastRail.current = rail;
+    const active = document.activeElement;
+    if (topFocused.current && (!active || active === document.body)) topRef.current?.querySelector("button")?.focus();
+  }, [rail]);
   const [filter, setFilter] = useState("");
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const q = filter.trim().toLowerCase();
@@ -209,7 +231,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
     const mine = tasks.filter((t) => (t.project ?? null) === (project?.name ?? null));
     const active = mine
       .filter((t) => t.status.type !== "done" && t.status.type !== "queued")
-      .sort((a, b) => ORDER.indexOf(a.status.type) - ORDER.indexOf(b.status.type));
+      .sort((a, b) => urgency(a) - urgency(b) || ORDER.indexOf(a.status.type) - ORDER.indexOf(b.status.type));
     const queued = mine.filter((t) => t.status.type === "queued");
     // Subtasks nest under their parent task when it is listed too; otherwise they show at top level.
     const listedParents = new Set([...active, ...queued].filter((t) => taskKind(t) === "parent_task").map((t) => t.key));
@@ -259,6 +281,12 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
       onClick={() => onToggleRail?.()}
     />
   );
+  // The fold button heads both navs, at the same x, so it does not move when the bar flips.
+  const top = (
+    <div className="sb-top" ref={topRef} onFocus={() => (topFocused.current = true)} onBlur={(e) => e.relatedTarget && (topFocused.current = false)}>
+      {toggleBtn}
+    </div>
+  );
   const confirm = deleting && (
     <ConfirmDialog
       title={t("¿Eliminar {key}?", { key: deleting.key })}
@@ -276,21 +304,28 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
   if (rail) {
     return (
       <nav className="sidebar rail" aria-label={t("Navegación")}>
-        {navItems.map((n) => (
-          <IconButton
-            key={n.view}
-            className="sb-railbtn"
-            label={n.label}
-            icon={n.icon}
-            title={n.action ? tip(n.label, n.action) : n.label}
-            aria-current={isOn(n.view) ? "true" : undefined}
-            onClick={() => onView(n.view)}
-          />
-        ))}
+        {top}
+        {navItems.map((n) => {
+          const name = n.count ? t("{label}, {n} pendientes", { label: n.label, n: n.count }) : n.label;
+          return (
+            <span key={n.view} className="sb-railwrap">
+              <IconButton
+                className="sb-railbtn"
+                label={name}
+                icon={n.icon}
+                title={n.action ? tip(name, n.action) : name}
+                aria-current={isOn(n.view) ? "true" : undefined}
+                onClick={() => onView(n.view)}
+              />
+              {n.count ? <RailBadge n={n.count} hot={n.hot} /> : null}
+            </span>
+          );
+        })}
         <span className="sb-rail-sep" />
         {groups.map((g) => {
-          const name = g.project?.name ?? t("Sin proyecto");
+          const base = g.project?.name ?? t("Sin proyecto");
           const hot = waitsIn(g);
+          const name = hot ? t("{name}, {n} tareas, espera respuesta", { name: base, n: g.allTasks.length }) : base;
           return (
             <button
               key={g.owner ?? "none"}
@@ -302,14 +337,13 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
               aria-current={g.owner && selected === g.owner ? "true" : undefined}
               onClick={() => (g.owner ? onSelect(g.owner) : toggle("none"))}
             >
-              {name.charAt(0).toUpperCase()}
-                            {hot && <span className="sb-hot" />}
+              {base.charAt(0).toUpperCase()}
+              {hot && <span className="sb-hot" />}
             </button>
           );
         })}
         <div className="sb-foot">
           <IconButton label={t("Ajustes")} icon="settings" title={t("Ajustes")} aria-current={view === "settings" ? "true" : undefined} onClick={() => onView("settings")} />
-          {toggleBtn}
         </div>
       </nav>
     );
@@ -317,6 +351,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
 
   return (
     <nav className="sidebar" aria-label={t("Navegación")} ref={navRef} {...keptFocus}>
+      {top}
       {navItems.map((n) => (
         <Row
           key={n.view}
@@ -410,7 +445,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
                 {chevron}
                 <Row
                   className="sb-main sb-muted"
-                  title={t("Sin proyecto")}
+                  title={<span className="sb-title" title={name}>{name}</span>}
                   onClick={() => toggle(id)}
                   trailing={countBadge || undefined}
                 />
@@ -446,6 +481,13 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
                 title={open ? t("Mostrar menos") : t("Mostrar {n} más", { n: hiddenNow })}
               />
             )}
+            {!folded && !q && !open && hiddenNow > 0 && (
+              <Row
+                className="sb-row sb-more sb-board"
+                onClick={() => onView("board")}
+                title={tn(hiddenNow, "Ver la tarea…", "Ver las {n} tareas…")}
+              />
+            )}
             {!folded && g.backlog.length > 0 && (
               <>
                 <Row
@@ -470,15 +512,9 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
         <Row
           className="sb-nav"
           current={view === "settings"}
-          title={t("Ajustes")}
+          title={<span className="sb-title" title={t("Ajustes")}>{t("Ajustes")}</span>}
           onClick={() => onView("settings")}
           leading={<Icon name="settings" />}
-        />
-        <Row
-          className="sb-nav"
-          title={<span className="sb-title" title={tip(t("Plegar barra lateral"), "toggle-sidebar")}>{t("Plegar barra lateral")}</span>}
-          onClick={() => onToggleRail?.()}
-          leading={<Icon name="rail" />}
         />
       </div>
       {confirm}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api, type AskQuestion, type PermissionAsk, type PermissionDecision } from "../api";
 import { t } from "../i18n";
+import { useDelayedAction, type PendingAction } from "../useDelayedAction";
 import { Markdown } from "./Markdown";
 import { ProposalCard, type ProposalProps } from "./ProposalCard";
 import { Button, IconButton } from "./ui";
@@ -12,6 +13,16 @@ export type AskVariant = "inbox" | "inline" | "chat";
 export interface PermissionEnded {
   outcome: "answered" | "expired" | "withdrawn";
   decision?: PermissionDecision;
+}
+
+/** The 5 s cancel window an answer waits in before it is sent. A card brings its own; the
+ *  Bandeja passes one kept above the card so a pending send outlives the selection. */
+export interface Sender {
+  pending: PendingAction | null;
+  start: (label: string, run: () => Promise<unknown> | void) => void;
+  cancel: () => void;
+  /** Why the last send failed, when the owner shows it inside the card. */
+  error?: string | null;
 }
 
 export interface AskCardProps {
@@ -31,6 +42,8 @@ export interface AskCardProps {
   projectSettings?: ProposalProps["projectSettings"];
   /** Opens the task a proposal created. */
   onOpenTask?: (key: string) => void;
+  /** Where the cancel window lives; by default the card keeps its own. */
+  sender?: Sender;
   /** Called once answered or sent back to the terminal. */
   onDone?: () => void;
 }
@@ -96,16 +109,30 @@ const isTextTarget = (el: EventTarget | null) => {
   return !!e && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) || e.isContentEditable);
 };
 
-/** 1–3 pick the nth action and ⌫ removes, never while typing in a field. */
-function useCardKeys(enabled: boolean | undefined, pick: (n: number) => void, remove?: () => void) {
-  const latest = useRef({ pick, remove });
-  latest.current = { pick, remove };
+interface CardKeys {
+  /** 1–3: arm the nth choice. */
+  pick: (n: number) => void;
+  /** A letter: arm a choice. */
+  letter?: (key: string) => void;
+  /** ⌫ */
+  remove?: () => void;
+  /** ⌘↵: start the cancel window. */
+  confirm?: () => void;
+}
+
+/** 1–3 and letters arm a choice, ⌫ removes, ⌘↵ confirms; the first three never while typing
+ *  in a field. No single key sends anything. */
+function useCardKeys(enabled: boolean | undefined, keys: CardKeys) {
+  const latest = useRef(keys);
+  latest.current = keys;
   useEffect(() => {
     if (!enabled) return;
     const on = (e: KeyboardEvent) => {
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey) return void latest.current.confirm?.();
       if (isTextTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key >= "1" && e.key <= "3") latest.current.pick(Number(e.key) - 1);
       else if (e.key === "Backspace" && latest.current.remove) latest.current.remove();
+      else if (e.key.length === 1) latest.current.letter?.(e.key.toLowerCase());
     };
     document.addEventListener("keydown", on);
     return () => document.removeEventListener("keydown", on);
@@ -128,6 +155,9 @@ export function AskCard(props: AskCardProps) {
 
 function AskCardView(props: AskCardProps) {
   const { ask, permission, notice, variant = "inline", nav, keys, onDone, onOpenTask, projectSettings } = props;
+  const [localError, setLocalError] = useState<string | null>(null);
+  const own = useDelayedAction((m) => setLocalError(m));
+  const sender: Sender = props.sender ?? { ...own, error: localError };
   if (ask?.proposal) return <ProposalCard ask={{ ...ask, proposal: ask.proposal }} projectSettings={projectSettings} onDone={onDone} onOpenTask={onOpenTask} />;
   const hint = keys && !permission?.ended ? <p className="ac-hint">{t("Teclas 1–3 y ⌫: solo funcionan fuera de los campos de texto.")}</p> : null;
   return (
@@ -146,9 +176,9 @@ function AskCardView(props: AskCardProps) {
         </div>
       )}
       {ask ? (
-        <QuestionBody ask={ask} keys={keys} onDone={onDone} />
+        <QuestionBody ask={ask} keys={keys} sender={sender} onDone={onDone} />
       ) : permission ? (
-        <PermissionBody sessionId={permission.sessionId} ask={permission.ask} ended={permission.ended} keys={keys} onDone={onDone} />
+        <PermissionBody sessionId={permission.sessionId} ask={permission.ask} ended={permission.ended} keys={keys} sender={sender} onDone={onDone} />
       ) : notice ? (
         <NoticeBody notice={notice} keys={keys} />
       ) : null}
@@ -183,24 +213,43 @@ const Err = ({ error }: { error: string | null }): ReactNode =>
     </div>
   );
 
-function QuestionBody({ ask, keys, onDone }: { ask: NonNullable<AskCardProps["ask"]>; keys?: boolean; onDone?: () => void }) {
+/** The cancel window: what will be sent, the seconds left and the way out. */
+function PendingSend({ sender }: { sender: Sender }) {
+  const p = sender.pending;
+  if (!p) return null;
+  return (
+    <div className="ac-actions ac-pending" role="status">
+      <span className="selectable">{t("Se envía «{label}» en {n} s", { label: p.label, n: p.remaining })}</span>
+      <Button variant="secondary" onClick={sender.cancel}>
+        {t("Cancelar")}
+      </Button>
+    </div>
+  );
+}
+
+function QuestionBody({ ask, keys, sender, onDone }: { ask: NonNullable<AskCardProps["ask"]>; keys?: boolean; sender: Sender; onDone?: () => void }) {
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [own, setOwn] = useState<Record<string, string>>({});
-  const { busy, error, act } = useAct(onDone);
+  const { busy: releasing, error: releaseError, act } = useAct(onDone);
+  const busy = releasing || !!sender.pending;
+  const error = sender.error ?? releaseError;
   const instant = ask.questions.length === 1 && !ask.questions[0].multiSelect;
 
   const answerOf = (q: AskQuestion) => own[q.question]?.trim() || (picked[q.question] ?? []).join(", ");
   const complete = ask.questions.every((q) => answerOf(q));
+  // Sending always waits in the cancel window; the answers are read when it ends.
   const send = (answers: Record<string, string>) =>
-    act(async () => {
+    sender.start(Object.values(answers).join(" · "), async () => {
       const res = await api.answerAsk(ask.id, answers);
       if (res?.error) throw new Error(res.error);
+      onDone?.();
     });
-  const sendAll = () => send(Object.fromEntries(ask.questions.map((q) => [q.question, answerOf(q)])));
+  const sendAll = () => {
+    if (complete && !busy) send(Object.fromEntries(ask.questions.map((q) => [q.question, answerOf(q)])));
+  };
 
   const choose = (q: AskQuestion, label: string) => {
     if (busy) return;
-    if (instant) return void send({ [q.question]: label });
     setPicked((p) => {
       const now = p[q.question] ?? [];
       const next = q.multiSelect ? (now.includes(label) ? now.filter((l) => l !== label) : [...now, label]) : [label];
@@ -208,17 +257,20 @@ function QuestionBody({ ask, keys, onDone }: { ask: NonNullable<AskCardProps["as
     });
   };
 
-  useCardKeys(keys, (n) => {
-    const q = ask.questions[0];
-    const o = q?.options[n];
-    if (q && o) choose(q, o.label);
+  useCardKeys(keys, {
+    pick: (n) => {
+      const q = ask.questions[0];
+      const o = q?.options[n];
+      if (q && o) choose(q, o.label);
+    },
+    confirm: sendAll,
   });
 
   return (
     <div
       className="ac-body"
       onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && complete && !busy) sendAll();
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) sendAll();
       }}
     >
       {ask.questions.map((q, qi) => {
@@ -257,20 +309,24 @@ function QuestionBody({ ask, keys, onDone }: { ask: NonNullable<AskCardProps["as
               value={own[q.question] ?? ""}
               onChange={(e) => setOwn((o) => ({ ...o, [q.question]: e.target.value }))}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && instant && e.currentTarget.value.trim()) send({ [q.question]: e.currentTarget.value.trim() });
+                if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && instant && e.currentTarget.value.trim() && !busy) send({ [q.question]: e.currentTarget.value.trim() });
               }}
             />
           </fieldset>
         );
       })}
-      <div className="ac-actions">
-        <Button variant="primary" disabled={busy || !complete} onClick={sendAll}>
-          {t("Enviar")} <span className="ac-key">⌘↵</span>
-        </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => act(() => api.releaseAsk(ask.id))}>
-          {t("Responder en la terminal")}
-        </Button>
-      </div>
+      {sender.pending ? (
+        <PendingSend sender={sender} />
+      ) : (
+        <div className="ac-actions">
+          <Button variant="primary" disabled={busy || !complete} onClick={sendAll}>
+            {t("Enviar")} <span className="ac-key">⌘↵</span>
+          </Button>
+          <Button variant="ghost" disabled={busy} onClick={() => act(() => api.releaseAsk(ask.id))}>
+            {t("Responder en la terminal")}
+          </Button>
+        </div>
+      )}
       <Err error={error} />
     </div>
   );
@@ -284,13 +340,44 @@ function endedText(e: PermissionEnded): string {
   return t("Denegada");
 }
 
-/** The command to approve, in mono. "Always" only exists when the daemon has an exact rule
- *  to remember, and the rule is shown next to it. There is no free text. */
-function PermissionBody(p: { sessionId: string; ask: PermissionAsk; ended?: PermissionEnded; keys?: boolean; onDone?: () => void }) {
-  const { busy, error, act } = useAct(p.onDone);
-  const answer = (d: PermissionDecision) => act(() => api.answerPermission(p.sessionId, p.ask.id, d, d === "deny" ? "" : undefined));
+/** The command to approve, in mono. A choice is armed first (click, 1–3, A, D) and ⌘↵ or
+ *  «Confirmar» starts the cancel window. "Always" needs the exact rule the daemon would
+ *  remember: it is shown next to it, and the option is disabled when there is none. */
+function PermissionBody(p: { sessionId: string; ask: PermissionAsk; ended?: PermissionEnded; keys?: boolean; sender: Sender; onDone?: () => void }) {
+  const [armed, setArmed] = useState<PermissionDecision | null>(null);
+  /** Id of the ask already answered: nothing more is sent for it until the card goes. */
+  const sent = useRef<string | null>(null);
+  const { sender } = p;
+  const busy = !!sender.pending;
   const decisions: PermissionDecision[] = p.ask.rule ? ["allow_once", "allow_always", "deny"] : ["allow_once", "deny"];
-  useCardKeys(p.keys && !p.ended, (n) => decisions[n] && !busy && answer(decisions[n]));
+  const labels: Record<PermissionDecision, string> = {
+    allow_once: t("Permitir una vez"),
+    allow_always: t("Permitir siempre en esta tarea"),
+    deny: t("Denegar"),
+  };
+  const arm = (d: PermissionDecision | undefined) => {
+    if (d && !busy) setArmed(d);
+  };
+  const confirm = () => {
+    if (!armed || busy || sent.current === p.ask.id) return;
+    const d = armed;
+    setArmed(null);
+    sender.start(labels[d], async () => {
+      await api.answerPermission(p.sessionId, p.ask.id, d, d === "deny" ? "" : undefined);
+      sent.current = p.ask.id;
+      p.onDone?.();
+    });
+  };
+  useCardKeys(p.keys && !p.ended, {
+    pick: (n) => arm(decisions[n]),
+    letter: (k) => arm(k === "a" ? "allow_once" : k === "d" ? "deny" : undefined),
+    confirm,
+  });
+  const choice = (d: PermissionDecision, variant: "secondary" | "danger") => (
+    <Button variant={armed === d ? "primary" : variant} aria-pressed={armed === d} disabled={busy} onClick={() => arm(d)}>
+      {labels[d]}
+    </Button>
+  );
 
   return (
     <div className="ac-body">
@@ -300,31 +387,40 @@ function PermissionBody(p: { sessionId: string; ask: PermissionAsk; ended?: Perm
       </div>
       {p.ended ? (
         <p className="ac-ended">{endedText(p.ended)}</p>
+      ) : sender.pending ? (
+        <PendingSend sender={sender} />
       ) : (
         <div className="ac-actions">
-          <Button variant="secondary" disabled={busy} onClick={() => answer("allow_once")}>
-            {t("Permitir una vez")}
-          </Button>
-          {p.ask.rule && (
+          {choice("allow_once", "secondary")}
+          {p.ask.rule ? (
             <>
-              <Button variant="secondary" disabled={busy} onClick={() => answer("allow_always")}>
-                {t("Permitir siempre en esta tarea")}
-              </Button>
+              {choice("allow_always", "secondary")}
               <code className="ac-rule selectable">{p.ask.rule}</code>
             </>
+          ) : (
+            <>
+              <Button variant="secondary" disabled>
+                {labels.allow_always}
+              </Button>
+              <span className="ac-muted">{t("No hay una regla acotada que guardar")}</span>
+            </>
           )}
-          <Button variant="danger" disabled={busy} onClick={() => answer("deny")}>
-            {t("Denegar")}
+          {choice("deny", "danger")}
+          <Button variant="primary" disabled={!armed} onClick={confirm}>
+            {t("Confirmar")} <span className="ac-key">⌘↵</span>
           </Button>
+          <span className="ac-armed ac-muted" aria-live="polite">
+            {armed ? t("{label} · pulsa ⌘↵ para confirmar", { label: labels[armed] }) : ""}
+          </span>
         </div>
       )}
-      <Err error={error} />
+      <Err error={sender.error ?? null} />
     </div>
   );
 }
 
 function NoticeBody({ notice, keys }: { notice: NonNullable<AskCardProps["notice"]>; keys?: boolean }) {
-  useCardKeys(keys, () => {}, notice.onDismiss);
+  useCardKeys(keys, { pick: () => {}, remove: notice.onDismiss });
   return (
     <div className="ac-body">
       <p className="ac-text selectable">{notice.text}</p>

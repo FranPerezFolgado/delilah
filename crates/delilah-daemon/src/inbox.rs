@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use chrono::{DateTime, Utc};
 use delilah_agents::claude::Signal;
 use delilah_core::{AutopilotState, HandoffStage, SpecPhase, Step, Task, TaskStatus};
@@ -200,20 +200,17 @@ impl ItemKind {
     }
 
     /// Blocking items wait on the user for the agent to go on: they are never removed
-    /// by hand. Mirrors `BLOCKING` in `app/src/api.ts` (shared fixture
-    /// `tests/fixtures/blocking_kinds.json`).
+    /// by hand. Delegates to `inbox_policy::blocking`, which mirrors `BLOCKING` in
+    /// `app/src/api.ts` (shared fixture `tests/fixtures/blocking_kinds.json`).
     pub fn is_blocking(self) -> bool {
-        matches!(
-            self,
-            Self::Permission
-                | Self::Question
-                | Self::Error
-                | Self::Waiting
-                | Self::PrFailed
-                | Self::PrReview
-                | Self::PrAutofix
-                | Self::PrBlocked
-        )
+        crate::inbox_policy::blocking(self)
+    }
+
+    /// Merge conflicts are not listed: nothing in the daemon detects them (out of reach).
+    ///
+    /// Counted as "needs you" and never expires (`tests/fixtures/needs_you_kinds.json`).
+    pub fn needs_you(self) -> bool {
+        crate::inbox_policy::needs_you(self)
     }
 }
 
@@ -265,6 +262,9 @@ pub struct InboxItem {
     pub session: Option<ItemSession>,
     pub text: Option<String>,
     pub since: Option<DateTime<Utc>>,
+    /// When a notice stops being listed (`since` + its life); absent: never expires.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<DateTime<Utc>>,
     /// A question with options (AskUserQuestion) that can be answered from here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ask: Option<AskView>,
@@ -315,6 +315,7 @@ impl InboxItem {
             session: None,
             text: None,
             since: None,
+            expires_at: None,
             ask: None,
             pr: None,
             permission: None,
@@ -411,7 +412,7 @@ fn item_id(i: &InboxItem) -> String {
 }
 
 /// `POST /inbox/{id}/dismiss`: removes one item. 404 if it is not listed, 409 if it
-/// blocks an agent or belongs to a project (not a task). A repeat is 204. The notice behind
+/// waits on the user (needs-you kinds) or belongs to a project (not a task). A repeat is 204. The notice behind
 /// an aviso stays open, so `/inbox/restore` brings the item back.
 pub async fn dismiss(
     State(app): State<AppState>,
@@ -422,9 +423,9 @@ pub async fn dismiss(
         .iter()
         .find(|i| i.id == id)
         .ok_or_else(|| ApiError::not_found(format!("there is no inbox item {id}")))?;
-    if item.kind.is_blocking() {
+    if item.kind.needs_you() {
         return Err(ApiError::conflict(
-            "this item waits on you; answer it instead of removing it",
+            "this item waits on you; deal with it instead of removing it",
         ));
     }
     if crate::store_sessions::project_of(&item.task).is_some() {
@@ -437,13 +438,13 @@ pub async fn dismiss(
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
-/// `POST /inbox/clear`: dismisses every non-blocking item shown, answers their ids.
+/// `POST /inbox/clear`: dismisses every item shown that does not wait on the user, answers their ids.
 pub async fn clear(State(app): State<AppState>) -> Result<Json<Value>, ApiError> {
     let dismissed = app.store.dismissed().await?;
     let items: Vec<_> = collect(&app)
         .await?
         .into_iter()
-        .filter(|i| !i.kind.is_blocking() && !dismissed.contains(&i.id))
+        .filter(|i| !i.kind.needs_you() && !dismissed.contains(&i.id))
         .collect();
     let pairs: Vec<_> = items
         .iter()
@@ -478,15 +479,45 @@ pub async fn restore(
 /// `GET /api/v1/inbox`: most urgent first (what blocks an agent), newest first within.
 /// Dismissed items are left out.
 pub async fn list(State(app): State<AppState>) -> Result<Json<Vec<InboxItem>>, ApiError> {
+    list_query(State(app), Query(ListQuery::default())).await
+}
+
+/// `list` with its query (`include_expired`): what the route serves.
+pub async fn list_query(
+    State(app): State<AppState>,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Vec<InboxItem>>, ApiError> {
     purge_if_due(&app, &LAST_PURGE, Instant::now()).await;
     let dismissed = app.store.dismissed().await?;
-    let mut items = collect(&app).await?;
+    let include_expired = matches!(q.include_expired.as_deref(), Some("1" | "true"));
+    let mut items = collect_at(&app, Utc::now(), include_expired).await?;
     items.retain(|i| !dismissed.contains(&i.id));
     Ok(Json(items))
 }
 
-/// Every item, dismissed or not, with its id.
+/// Query of `GET /api/v1/inbox`.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct ListQuery {
+    /// `1`: also the notices that expired in the last `EXPIRED_WINDOW_DAYS` days.
+    include_expired: Option<String>,
+}
+
+/// How far back `include_expired` reaches.
+const EXPIRED_WINDOW_DAYS: i64 = 7;
+
+/// Every live item, dismissed or not, with its id.
 async fn collect(app: &AppState) -> Result<Vec<InboxItem>, ApiError> {
+    collect_at(app, Utc::now(), false).await
+}
+
+/// `collect` at a given time. Notices past their life are dropped, or kept (marked by
+/// their `expires_at` in the past) when they expired within the window and
+/// `include_expired` is set.
+async fn collect_at(
+    app: &AppState,
+    now: DateTime<Utc>,
+    include_expired: bool,
+) -> Result<Vec<InboxItem>, ApiError> {
     let tasks = app.store.list_tasks().await?;
     let task = |key: &str| tasks.iter().find(|t| t.key.as_str() == key);
     let mut items = Vec::new();
@@ -801,7 +832,19 @@ async fn collect(app: &AppState) -> Result<Vec<InboxItem>, ApiError> {
 
     for i in &mut items {
         i.id = item_id(i);
+        // Only a notice with a stable `since` has a life; the rest never expires.
+        if !i.kind.needs_you() {
+            i.expires_at = i
+                .since
+                .zip(crate::inbox_policy::life(i.kind))
+                .and_then(|(at, d)| chrono::Duration::from_std(d).ok().map(|d| at + d));
+        }
     }
+    let window = chrono::Duration::days(EXPIRED_WINDOW_DAYS);
+    items.retain(|i| match i.expires_at {
+        Some(at) if now >= at => include_expired && now - at <= window,
+        _ => true,
+    });
     items.sort_by(|a, b| a.kind.cmp(&b.kind).then(b.since.cmp(&a.since)));
     Ok(items)
 }
@@ -1121,6 +1164,7 @@ mod tests {
         assert_eq!(b.task, "PROJ-1");
         assert_eq!(b.title, "Fix it");
         assert_eq!(b.text.as_deref(), Some("no remote"));
+        assert!(b.kind.needs_you(), "a branch error needs you (FR-001)");
 
         app.store.set_branch_error(&key, None).await.unwrap();
         let items = kinds(app.clone()).await;
@@ -1256,18 +1300,33 @@ mod tests {
         let ids: Vec<String> = serde_json::from_value(body["ids"].clone()).unwrap();
         let expected: Vec<_> = before
             .iter()
-            .filter(|i| !i.kind.is_blocking())
+            .filter(|i| !i.kind.needs_you())
             .map(|i| i.id.clone())
             .collect();
         assert!(!expected.is_empty());
         assert_eq!(ids.len(), expected.len());
         assert!(expected.iter().all(|e| ids.contains(e)));
         let after = items_of(&app).await;
-        assert!(after.iter().all(|i| i.kind.is_blocking()), "{after:?}");
+        assert!(after.iter().all(|i| i.kind.needs_you()), "{after:?}");
         assert!(after.iter().any(|i| i.kind == ItemKind::Question));
         // Nothing new to clear the second time.
         let (_, body) = post_json(&app, "/api/v1/inbox/clear", None).await;
         assert_eq!(body["ids"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn clear_leaves_needs_you_items_that_are_not_blocking() {
+        let app = app_with_a_question_and_a_failure().await;
+        let failed = items_of(&app)
+            .await
+            .into_iter()
+            .find(|i| i.kind == ItemKind::Failed)
+            .unwrap();
+        assert!(failed.kind.needs_you() && !failed.kind.is_blocking());
+        let (_, body) = post_json(&app, "/api/v1/inbox/clear", None).await;
+        let ids: Vec<String> = serde_json::from_value(body["ids"].clone()).unwrap();
+        assert!(!ids.contains(&failed.id), "{ids:?}");
+        assert!(items_of(&app).await.iter().any(|i| i.id == failed.id));
     }
 
     #[tokio::test]
@@ -1309,14 +1368,15 @@ mod tests {
         assert_eq!(status, 404);
 
         let f = items.iter().find(|i| i.kind == ItemKind::Failed).unwrap();
+        assert!(f.kind.needs_you(), "a failed task needs you (FR-001)");
         let uri = format!("/api/v1/inbox/{}/dismiss", enc(&f.id));
         let (status, _) = post_json(&app, &uri, None).await;
-        assert_eq!(status, 204);
+        assert_eq!(status, 409);
         assert!(
             items_of(&app)
                 .await
                 .iter()
-                .all(|i| i.kind != ItemKind::Failed)
+                .any(|i| i.kind == ItemKind::Failed)
         );
     }
 
@@ -1376,6 +1436,7 @@ mod tests {
         let app = stale_task().await;
         let item = items_of(&app).await.remove(0);
         assert_eq!(item.kind, ItemKind::BaseStale);
+        assert!(item.kind.needs_you(), "a base behind needs you (FR-001)");
         let notice = item.notice.unwrap();
         let (status, _) =
             post_json(&app, &format!("/api/v1/pr-notices/{notice}/dismiss"), None).await;
@@ -1553,6 +1614,126 @@ mod tests {
         let (_, body) = post_json(&app, "/api/v1/inbox/clear", None).await;
         assert_eq!(body["ids"].as_array().unwrap().len(), 2);
         assert!(items_of(&app).await.is_empty());
+    }
+
+    #[test]
+    fn expires_at_is_omitted_when_none_and_parsed_when_present() {
+        let mut i = InboxItem::new(ItemKind::TurnDone, "T".into(), "t".into());
+        assert!(
+            serde_json::to_value(&i)
+                .unwrap()
+                .get("expires_at")
+                .is_none()
+        );
+        let at = "2026-12-05T10:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        i.expires_at = Some(at);
+        assert_eq!(
+            serde_json::to_value(&i).unwrap()["expires_at"],
+            "2026-12-05T10:00:00Z"
+        );
+    }
+
+    #[tokio::test]
+    async fn notices_expire_and_decisions_never_do() {
+        let app = app_with_pr_task().await;
+        let now = Utc::now();
+        let items = collect_at(&app, now, false).await.ok().unwrap();
+        let opened = items.iter().find(|i| i.kind == ItemKind::PrOpened).unwrap();
+        let since = opened.since.unwrap();
+        assert_eq!(opened.expires_at, Some(since + chrono::Duration::days(2)));
+        // Needs-you kinds never get one.
+        assert!(
+            items
+                .iter()
+                .filter(|i| i.kind.needs_you())
+                .all(|i| i.expires_at.is_none())
+        );
+        // Past its life it is dropped; just before, it is kept.
+        let before = since + chrono::Duration::days(2) - chrono::Duration::seconds(1);
+        let at = since + chrono::Duration::days(2);
+        let kinds = |v: Vec<InboxItem>| v.iter().map(|i| i.kind).collect::<Vec<_>>();
+        assert!(
+            kinds(collect_at(&app, before, false).await.ok().unwrap())
+                .contains(&ItemKind::PrOpened)
+        );
+        assert!(
+            !kinds(collect_at(&app, at, false).await.ok().unwrap()).contains(&ItemKind::PrOpened)
+        );
+        // include_expired brings it back for 7 days, marked by the past expires_at.
+        let back = collect_at(&app, at + chrono::Duration::days(6), true)
+            .await
+            .ok()
+            .unwrap();
+        let o = back.iter().find(|i| i.kind == ItemKind::PrOpened).unwrap();
+        assert!(o.expires_at.unwrap() < at + chrono::Duration::days(6));
+        let late = collect_at(&app, at + chrono::Duration::days(8), true)
+            .await
+            .ok()
+            .unwrap();
+        assert!(!kinds(late).contains(&ItemKind::PrOpened));
+    }
+
+    /// SC-005: a notice past its expiry is gone at the next refresh; blocking items
+    /// shown for 30 days of simulated time are still shown.
+    #[tokio::test]
+    async fn sc005_an_expired_notice_is_gone_and_blocking_items_survive_30_days() {
+        let app = app_with_a_question_and_a_failure().await;
+        let t0 = now();
+        let kinds = |v: Vec<InboxItem>| v.iter().map(|i| i.kind).collect::<Vec<_>>();
+        let first = collect_at(&app, t0, false).await.ok().unwrap();
+        let opened = first.iter().find(|i| i.kind == ItemKind::PrOpened).unwrap();
+        let expiry = opened.expires_at.expect("a notice has a life");
+        assert!(kinds(first.clone()).contains(&ItemKind::PrOpened) || expiry <= t0);
+        // One refresh after its expiry the notice is not listed.
+        let after = collect_at(&app, expiry + chrono::Duration::seconds(1), false)
+            .await
+            .ok()
+            .unwrap();
+        assert!(!kinds(after).contains(&ItemKind::PrOpened));
+        // 30 days on, every blocking item that was shown is still shown.
+        let blocking: Vec<ItemKind> = first
+            .iter()
+            .filter(|i| i.kind.is_blocking())
+            .map(|i| i.kind)
+            .collect();
+        assert!(blocking.contains(&ItemKind::Question));
+        let later = collect_at(&app, t0 + chrono::Duration::days(30), false)
+            .await
+            .ok()
+            .unwrap();
+        for k in &blocking {
+            assert!(
+                kinds(later.clone()).contains(k),
+                "{k:?} vanished after 30 days"
+            );
+        }
+        assert!(
+            later
+                .iter()
+                .filter(|i| i.kind.needs_you())
+                .all(|i| i.expires_at.is_none())
+        );
+    }
+
+    #[tokio::test]
+    async fn the_list_endpoint_leaves_expired_out_unless_asked() {
+        let app = app_with_pr_task().await;
+        let q = |v: Option<&str>| {
+            Query(ListQuery {
+                include_expired: v.map(str::to_string),
+            })
+        };
+        let Json(live) = list_query(State(app.clone()), q(None)).await.ok().unwrap();
+        assert!(live.iter().any(|i| i.kind == ItemKind::PrOpened));
+        assert!(
+            live.iter()
+                .all(|i| i.expires_at.is_none_or(|e| e > Utc::now()))
+        );
+        let Json(all) = list_query(State(app.clone()), q(Some("1")))
+            .await
+            .ok()
+            .unwrap();
+        assert!(all.len() >= live.len());
     }
 
     async fn app_with_pr_task() -> AppState {

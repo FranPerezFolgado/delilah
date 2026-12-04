@@ -3,13 +3,15 @@ import { api, ApiError, hhmm, type Handoff, type InboxItem, type Project, projec
 import { HandoffActions } from "./HandoffActions";
 import { Button, Count, Icon, InboxKind, pushToast, Row, Skeleton } from "./ui";
 import { focusProgrammatically } from "./ui/focus";
-import { AskCard } from "./AskCard";
+import { useDelayedActions } from "../useDelayedAction";
+import { AskCard, type Sender } from "./AskCard";
 import { locale, t } from "../i18n";
 import { isSendKey } from "../keys";
 import { on } from "../live";
 import { openExternal } from "../platform";
 import { relativeTime } from "../time";
 import { useBreakpoints } from "../useWidth";
+import { itemsUnit, needsYou } from "../needsYou";
 import { kindOf } from "../vocab";
 import "./InboxView.css";
 
@@ -38,6 +40,14 @@ const NOTICE_TITLE: Partial<Record<InboxItem["kind"], string>> = {
   permission: "Necesita un permiso",
 };
 
+/** Time left until `at` as «30 min», «5 h» or «2 d». */
+function remaining(at: string): string {
+  const ms = Math.max(0, Date.parse(at) - Date.now());
+  if (ms < 3_600_000) return `${Math.max(1, Math.round(ms / 60_000))} min`;
+  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} h`;
+  return `${Math.floor(ms / 86_400_000)} d`;
+}
+
 const idOf = (i: InboxItem) => i.id ?? `${i.kind}:${i.task}:${i.session?.id ?? ""}`;
 
 interface Props {
@@ -48,6 +58,8 @@ interface Props {
   onOpenTask: (task: string, sessionId?: string) => void;
   onOpenChanges: (task: string) => void;
   onChanged: () => void;
+  /** Opens the board, from the empty state. */
+  onOpenBoard?: () => void;
   /** The projects, for the settings a proposal needs (autopilot only with a phased workflow). */
   projects?: Project[];
 }
@@ -95,7 +107,7 @@ const isTextTarget = (el: EventTarget | null) => {
 };
 
 /** Everything that waits on you, from every task: a list grouped by task and the detail of one. */
-export function InboxView({ items, projects = [], loading, onOpenTask, onOpenChanges, onChanged }: Props) {
+export function InboxView({ items, projects = [], loading, onOpenTask, onOpenChanges, onChanged, onOpenBoard }: Props) {
   const listRef = useRef<HTMLDivElement>(null);
   const keptFocus = useKeptFocus(listRef);
   const [selected, setSelected] = useState<string | null>(null);
@@ -112,9 +124,48 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
     return [...by.values()];
   }, [items]);
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
-  const current = flat.find((i) => idOf(i) === selected) ?? flat[0];
+  // Answers waiting in their cancel window live here, by item, so they outlive the selection.
+  const delayed = useDelayedActions((_, message) => pushToast({ kind: "error", text: message }));
+  // When the selected item is gone (resolved), the selection moves to the next one, else the previous.
+  const prevIds = useRef<string[]>([]);
+  const current = flat.find((i) => idOf(i) === selected) ?? (selected ? neighbour(prevIds.current, selected, flat) : undefined) ?? flat[0];
   const currentId = current ? idOf(current) : null;
   const group = groups.find((g) => g.task === current?.task);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const detailHasFocus = useRef(false);
+  const pendingEnter = useRef(false);
+  // «Resuelto» lines: what vanished since the last render, for a few seconds.
+  const prevTasks = useRef<Map<string, InboxItem>>(new Map());
+  const [resolved, setResolved] = useState<{ key: string; task: string }[]>([]);
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const focusRow = (id: string | null) => {
+    const row = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])].find((r) => r.dataset.key === id);
+    if (row) focusProgrammatically(row);
+  };
+  useLayoutEffect(() => {
+    const ids = new Set(flat.map(idOf));
+    // Only what the person's answer or action resolved: notices (dismissed, cleared) and lapsed items just vanish.
+    const now = Date.now();
+    const gone = [...prevTasks.current].filter(
+      ([k, it]) => !ids.has(k) && !kindOf(it.kind).clearable && !(it.expires_at && Date.parse(it.expires_at) <= now),
+    );
+    if (gone.length && flat.length) {
+      const lines = gone.map(([key, it]) => ({ key, task: it.task }));
+      setResolved((r) => [...r, ...lines]);
+      timers.current.push(
+        window.setTimeout(() => setResolved((r) => r.filter((l) => !lines.some((x) => x.key === l.key))), 4000),
+      );
+    }
+    if (selected && !ids.has(selected) && current) {
+      setSelected(idOf(current));
+      // Focus was in the detail that just went away: it follows the selection.
+      if (detailHasFocus.current && (!document.activeElement || document.activeElement === document.body)) focusRow(idOf(current));
+    }
+    if (selected && !ids.has(selected)) detailHasFocus.current = false;
+    prevIds.current = flat.map(idOf);
+    prevTasks.current = new Map(flat.map((i) => [idOf(i), i]));
+  });
 
   const showOverlay = overlays && detailOpen && !!current;
   useEffect(() => {
@@ -130,19 +181,46 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
   }, [showOverlay]);
 
   useEffect(() => {
+    if (pendingEnter.current && detailRef.current) {
+      pendingEnter.current = false;
+      focusPrimary(detailRef.current);
+    }
+  });
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTextTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (e.key === "Escape") {
+        if (detailRef.current?.contains(target) && currentId) focusRow(currentId);
+        return;
+      }
+      if (e.key === "Enter") {
+        const onRow = !!target?.closest?.("[role=option]");
+        if (!onRow && target !== document.body) return;
+        if (!current) return;
+        e.preventDefault();
+        const key = target?.closest<HTMLElement>("[data-key]")?.dataset.key;
+        pendingEnter.current = true;
+        if (key && key !== currentId) setSelected(key);
+        if (overlays) setDetailOpen(true);
+        return;
+      }
+      if (isTextTarget(target)) return;
+      const down = e.key === "ArrowDown" || e.key === "j" || e.key === "J";
+      const up = e.key === "ArrowUp" || e.key === "k" || e.key === "K";
+      if (!down && !up) return;
       const at = flat.findIndex((i) => idOf(i) === currentId);
-      const next = flat[Math.min(flat.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))];
+      const next = flat[Math.min(flat.length - 1, Math.max(0, at + (down ? 1 : -1)))];
       if (next) {
         e.preventDefault();
         setSelected(idOf(next));
+        focusRow(idOf(next));
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [flat, currentId]);
+  });
 
   const clearable = items.filter((i) => kindOf(i.kind).clearable && i.id);
   const clear = async () => {
@@ -171,26 +249,36 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
       <div className="view-head" data-tauri-drag-region>
         <h1 data-tauri-drag-region>{t("Bandeja")}</h1>
         <span className="muted ib-sub">{t("lo que te espera, de todas las tareas")}</span>
-        <Button
-          variant="secondary"
-          size={28}
-          className="ib-clear"
-          disabled={clearable.length === 0}
-          title={clearable.length === 0 ? t("Solo quedan elementos que esperan una respuesta tuya.") : undefined}
-          onClick={clear}
-        >
-          {t("Limpiar avisos")}
-        </Button>
+        {needsYou(items) > 0 && <span className="tag ib-pill">{itemsUnit(needsYou(items))}</span>}
       </div>
       {loading && items.length === 0 ? (
         <div className="ib-loading">
           <Skeleton lines={4} />
         </div>
       ) : items.length === 0 ? (
-        <Empty />
+        <>
+          <Empty onOpenBoard={onOpenBoard} />
+          <div className="ib-list">
+            <Expired />
+          </div>
+        </>
       ) : (
         <div className={`ib-root ${overlays ? "ib-narrow" : ""}`}>
           <div className="ib-list" role="listbox" aria-label={t("Bandeja")} ref={listRef} {...keptFocus}>
+          <div className="ib-nhead">
+            <span>{t("Avisos")}</span>
+            <Count n={clearable.length} showZero />
+            <Button
+              variant="secondary"
+              size={28}
+              className="ib-clear"
+              disabled={clearable.length === 0}
+              title={clearable.length === 0 ? t("Solo quedan elementos que esperan una respuesta tuya.") : undefined}
+              onClick={clear}
+            >
+              {t("Limpiar avisos")}
+            </Button>
+          </div>
             {groups.map((g) => (
               <div key={g.task} className="ib-group" role="group" aria-label={g.task}>
                 <div className="ib-ghead">
@@ -205,16 +293,30 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                     role="option"
                     selected={idOf(i) === currentId}
                     title={<InboxKind kind={i.kind} />}
-                    sub={<span className="trunc">{i.text ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span>}
-                    trailing={i.since && i.kind !== "paused" ? <span className="ib-when">{relativeTime(i.since)}</span> : undefined}
+                    sub={<span className="trunc"><span>{i.title}</span> · <span>{i.text ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span></span>}
+                    trailing={
+                      <>
+                        {delayed.pending[idOf(i)] && <PendingStrip n={delayed.pending[idOf(i)].remaining} onCancel={() => delayed.cancel(idOf(i))} />}
+                        {i.expires_at && kindOf(i.kind).clearable && <span className="ib-expiry">{t("caduca en {time}", { time: remaining(i.expires_at) })}</span>}
+                        {i.since && i.kind !== "paused" && <span className="ib-when">{relativeTime(i.since)}</span>}
+                        {i.id && kindOf(i.kind).clearable && <DismissX id={i.id} onChanged={onChanged} />}
+                      </>
+                    }
                     onClick={() => {
                       setSelected(idOf(i));
                       setDetailOpen(true);
                     }}
                   />
                 ))}
+                {resolved.filter((r) => r.task === g.task).map((r) => (
+                  <ResolvedLine key={r.key} />
+                ))}
               </div>
             ))}
+            {resolved.filter((r) => !groups.some((g) => g.task === r.task)).map((r) => (
+              <ResolvedLine key={r.key} />
+            ))}
+            <Expired />
           </div>
           {(!overlays || showOverlay) && (
             <>
@@ -223,6 +325,11 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                 className={`ib-detail ${overlays ? "ib-overlay" : ""}`}
                 role={overlays ? "dialog" : undefined}
                 aria-label={overlays ? t("Detalle del aviso") : undefined}
+                ref={detailRef}
+                onFocus={() => (detailHasFocus.current = true)}
+                onBlur={(e) => {
+                  if (e.relatedTarget) detailHasFocus.current = false;
+                }}
               >
                 {overlays && (
                   <div className="ib-close">
@@ -236,6 +343,11 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                     key={idOf(current)}
                     item={current}
                     projects={projects}
+                    sender={{
+                      pending: delayed.pending[idOf(current)] ?? null,
+                      start: (label, run) => delayed.start(idOf(current), label, run),
+                      cancel: () => delayed.cancel(idOf(current)),
+                    }}
                     nav={
                       group && group.items.length > 1
                         ? { index: group.items.indexOf(current), total: group.items.length, onChange: (n) => setSelected(idOf(group.items[n])) }
@@ -255,8 +367,145 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
   );
 }
 
+/** The one line an item leaves behind when it is resolved. */
+function ResolvedLine() {
+  return (
+    <div className="ib-resolved" role="status">
+      {t("Resuelto")}
+    </div>
+  );
+}
+
+/** Where the selection goes when `selected` left `items`: the next item that survived, else the previous. */
+function neighbour(prev: string[], selected: string, items: InboxItem[]): InboxItem | undefined {
+  const at = prev.indexOf(selected);
+  if (at < 0) return undefined;
+  const alive = (id: string) => items.find((i) => idOf(i) === id);
+  for (const id of prev.slice(at + 1)) if (alive(id)) return alive(id);
+  for (const id of prev.slice(0, at).reverse()) if (alive(id)) return alive(id);
+  return undefined;
+}
+
+/** Enter from the list: the detail's primary control, else its first control. */
+function focusPrimary(detail: HTMLElement) {
+  const el =
+    detail.querySelector<HTMLElement>(".ib-actions .btn-p:not(:disabled)") ??
+    detail.querySelector<HTMLElement>(".ac button:not(:disabled), .ac [tabindex]") ??
+    detail.querySelector<HTMLElement>(".ib-actions button:not(:disabled)") ??
+    detail.querySelector<HTMLElement>(".ib-task");
+  if (el) focusProgrammatically(el);
+}
+
+/** Dismisses one notice and offers to bring it back, like «Limpiar avisos». */
+function dismissWithUndo(id: string, onChanged: () => void): Promise<void> {
+  return api.dismissInbox(id).then(() => {
+    onChanged();
+    pushToast({
+      text: t("1 aviso quitado"),
+      action: {
+        label: t("Deshacer"),
+        run: () =>
+          api
+            .restoreInbox([id])
+            .then(onChanged)
+            .catch((e) => pushToast({ kind: "error", text: (e as Error).message })),
+      },
+    });
+  });
+}
+
+/** The cancel window of an answer, on its row, so it stays visible and cancellable after
+ *  another item is selected. Not a button, because the row is one. */
+function PendingStrip({ n, onCancel }: { n: number; onCancel: () => void }) {
+  return (
+    <span className="ib-pending">
+      <span>{t("Enviando en {n} s", { n })}</span>
+      <span
+        role="button"
+        tabIndex={0}
+        className="ib-pending-cancel"
+        onClick={(e) => {
+          e.stopPropagation();
+          onCancel();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.stopPropagation();
+            onCancel();
+          }
+        }}
+      >
+        {t("Cancelar envío")}
+      </span>
+    </span>
+  );
+}
+
+/** The ✕ of a notice's row: not a button, because the row is one. */
+function DismissX({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const go = () =>
+    dismissWithUndo(id, onChanged).catch((e) => pushToast({ kind: "error", text: (e as Error).message }));
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      className="ib-x"
+      aria-label={t("Quitar aviso")}
+      onClick={(e) => {
+        e.stopPropagation();
+        go();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          go();
+        }
+      }}
+    >
+      ✕
+    </span>
+  );
+}
+
+/** Notices that lapsed in the last 7 days: collapsed, fetched when opened, and counted nowhere. */
+function Expired() {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<InboxItem[] | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api
+      .inbox(true)
+      .then((all) => live && setRows(all.filter((i) => i.expires_at && Date.parse(i.expires_at) <= Date.now())))
+      .catch(() => live && setRows([]));
+    return () => {
+      live = false;
+    };
+  }, [open]);
+  return (
+    <div className="ib-expired">
+      <button type="button" className="ib-expired-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span aria-hidden>{open ? "▾" : "▸"}</span>
+        {t("Caducados")}
+      </button>
+      {open && rows && rows.length === 0 && <div className="muted ib-expired-empty">{t("Nada ha caducado en los últimos 7 días.")}</div>}
+      {open &&
+        rows?.map((i) => (
+          <Row
+            key={idOf(i)}
+            title={<InboxKind kind={i.kind} />}
+            sub={<span className="trunc">{i.text ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span>}
+            trailing={i.since ? <span className="ib-when">{relativeTime(i.since)}</span> : undefined}
+          />
+        ))}
+    </div>
+  );
+}
+
 /** «Nada te espera» and when the agents last did something, worked out here from sessions and events. */
-function Empty() {
+function Empty({ onOpenBoard }: { onOpenBoard?: () => void }) {
   const [last, setLast] = useState<{ task: string; text: string | null; at: string } | null>(null);
   useEffect(() => {
     let live = true;
@@ -298,11 +547,16 @@ function Empty() {
           })}
         </span>
       )}
+      {onOpenBoard && (
+        <Button variant="secondary" size={28} onClick={onOpenBoard}>
+          {t("Ir al tablero")}
+        </Button>
+      )}
     </div>
   );
 }
 
-function Item({ item, nav, projects, onOpenTask, onOpenChanges, onChanged }: { item: InboxItem; nav?: NonNullable<Parameters<typeof AskCard>[0]["nav"]> } & Omit<Props, "items" | "loading" | "projects"> & { projects: Project[] }) {
+function Item({ item, nav, sender, projects, onOpenTask, onOpenChanges, onChanged }: { item: InboxItem; nav?: NonNullable<Parameters<typeof AskCard>[0]["nav"]>; sender: Sender } & Omit<Props, "items" | "loading" | "projects"> & { projects: Project[] }) {
   const [reply, setReply] = useState("");
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
@@ -373,10 +627,19 @@ function Item({ item, nav, projects, onOpenTask, onOpenChanges, onChanged }: { i
         )}
       </header>
 
+      {(item.kind === "review" || item.kind === "suggest-review") && (
+        // No green check: the item does not carry the PR's checks, so their state is unknown here.
+        // Follow-up: carry the CI state on the item, then show the check only for success.
+        // item.text is the daemon-generated summary.
+        <div className="ib-ready">
+          <b>{t("Listo para revisar")}</b>
+        </div>
+      )}
+
       {item.ask ? (
-        <AskCard variant="inbox" keys nav={nav} ask={item.ask} projectSettings={projectSettings} onDone={onChanged} onOpenTask={(key) => onOpenTask(key)} />
+        <AskCard variant="inbox" keys nav={nav} sender={sender} ask={item.ask} projectSettings={projectSettings} onDone={onChanged} onOpenTask={(key) => onOpenTask(key)} />
       ) : item.permission && s ? (
-        <AskCard variant="inbox" keys nav={nav} permission={{ sessionId: s.id, ask: item.permission }} onDone={onChanged} />
+        <AskCard variant="inbox" keys nav={nav} sender={sender} permission={{ sessionId: s.id, ask: item.permission }} onDone={onChanged} />
       ) : (
         item.text && (
           <AskCard
@@ -385,7 +648,7 @@ function Item({ item, nav, projects, onOpenTask, onOpenChanges, onChanged }: { i
             nav={nav}
             notice={{
               text: item.kind === "branch" ? t("No se pudo crear la rama: {text}", { text: item.text }) : item.text,
-              onDismiss: view.clearable && item.id ? () => act(() => api.dismissInbox(item.id!)) : undefined,
+              onDismiss: view.clearable && item.id ? () => act(() => dismissWithUndo(item.id!, onChanged)) : undefined,
             }}
           />
         )
