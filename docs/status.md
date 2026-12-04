@@ -6,6 +6,8 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 
 ## Built
 
+**Review and merge (spec 025, decision [#116](decisions.md)):** line comments on the diff with a review bar that sends them to the agent (`pr_api/review.rs`); a checks block with summary, omitted count and per-check "Reintentar" (`pr_api/checks.rs`); "Merge when green", a Delilah watcher armed by a person (`pr_api/armed.rs`, column `merge_when_green`, migration 0028), pinned to the head and account at arm time; `merge_now` shared with the manual merge.
+
 **Project sessions in the terminal** (LIBRE-32, decision [#104](decisions.md)): project Claude sessions open in the terminal and have a view-only Chat | Terminal switch (idea conversations keep Chat).
 
 **Parent tasks and subtasks** (spec `012-parent-subtasks`, decision [#102](decisions.md)): the integration branch pattern. Task `kind` (`normal` | `parent_task` | `subtask`) and `parent_task` (migration 0025); a parent task has a worktree and a pushed branch but no agent; subtasks start from `origin/<parent branch>` and their PRs target it; progress is derived on read; the parent task PR is a draft with "Mark ready" and the project setting `parent_task_merge`; update branch against the parent task's branch; archive/delete refused while subtasks are live; `make-parent-task` and `attach --parent` (API, CLI, UI); nested sidebar, subtask list, CLI `new --parent-task/--parent`, `ls` nesting. Jira sub-tasks import as Delilah subtasks (spec `013-jira-subtasks-import`, decision [#103](decisions.md)). Not yet: stacked PRs, more than two levels.
@@ -160,6 +162,13 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
   - ⌘K command palette over a command registry (`registerCommand` / `useCommands` in `commands.ts`), separate from ⌘P; it lists commands and tasks, and also works inside the terminal pane.
 
 ## Pending and known problems
+
+- **Review and merge (spec 025), known limits:**
+  - the `merge-failed` message of an arm is only logged, not stored on the drop;
+  - snapshots saved before the spec have `checks_total` None until the next read;
+  - arms made before the head/account pinning (no `head` or `armed_by`) skip those two checks, though they still merge pinned to the snapshot head;
+  - an arm merges only while Delilah runs (no `gh pr merge --auto`);
+  - migration 0028 may need renumbering when merging the parent branch (rebump-2026-12; the 016 and 018 branches also use 0028 or later).
 
 - **Generic resizer, known limits** (spec 020, open MEDIUM/LOW review findings):
   - ⌘K: a user who already bound another action to Mod+K gets a silent clash (the first match wins).

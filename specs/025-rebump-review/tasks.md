@@ -59,7 +59,7 @@ Daemon crate path shorthand: `D=crates/delilah-daemon`; UI shorthand: `A=app/src
 
 ## Phase 6: Polish and cross-cutting
 
-- [ ] T027 Update `docs/usage.md` (PR tab, Changes tab, fix the "never merges" line at ~296), `docs/status.md`, `docs/architecture.md`; add the next free decision number in `docs/decisions.md` (amend decisions 29/31, record agent-only comments, watcher-only merge, `merge_now`); no version bump.
+- [X] T027 Update `docs/usage.md` (PR tab, Changes tab, fix the "never merges" line at ~296), `docs/status.md`, `docs/architecture.md`; add the next free decision number in `docs/decisions.md` (amend decisions 29/31, record agent-only comments, watcher-only merge, `merge_now`); no version bump.
 - [ ] T028 Capture target crops of the mock to `docs/redesign/objetivo/E-*.png` (mock read from the main checkout `docs/redesign/rebump-2026-12.html`, not copied) and result screenshots light/dark via `screens.spec.ts` (`DELILAH_SCREENS`) in `app/e2e/screens.spec.ts`; compare with `docs/redesign/despues/Tarea-pr-*` through `ui-verifier` (contrast, keyboard, 860 px, SC-006).
 - [ ] T029 Run full checks: `cargo test --workspace`, `cd app && npx tsc --noEmit && npx vitest run`, `cargo test --manifest-path app/src-tauri/Cargo.toml`; confirm existing behaviour tests unchanged (SC-007).
 
