@@ -123,6 +123,18 @@ In the rail, the Inbox and Tasks icons show their number (as the wide sidebar do
 - **Target** (structure only): crops of `rebump-2026-12.html` for the wide sidebar with the top fold button, the rail with badges, light and dark, and the 180 px narrow state with a long title.
 - **After**: the same captures generated with Playwright (`DELILAH_SCREENS`) once implemented; any difference from the target is annotated with its reason (the current look wins).
 
+| State | Before (`captures/before/`) | Target (mock `rebump-2026-12.html`, structure only) | After (`captures/after/`) |
+|---|---|---|---|
+| Wide 1440 px, light / dark | `Barra1440-claro.png`, `Barra1440-oscuro.png` | wide sidebar with the fold button at the top | `Barra1440-claro.png`, `Barra1440-oscuro.png` |
+| Rail 1100 px, light / dark | `Rail1100-claro.png`, `Rail1100-oscuro.png` | rail with count badges and waiting marks | `Rail1100-claro.png`, `Rail1100-oscuro.png` |
+| 180 px with a 120-character title, light / dark | none (new state) | narrow sidebar, one-line rows | `Barra180-claro.png`, `Barra180-oscuro.png` |
+
+Differences from the mock (the current look wins):
+
+- Wide sidebar: the fold button sits in its own top row above the nav items and the resize edge is a thin line; colours, spacing and row content are those of the app today, not of the mock. Nothing else moves against Before.
+- Rail: the Inbox and Tasks badges are small pills at the top right of their icons and a project avatar carries its waiting count at the bottom right plus an amber dot at the top right; sizes and colours follow the app tokens, not the mock. The Tasks count in the 1100 px capture (9) is taken before the 180 px capture adds its long-title task, so it differs by one from the wide captures (10).
+- 180 px: titles are cut with an ellipsis and the trailing items (count, state dot) stay visible; no horizontal scroll and no clipping of the badges seen in the capture.
+
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes

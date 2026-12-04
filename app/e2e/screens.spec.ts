@@ -321,7 +321,7 @@ test("seed: projects, tasks in every state, PRs, a terminal", async ({ env, scen
   await waitStatus(env, K.paused, "paused-by-limit");
   await waitStatus(env, K.jira, "waiting-for-user");
   // The Playground and rail captures need neither the permission card nor the PRs, which don't settle on a fresh daemon any more.
-  const playgroundOnly = ONLY.length > 0 && ONLY.every((n) => n === "Playground" || n === "Rail1100" || n === "Barra1440");
+  const playgroundOnly = ONLY.length > 0 && ONLY.every((n) => n === "Playground" || n === "Rail1100" || n === "Barra1440" || n === "Barra180");
   if (!playgroundOnly) {
     await expect
       .poll(async () => JSON.stringify(await call(env, "GET", "/api/v1/inbox")), { message: "the permission card in the inbox", timeout: 30_000 })
@@ -375,7 +375,7 @@ test("Jira-conectar", async ({ browser, env }) => {
 
 for (const theme of THEMES) {
   test(`pantallas (${theme.suffix})`, async ({ browser, env }) => {
-    test.skip(ONLY.length > 0 && ONLY.every((n) => n === "Playground" || n === "Rail1100" || n === "Barra1440"), "only the Playground or the rail was asked for");
+    test.skip(ONLY.length > 0 && ONLY.every((n) => n === "Playground" || n === "Rail1100" || n === "Barra1440" || n === "Barra180"), "only the Playground or the rail was asked for");
     test.setTimeout(240_000);
     const { ctx, page } = await open(browser, env, theme);
 
@@ -567,7 +567,7 @@ for (const theme of THEMES) {
 
 for (const theme of THEMES) {
   test(`rail (${theme.suffix})`, async ({ browser, env }) => {
-    test.skip(ONLY.length > 0 && !ONLY.some((n) => n === "Rail1100" || n === "Barra1440"), "not in DELILAH_SCREENS_ONLY");
+    test.skip(ONLY.length > 0 && !ONLY.some((n) => n === "Rail1100" || n === "Barra1440" || n === "Barra180"), "not in DELILAH_SCREENS_ONLY");
     {
       const { ctx, page } = await open(browser, env, theme, 1100, 760);
       await board(page);
@@ -578,6 +578,19 @@ for (const theme of THEMES) {
       const { ctx, page } = await open(browser, env, theme);
       await board(page);
       await shot(page, "Barra1440", theme);
+      await ctx.close();
+    }
+    {
+      // The narrowest wide sidebar (180 px) with a 120-character title: every row stays on one line.
+      const longTitle = "Revisar la migración del servicio de facturación para que los reintentos con backoff exponencial no dupliquen cobros";
+      const found = (await call<{ title: string }[]>(env, "GET", "/api/v1/tasks")).some((t) => t.title === longTitle);
+      if (!found) await call(env, "POST", "/api/v1/tasks", { key: "", free: true, project: "signal", title: longTitle });
+      const { ctx, page } = await open(browser, env, theme);
+      await page.evaluate(() => localStorage.setItem("delilah.sidebar-width", "180"));
+      await page.reload();
+      await expect(nav(page).getByRole("button", { name: /^(Bandeja|Inbox)/ })).toBeVisible();
+      await board(page);
+      await shot(page, "Barra180", theme);
       await ctx.close();
     }
   });

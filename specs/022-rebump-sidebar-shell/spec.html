@@ -98,6 +98,17 @@ table{border-collapse:collapse}td,th{border:1px solid #8884;padding:4px 8px;text
 <li><strong>Target</strong> (structure only): crops of <code>rebump-2026-12.html</code> for the wide sidebar with the top fold button, the rail with badges, light and dark, and the 180 px narrow state with a long title.</li>
 <li><strong>After</strong>: the same captures generated with Playwright (<code>DELILAH_SCREENS</code>) once implemented; any difference from the target is annotated with its reason (the current look wins).</li>
 </ul>
+<table><thead><tr><th>State</th><th>Before (<code>captures/before/</code>)</th><th>Target (mock <code>rebump-2026-12.html</code>, structure only)</th><th>After (<code>captures/after/</code>)</th></tr></thead><tbody>
+<tr><td>Wide 1440 px, light / dark</td><td><code>Barra1440-claro.png</code>, <code>Barra1440-oscuro.png</code></td><td>wide sidebar with the fold button at the top</td><td><code>Barra1440-claro.png</code>, <code>Barra1440-oscuro.png</code></td></tr>
+<tr><td>Rail 1100 px, light / dark</td><td><code>Rail1100-claro.png</code>, <code>Rail1100-oscuro.png</code></td><td>rail with count badges and waiting marks</td><td><code>Rail1100-claro.png</code>, <code>Rail1100-oscuro.png</code></td></tr>
+<tr><td>180 px with a 120-character title, light / dark</td><td>none (new state)</td><td>narrow sidebar, one-line rows</td><td><code>Barra180-claro.png</code>, <code>Barra180-oscuro.png</code></td></tr>
+</tbody></table>
+<p>Differences from the mock (the current look wins):</p>
+<ul>
+<li>Wide sidebar: the fold button sits in its own top row above the nav items and the resize edge is a thin line; colours, spacing and row content are those of the app today, not of the mock. Nothing else moves against Before.</li>
+<li>Rail: the Inbox and Tasks badges are small pills at the top right of their icons and a project avatar carries its waiting count at the bottom right plus an amber dot at the top right; sizes and colours follow the app tokens, not the mock. The Tasks count in the 1100 px capture (9) is taken before the 180 px capture adds its long-title task, so it differs by one from the wide captures (10).</li>
+<li>180 px: titles are cut with an ellipsis and the trailing items (count, state dot) stay visible; no horizontal scroll and no clipping of the badges seen in the capture.</li>
+</ul>
 <h2>Success Criteria <em>(mandatory)</em></h2>
 <h3>Measurable Outcomes</h3>
 <ul>
