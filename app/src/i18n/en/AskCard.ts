@@ -8,4 +8,7 @@ export const EN: Record<string, string> = {
   "Permitida siempre en esta tarea": "Always allowed in this task",
   "Permitida una vez": "Allowed once",
   Denegada: "Denied",
+  "Se envía «{label}» en {n} s": "Sending “{label}” in {n} s",
+  Confirmar: "Confirm",
+  "No hay una regla acotada que guardar": "No bounded rule to save",
 };

@@ -3,7 +3,8 @@ import { api, ApiError, hhmm, type Handoff, type InboxItem, type Project, projec
 import { HandoffActions } from "./HandoffActions";
 import { Button, Count, Icon, InboxKind, pushToast, Row, Skeleton } from "./ui";
 import { focusProgrammatically } from "./ui/focus";
-import { AskCard } from "./AskCard";
+import { useDelayedActions } from "../useDelayedAction";
+import { AskCard, type Sender } from "./AskCard";
 import { locale, t } from "../i18n";
 import { isSendKey } from "../keys";
 import { on } from "../live";
@@ -121,6 +122,8 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
     return [...by.values()];
   }, [items]);
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  // Answers waiting in their cancel window live here, by item, so they outlive the selection.
+  const delayed = useDelayedActions((_, message) => pushToast({ kind: "error", text: message }));
   const current = flat.find((i) => idOf(i) === selected) ?? flat[0];
   const currentId = current ? idOf(current) : null;
   const group = groups.find((g) => g.task === current?.task);
@@ -262,6 +265,11 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                     key={idOf(current)}
                     item={current}
                     projects={projects}
+                    sender={{
+                      pending: delayed.pending[idOf(current)] ?? null,
+                      start: (label, run) => delayed.start(idOf(current), label, run),
+                      cancel: () => delayed.cancel(idOf(current)),
+                    }}
                     nav={
                       group && group.items.length > 1
                         ? { index: group.items.indexOf(current), total: group.items.length, onChange: (n) => setSelected(idOf(group.items[n])) }
@@ -408,7 +416,7 @@ function Empty() {
   );
 }
 
-function Item({ item, nav, projects, onOpenTask, onOpenChanges, onChanged }: { item: InboxItem; nav?: NonNullable<Parameters<typeof AskCard>[0]["nav"]> } & Omit<Props, "items" | "loading" | "projects"> & { projects: Project[] }) {
+function Item({ item, nav, sender, projects, onOpenTask, onOpenChanges, onChanged }: { item: InboxItem; nav?: NonNullable<Parameters<typeof AskCard>[0]["nav"]>; sender: Sender } & Omit<Props, "items" | "loading" | "projects"> & { projects: Project[] }) {
   const [reply, setReply] = useState("");
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
@@ -489,9 +497,9 @@ function Item({ item, nav, projects, onOpenTask, onOpenChanges, onChanged }: { i
       )}
 
       {item.ask ? (
-        <AskCard variant="inbox" keys nav={nav} ask={item.ask} projectSettings={projectSettings} onDone={onChanged} onOpenTask={(key) => onOpenTask(key)} />
+        <AskCard variant="inbox" keys nav={nav} sender={sender} ask={item.ask} projectSettings={projectSettings} onDone={onChanged} onOpenTask={(key) => onOpenTask(key)} />
       ) : item.permission && s ? (
-        <AskCard variant="inbox" keys nav={nav} permission={{ sessionId: s.id, ask: item.permission }} onDone={onChanged} />
+        <AskCard variant="inbox" keys nav={nav} sender={sender} permission={{ sessionId: s.id, ask: item.permission }} onDone={onChanged} />
       ) : (
         item.text && (
           <AskCard

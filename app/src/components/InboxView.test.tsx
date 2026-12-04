@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { api, ApiError, DEFAULT_PROJECT_SETTINGS, NEEDS_YOU, type Handoff, type InboxItem, type Task } from "../api";
 import { setLanguage } from "../i18n";
 import { statusOf } from "../vocab";
@@ -245,14 +245,10 @@ describe("InboxView permission items", () => {
     permission: { id: "p1", tool: "Bash", summary: "npm test", suggestion: null, rule: null },
   };
 
-  it("renders the card, without allow-always when there is no rule, and answers", async () => {
-    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
-    const onChanged = vi.fn();
-    render(<InboxView items={[perm]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={onChanged} />);
-    expect(screen.queryByText("Always allow in this task")).toBeNull();
-    fireEvent.click(screen.getByText("Deny"));
-    await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(answer).toHaveBeenCalledWith("s1", "p1", "deny", "");
+  it("renders the card, with allow-always disabled and explained when there is no rule", () => {
+    render(<InboxView items={[perm]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+    expect((screen.getByText("Always allow in this task").closest("button") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("No bounded rule to save")).toBeTruthy();
   });
 
   it("offers no terminal button for a chat-mode ask, but does for a terminal one", () => {
@@ -700,5 +696,91 @@ describe("InboxView expiring notices", () => {
     expect(screen.queryByText(/expires in/)).toBeNull();
     expect(screen.getAllByLabelText("Dismiss notice").length).toBe(1);
     expect(screen.getAllByRole("option").length).toBe(1);
+  });
+});
+
+
+describe("InboxView armed send", () => {
+  const perm: InboxItem = {
+    ...item,
+    id: "perm-1",
+    kind: "permission",
+    session: { id: "s1", label: "main", primary: true, live: true },
+    text: "Bash: npm test",
+    pr: undefined,
+    permission: { id: "p1", tool: "Bash", summary: "npm test", suggestion: null, rule: "Bash(npm test)" },
+  };
+  const other: InboxItem = { ...perm, id: "perm-2", task: "PROJ-2", title: "Otra", permission: { ...perm.permission!, id: "p2" } };
+  const mount = (onChanged = () => {}) =>
+    render(<InboxView items={[perm, other]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={onChanged} />);
+  const elapse = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  beforeEach(() => {
+    clearToasts();
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("A arms allow once and sends nothing", async () => {
+    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    mount();
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(screen.getByText("Allow once").closest("button")?.getAttribute("aria-pressed")).toBe("true");
+    await elapse(10_000);
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("⌘↵ starts the window; the call is only made after 5 s", async () => {
+    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    const onChanged = vi.fn();
+    mount(onChanged);
+    fireEvent.keyDown(document.body, { key: "d" });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    expect(screen.getByText(/Sending “Deny” in 5 s/)).toBeTruthy();
+    await elapse(4900);
+    expect(answer).not.toHaveBeenCalled();
+    await elapse(200);
+    expect(answer).toHaveBeenCalledWith("s1", "p1", "deny", "");
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("Cancel sends nothing", async () => {
+    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    mount();
+    fireEvent.click(screen.getByText("Deny"));
+    fireEvent.click(screen.getByText("Confirm").closest("button")!);
+    fireEvent.click(screen.getByText("Cancel"));
+    await elapse(10_000);
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("a pending send survives changing the selection and still fires after 5 s", async () => {
+    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    mount();
+    fireEvent.keyDown(document.body, { key: "a" });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    await elapse(2000);
+    fireEvent.click(screen.getAllByRole("option")[1]);
+    expect(screen.queryByText(/Sending “Allow once”/)).toBeNull();
+    fireEvent.click(screen.getAllByRole("option")[0]);
+    expect(screen.getByText(/Sending “Allow once” in 3 s/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("option")[1]);
+    await elapse(3100);
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(answer).toHaveBeenCalledWith("s1", "p1", "allow_once", undefined);
+  });
+
+  it("offers no Undo once it was sent", async () => {
+    vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    render(
+      <>
+        <InboxView items={[perm]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />
+        <ToastHost />
+      </>,
+    );
+    fireEvent.click(screen.getByText("Allow once"));
+    fireEvent.click(screen.getByText("Confirm").closest("button")!);
+    await elapse(5100);
+    expect(screen.queryByText("Undo")).toBeNull();
   });
 });
