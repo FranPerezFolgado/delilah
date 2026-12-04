@@ -484,7 +484,7 @@ function PrCard({
           ))}
         </ul>
       )}
-      {armed && <ArmedBanner method={armed.method} merging={armed.state === "merging"} disabled={disabled || armed.state === "merging"} onCancel={onDisarm} />}
+      {armed && <ArmedBanner method={armed.method} merging={armed.state === "merging"} disabled={disabled || armed.state === "merging"} ci={pr.snapshot?.ci} onCancel={onDisarm} />}
       {dropped && !armed && <div className="muted pr-armed-dropped" role="status">{dropped}</div>}
       <div className="pr-actions">
         <Button variant="secondary" size={28} icon="external" onClick={() => openExternal(pr.url)}>

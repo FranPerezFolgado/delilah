@@ -63,9 +63,9 @@ describe("ChangesView", () => {
     vi.spyOn(api, "diff").mockResolvedValue("@@ -1,1 +1,2 @@\n a\n+b\n");
     const send = vi.spyOn(api, "sendReviewComments").mockResolvedValue(null);
     const { findAllByRole, findByRole, getByText, container } = render(<ChangesView owner="K-1" onEdit={() => {}} />);
-    await findAllByRole("button", { name: "Comment on line 2" });
+    await findAllByRole("button", { name: "Comment on line 2 (added)" });
     getByText("No comments");
-    fireEvent.click((await findAllByRole("button", { name: "Comment on line 2" }))[0]);
+    fireEvent.click((await findAllByRole("button", { name: "Comment on line 2 (added)" }))[0]);
     fireEvent.change(await findByRole("textbox"), { target: { value: "rename b" } });
     fireEvent.keyDown(await findByRole("textbox"), { key: "Enter", metaKey: true });
     expect(container.querySelector(".dl.add + .rv-card")?.textContent).toContain("rename b");

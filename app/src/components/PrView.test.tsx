@@ -537,10 +537,28 @@ describe("PrView: checks and merge when green (spec 025)", () => {
     setup(mk({ checks: run }, { merge_when_green: armed }));
     const off = vi.spyOn(api, "disarmMergeWhenGreen").mockResolvedValue(pr);
     const { findByText, queryByText } = render(<PrView owner="PROJ-1" />);
-    expect((await findByText(/Will merge when everything is green · squash/)).textContent).toBeTruthy();
+    expect((await findByText(/Waiting for checks · squash/)).textContent).toBeTruthy();
     expect(queryByText("Merge when green")).toBeNull();
     fireEvent.click(await findByText("Cancel"));
     await waitFor(() => expect(off).toHaveBeenCalledWith("PROJ-1", 7));
+  });
+
+  it("tells the armed state apart by the checks: waiting while they run or fail, 'will merge' when green", async () => {
+    const armed = { method: "squash" as const, armed_at: "2026-12-03T10:00:00Z", state: "waiting" as const, dropped: null };
+    for (const ci of ["pending", "failure"] as const) {
+      cleanup();
+      vi.restoreAllMocks();
+      setup(mk({ ci, checks: run }, { merge_when_green: armed }));
+      const { findByText, queryByText } = render(<PrView owner="PROJ-1" />);
+      await findByText(/Waiting for checks · squash/);
+      expect(queryByText(/Will merge when everything is green/)).toBeNull();
+    }
+    cleanup();
+    vi.restoreAllMocks();
+    setup(mk({ ci: "success", checks: run }, { merge_when_green: armed }));
+    const { findByText, queryByText } = render(<PrView owner="PROJ-1" />);
+    await findByText(/Will merge when everything is green · squash/);
+    expect(queryByText(/Waiting for checks/)).toBeNull();
   });
 
   it("says why an arm was dropped, but not when the person cancelled", async () => {

@@ -1,5 +1,7 @@
 export const EN: Record<string, string> = {
   "Comentar línea {n}": "Comment on line {n}",
+  "Comentar línea {n} (añadida)": "Comment on line {n} (added)",
+  "Comentar línea {n} (eliminada)": "Comment on line {n} (removed)",
   "Comentario sobre la línea": "Comment on the line",
   "Escribe un comentario…": "Write a comment…",
   "Añadir comentario": "Add comment",

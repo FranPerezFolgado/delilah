@@ -18,6 +18,12 @@ interface Props {
   commentsAt?: (row: DiffRowData) => ReactNode;
 }
 
+function commentLabel(kind: string, n: number) {
+  if (kind === "add") return t("Comentar línea {n} (añadida)", { n });
+  if (kind === "del") return t("Comentar línea {n} (eliminada)", { n });
+  return t("Comentar línea {n}", { n });
+}
+
 /** The rows of a diff with old and new line numbers (the `.diff` block's content). */
 export function DiffRows({ rows, onComment, commentsAt }: Props) {
   return (
@@ -41,7 +47,7 @@ export function DiffRows({ rows, onComment, commentsAt }: Props) {
                 {r.text}
               </span>
               {onComment && line !== null && (
-                <button type="button" className="dl-comment" aria-label={t("Comentar línea {n}", { n: line })} onClick={() => onComment(r, r.kind as "add" | "del" | "ctx", line)}>
+                <button type="button" className="dl-comment" aria-label={commentLabel(r.kind, line)} onClick={() => onComment(r, r.kind as "add" | "del" | "ctx", line)}>
                   +
                 </button>
               )}

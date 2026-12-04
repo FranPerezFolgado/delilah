@@ -166,7 +166,7 @@ test("review comments: five drafts survive a reload, one send posts them all and
 
   for (let i = 1; i <= 5; i++) {
     // CLASS: the diff rows carry their kind as a class (.dl.add); the line buttons have no other hook.
-    await page.locator(".dl.add").getByRole("button", { name: /^Comentar línea \d+$/ }).nth(i - 1).click({ force: true });
+    await page.locator(".dl.add").getByRole("button", { name: /^Comentar línea \d+ \(añadida\)$/ }).nth(i - 1).click({ force: true });
     await page.getByRole("textbox", { name: "Comentario sobre la línea" }).fill(`comment ${i}`);
     await page.getByRole("button", { name: "Añadir comentario" }).click();
     await expect(bar).toContainText(`${i} comentario`);
@@ -254,7 +254,7 @@ test("merge-when-green: arm shows the banner, cancel clears it, a new commit dro
 
   await openTask(page, title);
   await page.getByRole("tab", { name: "PR", exact: true }).click();
-  const banner = page.getByRole("status").filter({ hasText: "Se fusionará cuando todo esté en verde" });
+  const banner = page.getByRole("status").filter({ hasText: "Esperando checks" });
   const arm = page.getByRole("button", { name: "Fusionar cuando esté en verde" });
 
   await expect(arm).toBeVisible({ timeout: 30_000 });

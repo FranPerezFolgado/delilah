@@ -28,9 +28,10 @@ describe("DiffRows", () => {
     );
     expect(getAllByRole("button")).toHaveLength(3);
     expect(queryByLabelText("Comment on line 1")).not.toBeNull();
-    fireEvent.click(queryByLabelText("Comment on line 2", { selector: ".dl.del button" })!);
-    fireEvent.click(queryByLabelText("Comment on line 2", { selector: ".dl.add button" })!);
+    fireEvent.click(queryByLabelText("Comment on line 2 (removed)", { selector: ".dl.del button" })!);
+    fireEvent.click(queryByLabelText("Comment on line 2 (added)", { selector: ".dl.add button" })!);
     expect(calls).toEqual([["b", "del", 2], ["c", "add", 2]]);
+    expect(queryByLabelText("Comment on line 2")).toBeNull();
   });
 
   it("draws what commentsAt returns under its row", () => {
