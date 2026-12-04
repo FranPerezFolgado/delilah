@@ -75,4 +75,17 @@ describe("ChangesView", () => {
     await waitFor(() => getByText("No comments"));
     expect(send).toHaveBeenCalledWith("K-1", [{ file: "src/a.ts", line: 2, side: "add", text: "rename b" }]);
   });
+
+  it("shows a draft whose line is no longer in the diff as stale", async () => {
+    localStorage.clear();
+    localStorage.setItem(
+      "delilah.review-drafts.K-1",
+      JSON.stringify([{ id: "d1", file: "src/a.ts", line: 40, side: "add", text: "old note", created_at: "" }]),
+    );
+    vi.spyOn(api, "changes").mockResolvedValue([repo([file("src/a.ts")])]);
+    vi.spyOn(api, "diff").mockResolvedValue("@@ -1,1 +1,2 @@\n a\n+b\n");
+    const { findByText, container } = render(<ChangesView owner="K-1" onEdit={() => {}} />);
+    await findByText("no longer in the diff");
+    expect(container.querySelector(".rv-card.stale")?.textContent).toContain("old note");
+  });
 });

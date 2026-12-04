@@ -246,13 +246,24 @@ async fn evaluate_one(app: &AppState, key: &TaskKey, row: &PrRow, arm: MergeWhen
     }
     // Who is signed in must still be who armed it (the process-wide cache may have been
     // refreshed by any other call since).
-    if !arm.armed_by.is_empty()
-        && let Ok(now) = app.gh.user_fresh(&row.host).await
-        && now != arm.armed_by
-    {
-        drop_arm(app, row.id, arm, REASON_ACCOUNT_CHANGED).await;
-        app.emit(Topic::Prs);
-        return false;
+    // Fails closed: when the login cannot be read, nothing is merged and the arm keeps
+    // waiting for the next tick.
+    if !arm.armed_by.is_empty() {
+        match app.gh.user_fresh(&row.host).await {
+            Ok(now) if now == arm.armed_by => {}
+            Ok(_) => {
+                drop_arm(app, row.id, arm, REASON_ACCOUNT_CHANGED).await;
+                app.emit(Topic::Prs);
+                return false;
+            }
+            Err(e) => {
+                tracing::warn!(
+                    pr = row.id,
+                    "merge when green waits: cannot read the gh account: {e}"
+                );
+                return false;
+            }
+        }
     }
     match app
         .store
@@ -732,25 +743,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn arming_stores_the_head_and_the_account_and_the_merge_is_pinned() {
-        let merged = ci_snapshot("MERGED", "abc", "SUCCESS");
+    async fn arming_stores_the_head_and_the_account() {
         let r = running();
-        let (router, app, gh, id, _dir) = ready(fake_gh(&r, &r)).await;
+        let (router, app, _gh, id, _dir) = ready(fake_gh(&r, &r)).await;
         let (s, v) = call(&router, "PUT", &uri(id), None).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         let arm = stored(&app, id).await.unwrap();
         assert_eq!((arm.head.as_str(), arm.armed_by.as_str()), ("abc", "me"));
         assert!(v["merge_when_green"].get("head").is_none());
+    }
 
-        let (_router, app, gh2, id, _dir) = ready(fake_gh(&green(), &merged)).await;
+    #[tokio::test]
+    async fn the_armed_merge_is_pinned_to_the_head_and_checks_the_account() {
+        let merged = ci_snapshot("MERGED", "abc", "SUCCESS");
+        let (_router, app, gh, id, _dir) = ready(fake_gh(&green(), &merged)).await;
         let mut arm = waiting(MergeMethod::Squash);
         arm.head = "abc".into();
+        arm.armed_by = "me".into();
         app.store
             .set_merge_when_green(id, Some(&arm))
             .await
             .unwrap();
         evaluate(&app, &key()).await;
-        let call = gh2
+        let call = gh
             .calls()
             .into_iter()
             .find(|c| c.starts_with(&["pr".to_string(), "merge".to_string()]))
@@ -759,7 +774,12 @@ mod tests {
             call.join(" ").contains("--match-head-commit abc"),
             "{call:?}"
         );
-        let _ = gh;
+        // The account was asked live, once per evaluation and once by the merge itself.
+        assert!(
+            gh.calls()
+                .iter()
+                .any(|c| c.starts_with(&["api".to_string(), "user".to_string()]))
+        );
     }
 
     #[tokio::test]
@@ -813,23 +833,77 @@ mod tests {
     #[tokio::test]
     async fn the_account_that_armed_must_still_be_signed_in_whatever_the_cache_says() {
         let g = green();
-        let (_router, app, gh, id, _dir) =
-            ready(fake_gh(&g, &g).on(&["api", "user"], Ok("other\n"))).await;
+        // `gh` first answers `me` (what the cache will hold), then `other` (the live login).
+        let (_router, app, gh, id, _dir) = ready(
+            fake_gh(&g, &g)
+                .on(&["api", "user"], Ok("me\n"))
+                .on(&["api", "user"], Ok("other\n")),
+        )
+        .await;
         let mut arm = waiting(MergeMethod::Squash);
         arm.armed_by = "me".into();
         app.store
             .set_merge_when_green(id, Some(&arm))
             .await
             .unwrap();
-        // Another refusal path refreshes the cache to the new account.
+        // The cache agrees with who armed; only the live answer differs.
         let host = app.store.pr(id).await.unwrap().unwrap().host;
-        assert_eq!(app.gh.user_fresh(&host).await.unwrap(), "other");
+        assert_eq!(app.gh.user(&host).await.unwrap(), "me");
         evaluate(&app, &key()).await;
         assert_eq!(
             stored(&app, id).await.unwrap().dropped.unwrap().reason,
             "account-changed"
         );
         assert_eq!(merges(&gh), 0);
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_account_never_merges_and_the_arm_keeps_waiting() {
+        let g = green();
+        let fake = FakeGh::new()
+            .on(&["repo", "view"], Ok(REPO_VIEW))
+            .on(&["pr", "list"], Ok(PR_LIST))
+            .on(&["api", "graphql"], Ok(&g))
+            .on(
+                &["api", "user"],
+                Err(GhError::Failed {
+                    code: Some(1),
+                    stderr: "network down".into(),
+                }),
+            )
+            .on(&["pr", "merge"], Ok(""));
+        let (_router, app, gh, id, _dir) = ready(fake).await;
+        let mut arm = waiting(MergeMethod::Squash);
+        arm.armed_by = "me".into();
+        app.store
+            .set_merge_when_green(id, Some(&arm))
+            .await
+            .unwrap();
+        evaluate(&app, &key()).await;
+        evaluate(&app, &key()).await;
+        let arm = stored(&app, id).await.unwrap();
+        assert!(arm.dropped.is_none() && arm.state == ArmState::Waiting);
+        assert_eq!(merges(&gh), 0);
+    }
+
+    #[tokio::test]
+    async fn an_arm_without_a_head_skips_the_head_check_and_merges_pinned_to_the_snapshot() {
+        let merged = ci_snapshot("MERGED", "abc", "SUCCESS");
+        let (_router, app, gh, id, _dir) = ready(fake_gh(&green(), &merged)).await;
+        arm_it(&app, id).await;
+        assert!(stored(&app, id).await.unwrap().head.is_empty());
+        evaluate(&app, &key()).await;
+        assert_eq!(merges(&gh), 1);
+        let call = gh
+            .calls()
+            .into_iter()
+            .find(|c| c.starts_with(&["pr".to_string(), "merge".to_string()]))
+            .unwrap();
+        assert!(
+            call.join(" ").contains("--match-head-commit abc"),
+            "{call:?}"
+        );
+        assert!(stored(&app, id).await.is_none());
     }
 
     #[tokio::test]

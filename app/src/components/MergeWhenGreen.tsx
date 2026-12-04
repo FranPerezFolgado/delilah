@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { MergeMethod } from "../api";
+import type { MergeMethod, PrSnapshot } from "../api";
 import { t } from "../i18n";
 import { Button, ConfirmDialog } from "./ui";
 
@@ -68,13 +68,29 @@ export function MergeWhenGreenButton({
 }
 
 /** The armed state of a PR, with the way to cancel it. */
-export function ArmedBanner({ method, merging, disabled, onCancel }: { method: MergeMethod; merging: boolean; disabled: boolean; onCancel: () => void }) {
+export function ArmedBanner({
+  method,
+  merging,
+  disabled,
+  ci,
+  onCancel,
+}: {
+  method: MergeMethod;
+  merging: boolean;
+  disabled: boolean;
+  /** The PR's check rollup: anything but green means the arm is still waiting for the checks. */
+  ci?: PrSnapshot["ci"];
+  onCancel: () => void;
+}) {
+  const waitingForChecks = ci === "pending" || ci === "failure";
   return (
     <div className="pr-armed" role="status">
       <span>
         {merging
           ? t("Fusionando ahora · {method}", { method: METHODS[method] })
-          : t("Se fusionará cuando todo esté en verde · {method}", { method: METHODS[method] })}
+          : waitingForChecks
+            ? t("Esperando checks · {method}", { method: METHODS[method] })
+            : t("Se fusionará cuando todo esté en verde · {method}", { method: METHODS[method] })}
       </span>
       <span className="pr-grow" />
       <Button variant="secondary" size={28} disabled={disabled} onClick={onCancel}>

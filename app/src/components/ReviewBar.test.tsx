@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import type { DraftView } from "../reviewDrafts";
 import { CommentBox, DraftCard, ReviewBar } from "./ReviewBar";
 
@@ -47,6 +47,36 @@ describe("ReviewBar", () => {
     fireEvent.click(getByRole("button", { name: "Send to the agent" }));
     expect((await findByRole("alert")).textContent).toContain("agent is not running");
     expect(onSent).not.toHaveBeenCalled();
+  });
+});
+
+describe("ReviewBar errors", () => {
+  const fail = async (err: Error, drafts: DraftView[]) => {
+    vi.spyOn(api, "sendReviewComments").mockRejectedValue(err);
+    const { getByRole, findByRole } = render(<ReviewBar taskKey="K-1" drafts={drafts} onSent={() => {}} />);
+    fireEvent.click(getByRole("button", { name: "Send to the agent" }));
+    return (await findByRole("alert")).textContent;
+  };
+
+  it("409 no-session says there is no agent running", async () => {
+    const text = await fail(new ApiError("no session", 409, false, "no-session"), [d("1")]);
+    expect(text).toContain("There is no agent running on this task");
+  });
+
+  it("413 says to send in two batches", async () => {
+    const text = await fail(new ApiError("too big", 413, false, "too-large"), [d("1")]);
+    expect(text).toContain("The comments do not fit in one message: send them in two batches");
+  });
+
+  it("400 with more than 50 drafts says to send in two batches", async () => {
+    const many = Array.from({ length: 51 }, (_, i) => d(String(i)));
+    const text = await fail(new ApiError("send between 1 and 50 comments, got 51", 400), many);
+    expect(text).toContain("too many comments for one message: send them in two batches");
+  });
+
+  it("any other failure keeps the daemon's text", async () => {
+    const text = await fail(new ApiError("boom", 500), [d("1")]);
+    expect(text).toContain("boom");
   });
 });
 

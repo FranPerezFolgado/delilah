@@ -5,6 +5,7 @@ export const EN: Record<string, string> = {
   "Armar": "Arm",
   "Fusionando ahora · {method}": "Merging now · {method}",
   "Se fusionará cuando todo esté en verde · {method}": "Will merge when everything is green · {method}",
+  "Esperando checks · {method}": "Waiting for checks · {method}",
   "La PR se cerró: la fusión automática se canceló": "The PR was closed: the automatic merge was cancelled",
   "La PR ya se había fusionado": "The PR was already merged",
   "La PR volvió a borrador: la fusión automática se canceló": "The PR went back to draft: the automatic merge was cancelled",

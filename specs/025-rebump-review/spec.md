@@ -106,7 +106,7 @@ On a PR that is open and not draft, the person can choose "Fusionar cuando esté
 - **FR-009**: "Fusionar" MUST stay disabled, with a visible reason, while any check fails or runs, and keep the confirmation and the "Fusionar" wording of spec 019.
 - **FR-010**: The PR tab MUST offer "Fusionar cuando esté en verde" on open, non-draft PRs; arming MUST be explicit (confirmation naming PR, method and that Delilah will merge unattended), per PR, and persisted.
 - **FR-011**: While armed, Delilah MUST merge the PR as soon as all checks pass and nothing blocks it, re-checking the state right before merging; the merge result MUST feed the existing archive-when-merged rule.
-- **FR-012**: An armed PR MUST be cancellable at any time, and the arm MUST be dropped on close, manual merge, return to draft, requested changes, or a failed merge, each with a visible reason.
+- **FR-012**: An armed PR MUST be cancellable at any time, and the arm MUST be dropped on close, manual merge, return to draft, requested changes, or a failed merge, a change of the signed-in gh account, a new commit on the PR (head-changed) or a merge method the repository no longer allows (method-not-allowed), each with a visible reason.
 - **FR-013**: Autopilot, the PR loop and CI auto-fix MUST NOT arm or trigger a merge; docs and decision records MUST be updated to say the only unattended merge is the one a person armed.
 - **FR-014**: The API MUST carry the new data (draft/sent comments, per-check re-run, armed state with method and reason dropped) as additive fields and routes between `api.rs` and `api.ts`, with no change to existing fields and none shared with spec D's `expires_at`.
 - **FR-015**: Armed state and drafts MUST update live in every open window.
@@ -140,7 +140,7 @@ On a PR that is open and not draft, the person can choose "Fusionar cuando esté
 - Checks stay a section of the PR tab: the tab bar belongs to spec B, so no new tab is added here.
 - "Reintentar" covers checks CI can re-run (GitHub Actions runs); other statuses only link out.
 - The merge method of an armed PR is the one chosen in the confirmation, squash by default, since the repo allows only squash.
-- The armed PR stays armed through a new push or a failing check, and merges only when everything is green again.
+- The armed PR stays armed through a failing check, and merges only when everything is green again. It does NOT survive a new push: the green was for another head, so the arm is dropped (`head-changed`) and the merge is pinned to the head that was armed, by design.
 - Decision numbering: the new decision takes the next free number at the end (116 today; other specs run in parallel and may collide).
 - Depends on spec 019 (in the parent branch); the generic dialogs from spec C (focus trap) are used for the confirmation.
 - The known e2e failure in `app/e2e/screens.spec.ts` (permission card) is not part of this work.

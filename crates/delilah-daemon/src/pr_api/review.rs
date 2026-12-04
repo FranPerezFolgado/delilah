@@ -245,6 +245,7 @@ mod tests {
             json!({ "comments": many }),
             json!({ "comments": [comment(&"y".repeat(2001))] }),
             json!({ "comments": [comment("")] }),
+            json!({ "comments": [comment("   ")] }),
             json!({ "comments": [comment("bad\u{1b}[2J")] }),
             json!({ "comments": [comment("tab\there")] }),
             json!({ "comments": [long_file] }),
@@ -254,6 +255,37 @@ mod tests {
             let (s, v) = call(&router, "POST", URI, Some(body.clone())).await;
             assert_eq!(s, StatusCode::BAD_REQUEST, "{body}: {v}");
         }
+    }
+
+    fn request(comments: Vec<(String, String)>) -> ReviewRequest {
+        ReviewRequest {
+            comments: comments
+                .into_iter()
+                .map(|(file, text)| ReviewComment {
+                    file,
+                    line: 1,
+                    side: Side::Add,
+                    text,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn the_limits_are_accepted_exactly_and_refused_one_over() {
+        let one = |file: usize, text: usize| request(vec![("f".repeat(file), "t".repeat(text))]);
+        assert!(validate(&one(300, 2000)).is_ok());
+        assert!(validate(&one(301, 1)).is_err());
+        assert!(validate(&one(1, 2001)).is_err());
+        assert!(validate(&one(1, 0)).is_err());
+        let n = |n: usize| request((0..n).map(|_| ("a.rs".into(), "x".into())).collect());
+        assert!(validate(&n(50)).is_ok());
+        assert!(validate(&n(51)).is_err());
+        assert!(validate(&n(0)).is_err());
+        // Whitespace only is no comment; the limit counts bytes, not characters.
+        assert!(validate(&request(vec![("a.rs".into(), "  \n ".into())])).is_err());
+        assert!(validate(&request(vec![("a.rs".into(), "é".repeat(1000))])).is_ok());
+        assert!(validate(&request(vec![("a.rs".into(), "é".repeat(1001))])).is_err());
     }
 
     #[tokio::test]

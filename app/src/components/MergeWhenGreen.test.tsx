@@ -33,6 +33,17 @@ describe("ArmedBanner", () => {
     expect(onCancel).toHaveBeenCalled();
   });
 
+  it("shows the waiting state while checks are running or failing", () => {
+    for (const ci of ["pending", "failure"] as const) {
+      const { getByRole } = render(<ArmedBanner method="squash" merging={false} disabled={false} ci={ci} onCancel={vi.fn()} />);
+      expect(getByRole("status").textContent).toContain("Waiting for checks · squash");
+      expect(getByRole("status").textContent).not.toContain("Will merge when everything is green");
+      cleanup();
+    }
+    const { getByRole } = render(<ArmedBanner method="squash" merging={false} disabled={false} ci="success" onCancel={vi.fn()} />);
+    expect(getByRole("status").textContent).toContain("Will merge when everything is green");
+  });
+
   it("says it is merging", () => {
     const { getByRole, queryByText } = render(<ArmedBanner method="merge" merging disabled={false} onCancel={vi.fn()} />);
     expect(getByRole("status").textContent).toContain("Merging now");

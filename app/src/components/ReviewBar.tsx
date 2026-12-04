@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { t, tn } from "../i18n";
 import { toSendable, type DraftView } from "../reviewDrafts";
 import { Button, IconButton } from "./ui";
@@ -59,6 +59,19 @@ export function DraftCard({ draft, onRemove }: { draft: DraftView; onRemove: (id
   );
 }
 
+/** Most comments the daemon takes in one message. */
+const MAX_PER_SEND = 50;
+
+/** What went wrong, in words the person can act on; the daemon's own text for anything else. */
+function sendError(e: unknown, count: number): string {
+  if (e instanceof ApiError) {
+    if (e.reason === "no-session") return t("No hay un agente en marcha en esta tarea");
+    if (e.reason === "too-large" || e.status === 413) return t("Los comentarios no caben en un solo mensaje: envíalos en dos tandas");
+    if (e.status === 400 && count > MAX_PER_SEND) return t("Son demasiados comentarios para un mensaje: envíalos en dos tandas");
+  }
+  return (e as Error).message;
+}
+
 /** The count of drafts and the button that sends them all, as one message, to the task's agent. */
 export function ReviewBar({ taskKey, drafts, onSent }: { taskKey: string; drafts: DraftView[]; onSent: () => void }) {
   const [sending, setSending] = useState(false);
@@ -71,7 +84,7 @@ export function ReviewBar({ taskKey, drafts, onSent }: { taskKey: string; drafts
       await api.sendReviewComments(taskKey, toSendable(drafts));
       onSent();
     } catch (e) {
-      setError((e as Error).message);
+      setError(sendError(e, drafts.length));
     } finally {
       setSending(false);
     }

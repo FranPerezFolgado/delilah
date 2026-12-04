@@ -11,5 +11,8 @@ export const EN: Record<string, string> = {
   "{n} comentarios sin enviar": "{n} unsent comments",
   "Enviar al agente": "Send to the agent",
   "Enviando…": "Sending…",
+  "No hay un agente en marcha en esta tarea": "There is no agent running on this task",
+  "Los comentarios no caben en un solo mensaje: envíalos en dos tandas": "The comments do not fit in one message: send them in two batches",
+  "Son demasiados comentarios para un mensaje: envíalos en dos tandas": "That is too many comments for one message: send them in two batches",
   "No se pudo enviar: {error}": "Could not send: {error}",
 };

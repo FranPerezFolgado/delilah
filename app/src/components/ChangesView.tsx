@@ -375,6 +375,12 @@ function Diff({
       </div>
       {error && <div className="error changes-error">{error}</div>}
       {text !== null && lines.length === 0 && <div className="muted changes-error">{t("Sin cambios de contenido.")}</div>}
+      {/* A draft whose line left the diff has no row to sit under: keep it visible so it can be removed. */}
+      {review?.drafts
+        .filter((d) => d.file === where && d.stale)
+        .map((d) => (
+          <DraftCard key={d.id} draft={d} onRemove={review.remove} />
+        ))}
       <div className="diff selectable">
         <DiffRows rows={lines} onComment={review ? (_r, side, line) => setWriting({ side, line }) : undefined} commentsAt={commentsAt} />
       </div>

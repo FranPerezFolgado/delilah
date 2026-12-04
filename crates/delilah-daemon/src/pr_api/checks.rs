@@ -190,6 +190,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_failing_rerun_is_502_with_its_reason_and_does_not_refresh() {
+        let snap = snapshot();
+        let err = GhError::Failed {
+            code: Some(1),
+            stderr: "HTTP 500: boom".into(),
+        };
+        let kind = crate::gh::classify(&err).kind().to_string();
+        let fake = FakeGh::new()
+            .on(&["repo", "view"], Ok(REPO_VIEW))
+            .on(&["pr", "list"], Ok(PR_LIST))
+            .on(&["api", "graphql"], Ok(&snap))
+            .on(&["api", "graphql"], Ok(&snap))
+            .with_user("me")
+            .on(&["run", "rerun"], Err(err));
+        let (router, _app, gh, id, _dir) = ready(fake).await;
+        let before = graphql_calls(&gh);
+        let (s, v) = call(&router, "POST", &uri(id), Some(json!({"name": "unit"}))).await;
+        assert_eq!(s, StatusCode::BAD_GATEWAY, "{v}");
+        assert_eq!(v["reason"], kind);
+        assert_eq!(reruns(&gh).len(), 1);
+        assert_eq!(
+            graphql_calls(&gh),
+            before,
+            "no refresh after a failed rerun"
+        );
+    }
+
+    fn graphql_calls(gh: &FakeGh) -> usize {
+        gh.calls()
+            .iter()
+            .filter(|c| c.starts_with(&["api".to_string(), "graphql".to_string()]))
+            .count()
+    }
+
+    #[tokio::test]
     async fn rerun_refuses_what_is_not_rerunnable() {
         let (router, _app, gh, id, _dir) = ready(gh(None)).await;
         for name in ["lint", "e2e", "missing"] {
