@@ -269,7 +269,12 @@ async fn run_check(app: &AppState, key: &TaskKey, force: bool, guard: CheckGuard
     // Autofix looks at what this check saw, once the next check may start.
     drop(guard);
     let (app, key) = (app.clone(), key.clone());
-    tokio::spawn(async move { crate::autofix::evaluate(&app, &key).await });
+    tokio::spawn(async move {
+        crate::autofix::evaluate(&app, &key).await;
+        // What a person armed, now that the check is free to run again (the merge it
+        // may do is followed by a forced one).
+        crate::pr_api::armed::evaluate(&app, &key).await;
+    });
     fresh
 }
 
@@ -1165,5 +1170,58 @@ mod tests {
         check_task(&app, &key, false).await;
         assert_ne!(status(&app, &key).await, delilah_core::TaskStatus::Done);
         assert!(app.store.workspace(&key).await.unwrap().is_some());
+    }
+
+    /// Only a person arms merge-when-green (spec 025, SC-005): the PR loop, autopilot and
+    /// CI auto-fix never touch the arm.
+    #[test]
+    fn the_loop_autopilot_and_autofix_never_write_the_arm() {
+        let needle = concat!("when", "_green");
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for dir in ["pr_loop", "autopilot", "autofix"] {
+            for entry in std::fs::read_dir(src.join(dir)).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    // The code, not its tests (this module's own use the setter).
+                    let code = text.split("#[cfg(test)]\nmod tests {").next().unwrap();
+                    assert!(!code.contains(needle), "{} touches the arm", path.display());
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_check_and_an_autofix_pass_leave_an_armed_pr_as_it_was() {
+        use crate::gh::fake::ci_snapshot;
+        use crate::store_prs::{ArmState, MergeWhenGreen};
+
+        let failing = ci_snapshot("OPEN", "abc", "FAILURE");
+        let fake = Arc::new(
+            FakeGh::new()
+                .on(&["repo", "view"], Ok(REPO_VIEW))
+                .on(&["pr", "list"], Ok(crate::gh::fake::PR_LIST))
+                .on(&["api", "graphql"], Ok(&failing))
+                .with_user("me"),
+        );
+        let (app, key, _dir) = task_with_workspace(fake, Some(SpecPhase::Implement)).await;
+        check_task(&app, &key, true).await;
+        let id = app.store.prs_of(&key).await.unwrap()[0].id;
+        let arm = MergeWhenGreen {
+            method: crate::pr_types::MergeMethod::Squash,
+            armed_at: "2026-12-03T10:00:00+00:00".into(),
+            state: ArmState::Waiting,
+            dropped: None,
+            merging_at: None,
+            head: String::new(),
+            armed_by: String::new(),
+        };
+        app.store
+            .set_merge_when_green(id, Some(&arm))
+            .await
+            .unwrap();
+        check_task(&app, &key, true).await;
+        crate::autofix::evaluate(&app, &key).await;
+        assert_eq!(app.store.get_merge_when_green(id).await.unwrap(), Some(arm));
     }
 }

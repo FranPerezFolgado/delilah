@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, taskKind, type BaseStatus, type MergeMethod, type PrAutofix, type PrCheck, type PullRequest, type Task, type TaskPrs } from "../api";
+import { api, ApiError, taskKind, type BaseStatus, type MergeMethod, type PrAutofix, type PullRequest, type Task, type TaskPrs } from "../api";
 import { on } from "../live";
 import { openExternal } from "../platform";
 import { PR_CI, REVIEWS } from "./PrBadge";
 import { t } from "../i18n";
 import { relativeTime } from "../time";
 import { AutofixControl } from "./AutofixControl";
+import { ChecksBlock } from "./ChecksBlock";
+import { ArmedBanner, droppedText, MergeWhenGreenButton, METHODS } from "./MergeWhenGreen";
 import { OpenPrDialog } from "./OpenPrDialog";
 import { Button, ConfirmDialog, Notice, PrChip, pushToast, useDismissal } from "./ui";
 import "./PrView.css";
@@ -32,35 +34,7 @@ const HEADLINES: Record<string, string> = {
 
 const BLOCKING = new Set(["missing", "signed-out", "no-access", "unsupported-remote"]);
 
-const METHODS: Record<MergeMethod, string> = {
-  merge: "merge commit",
-  squash: "squash",
-  rebase: "rebase",
-};
-
 const NO_METHODS = "No se pudo saber qué métodos de fusión permite el repositorio";
-
-const CHECK_STATE: Record<PrCheck["outcome"], string> = {
-  pending: "en curso",
-  success: "correcto",
-  failure: "falló",
-  neutral: "omitido",
-};
-
-/** «1 min 12 s», «8 s». */
-function duration(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000));
-  const m = Math.floor(total / 60);
-  return m > 0 ? t("{m} min {s} s", { m, s: total % 60 }) : t("{s} s", { s: total });
-}
-
-/** How long a check took, or has been running; null when the host gave no start time. */
-function checkTime(c: PrCheck): string | null {
-  if (!c.started_at) return null;
-  const start = Date.parse(c.started_at);
-  if (c.finished_at) return duration(Date.parse(c.finished_at) - start);
-  return c.outcome === "pending" ? duration(Date.now() - start) : null;
-}
 
 // Why "Abrir PR" is disabled, by the reason the daemon gives.
 const CANNOT: Record<string, string> = {
@@ -75,8 +49,6 @@ const STOP_REASON: Record<string, string> = {
   "no-push": "el agente no subió ningún cambio",
   "no-session": "no hay sesión del agente",
 };
-
-const OUTCOME_CLASS = { pending: "c-wait", success: "c-done", failure: "c-err", neutral: "c-mut" } as const;
 
 /** The PR tab: the task's PRs with their checks and review, and the means to link one by URL. */
 export function PrView({ owner, task, onTaskChanged, onOpenTerminal }: { owner: string; task?: Task | null; onTaskChanged?: () => void; onOpenTerminal?: () => void }) {
@@ -169,6 +141,21 @@ export function PrView({ owner, task, onTaskChanged, onOpenTerminal }: { owner: 
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const arm = async (pr: PullRequest, method: MergeMethod) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.armMergeWhenGreen(owner, pr.id, method);
+      // Green already: the daemon merged at once.
+      if (updated.snapshot?.state === "merged") pushToast({ text: t("PR #{n} fusionada", { n: pr.number }) });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      load();
       setBusy(false);
     }
   };
@@ -310,6 +297,9 @@ export function PrView({ owner, task, onTaskChanged, onOpenTerminal }: { owner: 
               onRetryAutofix={() => setAutofixMode(() => api.setAutofix(owner, "retry", undefined, pr.id))}
               onUnlink={() => run(() => api.unlinkPr(owner, pr.id))}
               onMerge={(method) => merge(pr, method)}
+              onArm={(method) => arm(pr, method)}
+              onDisarm={() => run(() => api.disarmMergeWhenGreen(owner, pr.id))}
+              onRerun={(name) => api.rerunCheck(owner, pr.id, name).then(load)}
               readyHint={isParent && !!task?.subtask_progress?.ready}
               onReady={() => run(() => api.markReady(owner, pr.id))}
             />
@@ -371,6 +361,9 @@ function PrCard({
   onRetryAutofix,
   onUnlink,
   onMerge,
+  onArm,
+  onDisarm,
+  onRerun,
   readyHint,
   onReady,
 }: {
@@ -381,6 +374,9 @@ function PrCard({
   onRetryAutofix: () => void;
   onUnlink: () => void;
   onMerge: (method: MergeMethod) => void;
+  onArm: (method: MergeMethod) => void;
+  onDisarm: () => void;
+  onRerun: (name: string) => Promise<unknown>;
   /** A parent task whose subtasks are all merged: a draft PR can go ready. */
   readyHint: boolean;
   onReady: () => void;
@@ -404,6 +400,11 @@ function PrCard({
           : t("Los checks aún no han terminado correctamente")
         : null;
   const replaced = pr.replaced_by != null;
+  const mwg = pr.merge_when_green;
+  const armed = mwg && !mwg.dropped ? mwg : null;
+  const dropped = mwg?.dropped ? droppedText(mwg.dropped.reason) : null;
+  // Only an open, non-draft PR with checks to wait for; one without checks can just merge.
+  const canArm = !armed && s?.state === "open" && !s.draft && s.checks.length > 0;
   const comments = s?.review_comments ?? [];
   const failedChecks = (s?.checks ?? []).filter((c) => c.outcome === "failure").map((c) => c.name);
   return (
@@ -468,33 +469,7 @@ function PrCard({
         </div>
       )}
       {pr.error && <div className="c-err pr-meta">{pr.error}</div>}
-      {s && s.checks.length > 0 && (
-        <ul className="pr-checks" role="list" aria-label={t("Checks")}>
-          {s.checks.map((c) => {
-            const time = checkTime(c);
-            return (
-              <li key={c.name}>
-                <span className={`pr-dot pr-ci-${c.outcome}`} data-ci={c.outcome} />
-                {c.url ? (
-                  <a
-                    href={c.url}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      openExternal(c.url!);
-                    }}
-                  >
-                    {c.name}
-                  </a>
-                ) : (
-                  <span>{c.name}</span>
-                )}
-                <span className={`muted ${OUTCOME_CLASS[c.outcome]}`}>{t(CHECK_STATE[c.outcome])}</span>
-                {time && <span className="muted mono">{time}</span>}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {s && <ChecksBlock checks={s.checks} total={s.checks_total} shown={s.checks_shown} onRerun={onRerun} />}
       {comments.length > 0 && (
         <ul className="pr-comments" role="list" aria-label={t("Comentarios de revisión")}>
           {comments.map((c, i) => (
@@ -509,6 +484,8 @@ function PrCard({
           ))}
         </ul>
       )}
+      {armed && <ArmedBanner method={armed.method} merging={armed.state === "merging"} disabled={disabled || armed.state === "merging"} ci={pr.snapshot?.ci} onCancel={onDisarm} />}
+      {dropped && !armed && <div className="muted pr-armed-dropped" role="status">{dropped}</div>}
       <div className="pr-actions">
         <Button variant="secondary" size={28} icon="external" onClick={() => openExternal(pr.url)}>
           {t("Abrir en GitHub")}
@@ -525,6 +502,7 @@ function PrCard({
             >
               {t("Fusionar")}
             </Button>
+            {canArm && s && method && <MergeWhenGreenButton number={pr.number} base={s.base} method={method} disabled={disabled} onArm={onArm} />}
             {blocked ? (
               <span className="muted pr-merge-note">{blocked}</span>
             ) : (

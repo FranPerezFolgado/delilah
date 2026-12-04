@@ -323,7 +323,7 @@ guard stays: every repo with a PR must be clean and its local branch contained
 in the PR's head (so squash and rebase merges pass), else an `archive-blocked`
 item offers a forced archive. The task's local branches are deleted at the
 verified sha, never the parent's and never a remote one. A branch left behind
-raises `archive-partial`, and archiving by hand finishes it. This overrides decision 18's "a checkout never refuses" for the
+raises `archive-partial`, and archiving by hand finishes it. *Amended by 126: a merge made by an armed watcher archives the same way; the merge is still a person's decision.* This overrides decision 18's "a checkout never refuses" for the
 merge archive only.
 
 **32. Repos without a PR never lose work; the merge archive checks every repo
@@ -627,7 +627,7 @@ change touched the same files (and the same merge conflicts).
 runs only on a non-draft open PR with passing checks, with a method the repo allows
 (`snapshot.merge_methods`; none known, no merge), and only if the `gh` account for the host
 is the one the PR tab showed. It never merges on its own (autopilot keeps stopping at the
-draft PR). *Ruled out:* a merge queue or auto-merge.
+draft PR). *Ruled out:* a merge queue or auto-merge. *Amended by 126: a person may arm "Merge when green"; Delilah then merges, but still never on its own initiative.*
 
 **79. Unsigned distribution, with checksums and attestation for trust.** There is no Apple
 Developer account, so the app keeps only its ad-hoc signature and is not notarized. The
@@ -1156,3 +1156,19 @@ creation only; "behind its base" is `base-stale` and a blocked PR is `pr-blocked
 conflict needs git or PR probing outside this spec and overlaps spec E; it is a follow-up.
 
 **125. Which items "Clear notices" may clear (2026-12-04).** `clearable` is "not `NEEDS_YOU`" (`vocab.ts`), and the daemon enforces the same: `POST /inbox/clear` skips, and a single dismiss answers 409 for, every needs-you kind (the blocking ones plus `base-stale`, `failed`, `branch`, `suggest-review`, `handoff`), because they wait on the user. Only notices (e.g. `pr-opened`, `turn-done`) can be cleared; dismissals last only while the cause is listed. *Resolved* (it was a known limit: the daemon used `BLOCKING`).
+
+**126. Merge when green is a Delilah watcher armed only by a person (2026-12-04, spec 025).**
+Amends 78 and 31. "Merge when green" (`PUT/DELETE /tasks/{key}/prs/{id}/merge-when-green`)
+is a watcher inside the daemon (`pr_api/armed.rs`), not `gh pr merge --auto`: GitHub's
+auto-merge needs repo settings and branch protection many repos lack, and Delilah must
+re-check the account, the method and live subtasks. So it merges only while Delilah runs.
+Only a person arms it (the UI; the agent has no route or prompt for it). The arm is pinned
+to the head sha and the `gh` login at arm time: a new commit drops it (`head-changed`), a
+different login drops it (`account-changed`), and the merge passes `--match-head-commit`
+(the manual merge is pinned to the snapshot head too). The merge and the cancel race through
+compare-and-set on the column, so a cancelled arm never merges. The manual route and the
+watcher share one `merge_now`. Line comments on the diff are agent-only: they go to the
+task's session through `forward::send` and are never posted to GitHub as a review.
+*Ruled out:* `gh pr merge --auto`; the agent arming a merge; posting comments to GitHub.
+*Known limits:* the `merge-failed` message is only logged; arms made before the pinning
+(no head or login) skip those two checks; nothing merges while Delilah is closed.

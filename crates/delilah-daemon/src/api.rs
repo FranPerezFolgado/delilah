@@ -5,7 +5,7 @@ use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::Utc;
 use delilah_core::{Event, Task, TaskKey};
@@ -124,6 +124,18 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/tasks/{key}/prs/{id}/merge",
             post(crate::pr_api::merge::merge),
+        )
+        .route(
+            "/api/v1/tasks/{key}/review-comments",
+            post(crate::pr_api::review::send),
+        )
+        .route(
+            "/api/v1/tasks/{key}/prs/{id}/checks/rerun",
+            post(crate::pr_api::checks::rerun),
+        )
+        .route(
+            "/api/v1/tasks/{key}/prs/{id}/merge-when-green",
+            put(crate::pr_api::armed::arm).delete(crate::pr_api::armed::disarm),
         )
         .route(
             "/api/v1/tasks/{key}/prs/{id}/ready",
@@ -1243,6 +1255,18 @@ mod tests {
         let routes = [
             ("POST", "/api/v1/tasks/T-1/reopen", None),
             ("POST", "/api/v1/tasks/T-1/prs/1/merge", None),
+            (
+                "POST",
+                "/api/v1/tasks/T-1/review-comments",
+                Some(json!({ "comments": [] })),
+            ),
+            (
+                "POST",
+                "/api/v1/tasks/T-1/prs/1/checks/rerun",
+                Some(json!({ "name": "build" })),
+            ),
+            ("PUT", "/api/v1/tasks/T-1/prs/1/merge-when-green", None),
+            ("DELETE", "/api/v1/tasks/T-1/prs/1/merge-when-green", None),
             ("GET", "/api/v1/tasks/T-1/setup", None),
             ("GET", "/api/v1/tasks/T-1/setup/log", None),
             ("GET", "/api/v1/tasks/T-1/base-status", None),

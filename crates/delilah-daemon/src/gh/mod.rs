@@ -429,13 +429,26 @@ impl GhClient {
     }
 
     /// Merges the PR at `url` with `method` (`gh pr merge`). Runs outside any repo folder:
-    /// the URL names the PR.
-    pub async fn pr_merge(&self, url: &str, method: MergeMethod) -> Result<(), GhError> {
+    /// the URL names the PR. With `head`, GitHub refuses the merge if the PR's head is no
+    /// longer that commit (`--match-head-commit`).
+    pub async fn pr_merge(
+        &self,
+        url: &str,
+        method: MergeMethod,
+        head: Option<&str>,
+    ) -> Result<(), GhError> {
         // `--` so a URL can never be read as an option.
         if !url.starts_with("https://") {
             return Err(GhError::Parse(format!("`{url}` is not an https URL")));
         }
-        let args = strings(&["pr", "merge", method.flag(), "--", url]);
+        let mut args = strings(&["pr", "merge", method.flag()]);
+        if let Some(head) = head {
+            if head.is_empty() || head.len() > 64 || !head.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Err(GhError::Parse(format!("`{head}` is not a commit sha")));
+            }
+            args.extend(strings(&["--match-head-commit", head]));
+        }
+        args.extend(strings(&["--", url]));
         self.inner.run(None, args, None).await.map(drop)
     }
 
@@ -446,6 +459,41 @@ impl GhClient {
             return Err(GhError::Parse(format!("`{url}` is not an https URL")));
         }
         let args = strings(&["pr", "ready", "--", url]);
+        self.inner.run(None, args, None).await.map(drop)
+    }
+
+    /// Re-runs one GitHub Actions job (`gh run rerun --job <id> -R <host/owner/repo>`).
+    /// The id is a number and the repo is checked, so nothing from a PR reaches an
+    /// argument unvalidated.
+    pub async fn job_rerun(
+        &self,
+        host: &str,
+        owner_repo: &str,
+        job_id: u64,
+    ) -> Result<(), GhError> {
+        let valid = |part: &str| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                && !part.starts_with('-')
+        };
+        let repo_ok = owner_repo
+            .split_once('/')
+            .is_some_and(|(owner, name)| valid(owner) && valid(name));
+        if !valid(host) || !repo_ok {
+            return Err(GhError::Parse(format!(
+                "bad repository `{host}/{owner_repo}`"
+            )));
+        }
+        let args = strings(&[
+            "run",
+            "rerun",
+            "--job",
+            &job_id.to_string(),
+            "-R",
+            &format!("{host}/{owner_repo}"),
+        ]);
         self.inner.run(None, args, None).await.map(drop)
     }
 
@@ -530,12 +578,14 @@ mod tests {
     #[tokio::test]
     async fn pr_merge_takes_only_https_urls_after_a_double_dash() {
         let (fake, gh) = client(FakeGh::new().on(&["pr", "merge"], Ok("")));
-        let bad = gh.pr_merge("--admin", MergeMethod::Merge).await;
+        let bad = gh.pr_merge("--admin", MergeMethod::Merge, None).await;
         assert!(matches!(bad, Err(GhError::Parse(_))));
         assert!(fake.calls().is_empty());
-        gh.pr_merge("https://github.com/o/r/pull/7", MergeMethod::Squash)
-            .await
-            .unwrap();
+        let url = "https://github.com/o/r/pull/7";
+        let odd = gh.pr_merge(url, MergeMethod::Squash, Some("--x")).await;
+        assert!(matches!(odd, Err(GhError::Parse(_))));
+        assert!(fake.calls().is_empty());
+        gh.pr_merge(url, MergeMethod::Squash, None).await.unwrap();
         assert_eq!(
             fake.calls()[0],
             [
@@ -545,6 +595,45 @@ mod tests {
                 "--",
                 "https://github.com/o/r/pull/7"
             ]
+        );
+    }
+
+    #[tokio::test]
+    async fn pr_merge_can_pin_the_head_commit() {
+        let (fake, gh) = client(FakeGh::new().on(&["pr", "merge"], Ok("")));
+        gh.pr_merge(
+            "https://github.com/o/r/pull/7",
+            MergeMethod::Merge,
+            Some("abc123"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            fake.calls()[0],
+            [
+                "pr",
+                "merge",
+                "--merge",
+                "--match-head-commit",
+                "abc123",
+                "--",
+                "https://github.com/o/r/pull/7"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn job_rerun_runs_the_job_in_its_repo_and_refuses_odd_names() {
+        let (fake, gh) = client(FakeGh::new().on(&["run", "rerun"], Ok("")));
+        for (host, repo) in [("github.com", "--x/y"), ("-h", "o/r"), ("github.com", "o")] {
+            let bad = gh.job_rerun(host, repo, 5).await;
+            assert!(matches!(bad, Err(GhError::Parse(_))), "{host} {repo}");
+        }
+        assert!(fake.calls().is_empty());
+        gh.job_rerun("github.com", "o/r", 123).await.unwrap();
+        assert_eq!(
+            fake.calls()[0],
+            ["run", "rerun", "--job", "123", "-R", "github.com/o/r"]
         );
     }
 
