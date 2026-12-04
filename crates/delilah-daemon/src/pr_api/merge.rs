@@ -37,6 +37,7 @@ struct MergeRequest {
 /// Refusal reasons the merge-when-green watcher also branches on: one definition for the
 /// guard that raises them and the watcher that reads them, so a rename cannot go unseen.
 pub(crate) const REASON_ACCOUNT_CHANGED: &str = "account-changed";
+pub(crate) const REASON_HEAD_CHANGED: &str = "head-changed";
 pub(crate) const REASON_METHOD_NOT_ALLOWED: &str = "method-not-allowed";
 
 /// A 409 the client tells apart by `reason`.
@@ -68,6 +69,7 @@ pub async fn merge(
         &row,
         request.method,
         request.confirm_live_subtasks,
+        None,
     )
     .await?;
 
@@ -90,13 +92,16 @@ pub(crate) struct Merged {
 
 /// The guards of a merge and `gh pr merge`, shared by the route and the merge-when-green
 /// watcher. It does not read the PR again: the caller does (`check_task`), so it can also
-/// emit what changed. `requested_method` of `None` takes the task's default.
+/// emit what changed. `requested_method` of `None` takes the task's default. The merge is
+/// pinned to `pin`, else to the head of the snapshot the guards just read: a commit that
+/// arrives meanwhile is never merged.
 pub(crate) async fn merge_now(
     app: &AppState,
     key: &TaskKey,
     row: &PrRow,
     requested_method: Option<MergeMethod>,
     confirm_live_subtasks: bool,
+    pin: Option<&str>,
 ) -> Result<Merged, ApiError> {
     if !confirm_live_subtasks {
         guard_live_subtasks(app, key).await?;
@@ -121,7 +126,8 @@ pub(crate) async fn merge_now(
     }
     let method = pick_method(app, key, snapshot, requested_method).await?;
 
-    if let Err(e) = app.gh.pr_merge(&row.url, method).await {
+    let head = pin.or(Some(snapshot.head.as_str()).filter(|h| !h.is_empty()));
+    if let Err(e) = app.gh.pr_merge(&row.url, method, head).await {
         let problem = classify(&e);
         return Err(ApiError {
             status: StatusCode::BAD_GATEWAY,
@@ -273,6 +279,8 @@ mod tests {
                 "pr",
                 "merge",
                 "--merge",
+                "--match-head-commit",
+                "abc",
                 "--",
                 "https://github.com/o/r/pull/7"
             ]]

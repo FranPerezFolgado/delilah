@@ -429,13 +429,26 @@ impl GhClient {
     }
 
     /// Merges the PR at `url` with `method` (`gh pr merge`). Runs outside any repo folder:
-    /// the URL names the PR.
-    pub async fn pr_merge(&self, url: &str, method: MergeMethod) -> Result<(), GhError> {
+    /// the URL names the PR. With `head`, GitHub refuses the merge if the PR's head is no
+    /// longer that commit (`--match-head-commit`).
+    pub async fn pr_merge(
+        &self,
+        url: &str,
+        method: MergeMethod,
+        head: Option<&str>,
+    ) -> Result<(), GhError> {
         // `--` so a URL can never be read as an option.
         if !url.starts_with("https://") {
             return Err(GhError::Parse(format!("`{url}` is not an https URL")));
         }
-        let args = strings(&["pr", "merge", method.flag(), "--", url]);
+        let mut args = strings(&["pr", "merge", method.flag()]);
+        if let Some(head) = head {
+            if head.is_empty() || head.len() > 64 || !head.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Err(GhError::Parse(format!("`{head}` is not a commit sha")));
+            }
+            args.extend(strings(&["--match-head-commit", head]));
+        }
+        args.extend(strings(&["--", url]));
         self.inner.run(None, args, None).await.map(drop)
     }
 
@@ -565,18 +578,44 @@ mod tests {
     #[tokio::test]
     async fn pr_merge_takes_only_https_urls_after_a_double_dash() {
         let (fake, gh) = client(FakeGh::new().on(&["pr", "merge"], Ok("")));
-        let bad = gh.pr_merge("--admin", MergeMethod::Merge).await;
+        let bad = gh.pr_merge("--admin", MergeMethod::Merge, None).await;
         assert!(matches!(bad, Err(GhError::Parse(_))));
         assert!(fake.calls().is_empty());
-        gh.pr_merge("https://github.com/o/r/pull/7", MergeMethod::Squash)
-            .await
-            .unwrap();
+        let url = "https://github.com/o/r/pull/7";
+        let odd = gh.pr_merge(url, MergeMethod::Squash, Some("--x")).await;
+        assert!(matches!(odd, Err(GhError::Parse(_))));
+        assert!(fake.calls().is_empty());
+        gh.pr_merge(url, MergeMethod::Squash, None).await.unwrap();
         assert_eq!(
             fake.calls()[0],
             [
                 "pr",
                 "merge",
                 "--squash",
+                "--",
+                "https://github.com/o/r/pull/7"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn pr_merge_can_pin_the_head_commit() {
+        let (fake, gh) = client(FakeGh::new().on(&["pr", "merge"], Ok("")));
+        gh.pr_merge(
+            "https://github.com/o/r/pull/7",
+            MergeMethod::Merge,
+            Some("abc123"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            fake.calls()[0],
+            [
+                "pr",
+                "merge",
+                "--merge",
+                "--match-head-commit",
+                "abc123",
                 "--",
                 "https://github.com/o/r/pull/7"
             ]

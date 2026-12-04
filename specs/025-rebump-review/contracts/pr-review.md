@@ -8,3 +8,7 @@
 | DELETE same path | none | `PrView` | none |
 
 `PrView` adds `merge_when_green: {method, armed_at, state, dropped}|null`; checks add `rerunnable`, `detail`; snapshot adds `checks_total`, `checks_shown`. All new fields optional for old clients. SSE: `Topic::Prs` after every change.
+
+## Merge-when-green: `dropped.reason` values
+
+`closed`, `merged`, `draft`, `changes-requested`, `account-changed` (the gh login on the PR's host is no longer the one signed in when the arm was made), `head-changed` (the PR head is no longer the commit that was armed; re-arm to merge the new one), `method-not-allowed`, `merge-failed`, `cancelled`. The unattended merge is pinned with `gh pr merge --match-head-commit <armed head>`.

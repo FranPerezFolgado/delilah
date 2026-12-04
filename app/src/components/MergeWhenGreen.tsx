@@ -17,6 +17,7 @@ const DROPPED: Record<string, string> = {
   "changes-requested": "Una revisión pidió cambios: la fusión automática se canceló",
   "account-changed": "La cuenta de gh cambió: la fusión automática se canceló",
   "method-not-allowed": "El repositorio ya no permite ese método: la fusión automática se canceló",
+  "head-changed": "Se detuvo: llegó un commit nuevo",
   "merge-failed": "La fusión automática falló y se canceló",
 };
 

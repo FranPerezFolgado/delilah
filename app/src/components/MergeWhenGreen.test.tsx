@@ -42,10 +42,11 @@ describe("ArmedBanner", () => {
 
 describe("droppedText", () => {
   it("explains each reason and ignores a cancel", () => {
-    for (const r of ["closed", "merged", "draft", "changes-requested", "account-changed", "method-not-allowed", "merge-failed"]) {
+    for (const r of ["closed", "merged", "draft", "changes-requested", "account-changed", "head-changed", "method-not-allowed", "merge-failed"]) {
       expect(droppedText(r)).toBeTruthy();
     }
     expect(droppedText("cancelled")).toBeNull();
     expect(droppedText("something-new")).toBeTruthy();
+    expect(droppedText("head-changed")).not.toBe(droppedText("something-new"));
   });
 });

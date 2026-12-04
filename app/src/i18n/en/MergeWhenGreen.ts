@@ -11,6 +11,7 @@ export const EN: Record<string, string> = {
   "Una revisión pidió cambios: la fusión automática se canceló": "A review asked for changes: the automatic merge was cancelled",
   "La cuenta de gh cambió: la fusión automática se canceló": "The gh account changed: the automatic merge was cancelled",
   "El repositorio ya no permite ese método: la fusión automática se canceló": "The repository no longer allows that method: the automatic merge was cancelled",
+  "Se detuvo: llegó un commit nuevo": "Stopped: a new commit arrived",
   "La fusión automática falló y se canceló": "The automatic merge failed and was cancelled",
   "La fusión automática se canceló": "The automatic merge was cancelled",
 };

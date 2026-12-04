@@ -487,6 +487,8 @@ mod tests {
             state: ArmState::Waiting,
             dropped: None,
             merging_at: None,
+            head: String::new(),
+            armed_by: String::new(),
         };
         app.store
             .set_merge_when_green(id, Some(&arm))

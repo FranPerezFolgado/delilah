@@ -50,6 +50,13 @@ pub(crate) struct MergeWhenGreen {
     /// When the watcher moved it to `merging`; a stale one is retried (spec 025 D3b).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merging_at: Option<String>,
+    /// The PR head the person armed on; the merge is pinned to it and the arm is dropped
+    /// when the head moves. Empty on arms stored before it existed.
+    #[serde(default)]
+    pub head: String,
+    /// The gh login signed in when the arm was made; empty on older arms.
+    #[serde(default)]
+    pub armed_by: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,7 +69,7 @@ pub(crate) enum ArmState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ArmDropped {
     /// `closed`, `merged`, `draft`, `changes-requested`, `account-changed`,
-    /// `method-not-allowed`, `merge-failed` or `cancelled`.
+    /// `head-changed`, `method-not-allowed`, `merge-failed` or `cancelled`.
     pub reason: String,
     pub at: String,
 }
@@ -368,10 +375,33 @@ impl Store {
         let done = sqlx::query(
             "UPDATE pull_requests
              SET merge_when_green = json_set(merge_when_green, '$.state', 'merging', '$.merging_at', ?)
-             WHERE id = ? AND json_extract(merge_when_green, '$.state') = 'waiting'",
+             WHERE id = ? AND json_extract(merge_when_green, '$.state') = 'waiting'
+               AND json_extract(merge_when_green, '$.dropped') IS NULL",
         )
         .bind(Utc::now().to_rfc3339())
         .bind(pr_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Compare-and-set a `merging` seen at `merging_at` back to `waiting` (an abandoned
+    /// merge being retried). Only for an arm that is still not dropped and still has the
+    /// same stamp, so a cancel in between is never written over.
+    pub(crate) async fn cas_merge_when_green_reset_stale(
+        &self,
+        pr_id: i64,
+        merging_at: &str,
+    ) -> Result<bool, StoreError> {
+        let done = sqlx::query(
+            "UPDATE pull_requests
+             SET merge_when_green = json_remove(json_set(merge_when_green, '$.state', 'waiting'), '$.merging_at')
+             WHERE id = ? AND json_extract(merge_when_green, '$.state') = 'merging'
+               AND json_extract(merge_when_green, '$.merging_at') = ?
+               AND json_extract(merge_when_green, '$.dropped') IS NULL",
+        )
+        .bind(pr_id)
+        .bind(merging_at)
         .execute(&self.pool)
         .await?;
         Ok(done.rows_affected() == 1)
@@ -1603,6 +1633,8 @@ mod tests {
             state: ArmState::Waiting,
             dropped: None,
             merging_at: None,
+            head: String::new(),
+            armed_by: String::new(),
         }
     }
 

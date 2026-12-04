@@ -16,8 +16,8 @@ use serde::Deserialize;
 use super::dto::{PrView, TaskContext};
 use super::known_task;
 use super::merge::{
-    REASON_ACCOUNT_CHANGED, REASON_METHOD_NOT_ALLOWED, guard_account, guard_live_subtasks,
-    merge_now, pick_method,
+    REASON_ACCOUNT_CHANGED, REASON_HEAD_CHANGED, REASON_METHOD_NOT_ALLOWED, guard_account,
+    guard_live_subtasks, merge_now, pick_method,
 };
 use crate::api::ApiError;
 use crate::events::Topic;
@@ -99,7 +99,7 @@ pub async fn arm(
 
     if rollup == Rollup::Success {
         // Nothing to wait for: merge now (scenario 6).
-        merge_now(&app, &key, &row, Some(method), false).await?;
+        merge_now(&app, &key, &row, Some(method), false, None).await?;
         app.store.set_merge_when_green(id, None).await?;
         pr_loop::check_task(&app, &key, true).await;
         app.emit(Topic::Prs);
@@ -111,6 +111,9 @@ pub async fn arm(
             state: ArmState::Waiting,
             dropped: None,
             merging_at: None,
+            head: snapshot.head.clone(),
+            // `guard_account` just asked `gh`, so the cache holds who is signed in now.
+            armed_by: app.gh.cached_user(&row.host).unwrap_or_default(),
         };
         app.store.set_merge_when_green(id, Some(&arm)).await?;
         app.emit(Topic::Prs);
@@ -196,7 +199,7 @@ async fn evaluate_armed(app: &AppState, key: &TaskKey) {
 }
 
 /// One armed PR; whether it was merged.
-async fn evaluate_one(app: &AppState, key: &TaskKey, row: &PrRow, mut arm: MergeWhenGreen) -> bool {
+async fn evaluate_one(app: &AppState, key: &TaskKey, row: &PrRow, arm: MergeWhenGreen) -> bool {
     let Some(snapshot) = &row.snapshot else {
         return false;
     };
@@ -215,6 +218,12 @@ async fn evaluate_one(app: &AppState, key: &TaskKey, row: &PrRow, mut arm: Merge
         app.emit(Topic::Prs);
         return false;
     }
+    // A commit arrived since the person armed: the green was for another head.
+    if !arm.head.is_empty() && snapshot.head != arm.head {
+        drop_arm(app, row.id, arm, REASON_HEAD_CHANGED).await;
+        app.emit(Topic::Prs);
+        return false;
+    }
     // Failing or running checks: keep waiting (the CI-failed notice is the loop's).
     if prs::ci_outcome(&snapshot.checks) != Rollup::Success {
         return false;
@@ -224,17 +233,26 @@ async fn evaluate_one(app: &AppState, key: &TaskKey, row: &PrRow, mut arm: Merge
             return false;
         }
         // Left behind by a daemon that died between the swap and `gh`: wait again, then
-        // take it through the swap like any other.
-        arm.state = ArmState::Waiting;
-        arm.merging_at = None;
-        if app
+        // take it through the swap like any other. A swap, so a cancel in between stands.
+        let seen = arm.merging_at.clone().unwrap_or_default();
+        match app
             .store
-            .set_merge_when_green(row.id, Some(&arm))
+            .cas_merge_when_green_reset_stale(row.id, &seen)
             .await
-            .is_err()
         {
-            return false;
+            Ok(true) => {}
+            _ => return false,
         }
+    }
+    // Who is signed in must still be who armed it (the process-wide cache may have been
+    // refreshed by any other call since).
+    if !arm.armed_by.is_empty()
+        && let Ok(now) = app.gh.user_fresh(&row.host).await
+        && now != arm.armed_by
+    {
+        drop_arm(app, row.id, arm, REASON_ACCOUNT_CHANGED).await;
+        app.emit(Topic::Prs);
+        return false;
     }
     match app
         .store
@@ -242,14 +260,15 @@ async fn evaluate_one(app: &AppState, key: &TaskKey, row: &PrRow, mut arm: Merge
         .await
     {
         Ok(true) => {}
-        // Another evaluation has it, or the arm is gone.
+        // Another evaluation has it, the arm is gone or it was cancelled.
         Ok(false) => return false,
         Err(e) => {
             tracing::warn!(pr = row.id, "merge-when-green swap: {e}");
             return false;
         }
     }
-    match merge_now(app, key, row, Some(arm.method), false).await {
+    let pin = Some(arm.head.as_str()).filter(|h| !h.is_empty());
+    match merge_now(app, key, row, Some(arm.method), false, pin).await {
         Ok(_) => {
             if let Err(e) = app.store.set_merge_when_green(row.id, None).await {
                 tracing::warn!(pr = row.id, "cannot clear the merge-when-green: {e}");
@@ -270,9 +289,16 @@ async fn evaluate_one(app: &AppState, key: &TaskKey, row: &PrRow, mut arm: Merge
             );
             // `gh` may have refused because someone merged it first: look again.
             pr_loop::check_task(app, key, true).await;
-            let now_merged = match app.store.pr(row.id).await {
-                Ok(Some(r)) => r.snapshot.is_some_and(|s| s.state == PrState::Merged),
-                _ => false,
+            let (now_merged, head_moved) = match app.store.pr(row.id).await {
+                Ok(Some(r)) => r.snapshot.map_or((false, false), |s| {
+                    (s.state == PrState::Merged, pin.is_some_and(|h| s.head != h))
+                }),
+                _ => (false, false),
+            };
+            let reason = if head_moved {
+                REASON_HEAD_CHANGED
+            } else {
+                reason
             };
             let mut stored = app
                 .store
@@ -366,6 +392,8 @@ mod tests {
             state: ArmState::Waiting,
             dropped: None,
             merging_at: None,
+            head: String::new(),
+            armed_by: String::new(),
         }
     }
 
@@ -701,6 +729,155 @@ mod tests {
         evaluate(&app, &key()).await;
         assert_eq!(merges(&gh), 1);
         assert!(stored(&app, id).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn arming_stores_the_head_and_the_account_and_the_merge_is_pinned() {
+        let merged = ci_snapshot("MERGED", "abc", "SUCCESS");
+        let r = running();
+        let (router, app, gh, id, _dir) = ready(fake_gh(&r, &r)).await;
+        let (s, v) = call(&router, "PUT", &uri(id), None).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let arm = stored(&app, id).await.unwrap();
+        assert_eq!((arm.head.as_str(), arm.armed_by.as_str()), ("abc", "me"));
+        assert!(v["merge_when_green"].get("head").is_none());
+
+        let (_router, app, gh2, id, _dir) = ready(fake_gh(&green(), &merged)).await;
+        let mut arm = waiting(MergeMethod::Squash);
+        arm.head = "abc".into();
+        app.store
+            .set_merge_when_green(id, Some(&arm))
+            .await
+            .unwrap();
+        evaluate(&app, &key()).await;
+        let call = gh2
+            .calls()
+            .into_iter()
+            .find(|c| c.starts_with(&["pr".to_string(), "merge".to_string()]))
+            .unwrap();
+        assert!(
+            call.join(" ").contains("--match-head-commit abc"),
+            "{call:?}"
+        );
+        let _ = gh;
+    }
+
+    #[tokio::test]
+    async fn a_new_head_drops_the_arm_and_never_merges() {
+        let (_router, app, gh, id, _dir) = ready(fake_gh(&green(), &green())).await;
+        let mut arm = waiting(MergeMethod::Squash);
+        arm.head = "old".into();
+        app.store
+            .set_merge_when_green(id, Some(&arm))
+            .await
+            .unwrap();
+        evaluate(&app, &key()).await;
+        assert_eq!(
+            stored(&app, id).await.unwrap().dropped.unwrap().reason,
+            "head-changed"
+        );
+        assert_eq!(merges(&gh), 0);
+    }
+
+    #[tokio::test]
+    async fn a_rejected_pinned_merge_on_a_moved_head_is_head_changed() {
+        let moved = ci_snapshot("OPEN", "def", "SUCCESS");
+        let fake = FakeGh::new()
+            .on(&["repo", "view"], Ok(REPO_VIEW))
+            .on(&["pr", "list"], Ok(PR_LIST))
+            .on(&["api", "graphql"], Ok(&green()))
+            .on(&["api", "graphql"], Ok(&moved))
+            .with_user("me")
+            .on(
+                &["pr", "merge"],
+                Err(GhError::Failed {
+                    code: Some(1),
+                    stderr: "head branch was modified".into(),
+                }),
+            );
+        let (_router, app, gh, id, _dir) = ready(fake).await;
+        let mut arm = waiting(MergeMethod::Squash);
+        arm.head = "abc".into();
+        app.store
+            .set_merge_when_green(id, Some(&arm))
+            .await
+            .unwrap();
+        evaluate(&app, &key()).await;
+        assert_eq!(
+            stored(&app, id).await.unwrap().dropped.unwrap().reason,
+            "head-changed"
+        );
+        assert_eq!(merges(&gh), 1);
+    }
+
+    #[tokio::test]
+    async fn the_account_that_armed_must_still_be_signed_in_whatever_the_cache_says() {
+        let g = green();
+        let (_router, app, gh, id, _dir) =
+            ready(fake_gh(&g, &g).on(&["api", "user"], Ok("other\n"))).await;
+        let mut arm = waiting(MergeMethod::Squash);
+        arm.armed_by = "me".into();
+        app.store
+            .set_merge_when_green(id, Some(&arm))
+            .await
+            .unwrap();
+        // Another refusal path refreshes the cache to the new account.
+        let host = app.store.pr(id).await.unwrap().unwrap().host;
+        assert_eq!(app.gh.user_fresh(&host).await.unwrap(), "other");
+        evaluate(&app, &key()).await;
+        assert_eq!(
+            stored(&app, id).await.unwrap().dropped.unwrap().reason,
+            "account-changed"
+        );
+        assert_eq!(merges(&gh), 0);
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_arm_never_moves_to_merging_even_for_a_stale_evaluation() {
+        let (_router, app, gh, id, _dir) = ready(fake_gh(&green(), &green())).await;
+        arm_it(&app, id).await;
+        let row = app.store.pr(id).await.unwrap().unwrap();
+        let seen = stored(&app, id).await.unwrap();
+        // The person cancels after the evaluation read the arm.
+        let (s, _) = call(&_router, "DELETE", &uri(id), None).await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(!evaluate_one(&app, &key(), &row, seen).await);
+        assert_eq!(merges(&gh), 0);
+        let arm = stored(&app, id).await.unwrap();
+        assert_eq!(arm.state, ArmState::Waiting);
+        assert_eq!(arm.dropped.unwrap().reason, "cancelled");
+        assert!(
+            !app.store
+                .cas_merge_when_green_waiting_to_merging(id)
+                .await
+                .unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn resetting_a_stale_merging_never_resurrects_a_cancelled_arm() {
+        let (_router, app, gh, id, _dir) = ready(fake_gh(&green(), &green())).await;
+        let mut stale_arm = waiting(MergeMethod::Squash);
+        stale_arm.state = ArmState::Merging;
+        stale_arm.merging_at = Some((Utc::now() - chrono::Duration::seconds(300)).to_rfc3339());
+        app.store
+            .set_merge_when_green(id, Some(&stale_arm))
+            .await
+            .unwrap();
+        let row = app.store.pr(id).await.unwrap().unwrap();
+        // Cancelled (stale merging is cancellable) after the evaluation read it.
+        let mut cancelled = stale_arm.clone();
+        cancelled.dropped = Some(ArmDropped {
+            reason: "cancelled".into(),
+            at: Utc::now().to_rfc3339(),
+        });
+        app.store
+            .set_merge_when_green(id, Some(&cancelled))
+            .await
+            .unwrap();
+        assert!(!evaluate_one(&app, &key(), &row, stale_arm).await);
+        assert_eq!(stored(&app, id).await.unwrap(), cancelled);
+        assert_eq!(merges(&gh), 0);
     }
 
     #[tokio::test]

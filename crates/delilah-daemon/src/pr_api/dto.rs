@@ -440,6 +440,8 @@ mod tests {
             state: ArmState::Waiting,
             dropped: None,
             merging_at: Some("internal".into()),
+            head: "deadbeef".into(),
+            armed_by: "me".into(),
         };
         let v = serde_json::to_value(PrView::from(&row).armed(Some(&arm))).unwrap();
         let check = &v["snapshot"]["checks"][0];
@@ -568,6 +570,8 @@ mod tests {
             state: ArmState::Waiting,
             dropped: None,
             merging_at: None,
+            head: String::new(),
+            armed_by: String::new(),
         };
         assert!(
             app.store
