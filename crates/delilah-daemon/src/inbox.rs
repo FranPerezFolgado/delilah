@@ -412,7 +412,7 @@ fn item_id(i: &InboxItem) -> String {
 }
 
 /// `POST /inbox/{id}/dismiss`: removes one item. 404 if it is not listed, 409 if it
-/// blocks an agent or belongs to a project (not a task). A repeat is 204. The notice behind
+/// waits on the user (needs-you kinds) or belongs to a project (not a task). A repeat is 204. The notice behind
 /// an aviso stays open, so `/inbox/restore` brings the item back.
 pub async fn dismiss(
     State(app): State<AppState>,
@@ -423,9 +423,9 @@ pub async fn dismiss(
         .iter()
         .find(|i| i.id == id)
         .ok_or_else(|| ApiError::not_found(format!("there is no inbox item {id}")))?;
-    if item.kind.is_blocking() {
+    if item.kind.needs_you() {
         return Err(ApiError::conflict(
-            "this item waits on you; answer it instead of removing it",
+            "this item waits on you; deal with it instead of removing it",
         ));
     }
     if crate::store_sessions::project_of(&item.task).is_some() {
@@ -438,13 +438,13 @@ pub async fn dismiss(
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
-/// `POST /inbox/clear`: dismisses every non-blocking item shown, answers their ids.
+/// `POST /inbox/clear`: dismisses every item shown that does not wait on the user, answers their ids.
 pub async fn clear(State(app): State<AppState>) -> Result<Json<Value>, ApiError> {
     let dismissed = app.store.dismissed().await?;
     let items: Vec<_> = collect(&app)
         .await?
         .into_iter()
-        .filter(|i| !i.kind.is_blocking() && !dismissed.contains(&i.id))
+        .filter(|i| !i.kind.needs_you() && !dismissed.contains(&i.id))
         .collect();
     let pairs: Vec<_> = items
         .iter()
@@ -1300,18 +1300,33 @@ mod tests {
         let ids: Vec<String> = serde_json::from_value(body["ids"].clone()).unwrap();
         let expected: Vec<_> = before
             .iter()
-            .filter(|i| !i.kind.is_blocking())
+            .filter(|i| !i.kind.needs_you())
             .map(|i| i.id.clone())
             .collect();
         assert!(!expected.is_empty());
         assert_eq!(ids.len(), expected.len());
         assert!(expected.iter().all(|e| ids.contains(e)));
         let after = items_of(&app).await;
-        assert!(after.iter().all(|i| i.kind.is_blocking()), "{after:?}");
+        assert!(after.iter().all(|i| i.kind.needs_you()), "{after:?}");
         assert!(after.iter().any(|i| i.kind == ItemKind::Question));
         // Nothing new to clear the second time.
         let (_, body) = post_json(&app, "/api/v1/inbox/clear", None).await;
         assert_eq!(body["ids"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn clear_leaves_needs_you_items_that_are_not_blocking() {
+        let app = app_with_a_question_and_a_failure().await;
+        let failed = items_of(&app)
+            .await
+            .into_iter()
+            .find(|i| i.kind == ItemKind::Failed)
+            .unwrap();
+        assert!(failed.kind.needs_you() && !failed.kind.is_blocking());
+        let (_, body) = post_json(&app, "/api/v1/inbox/clear", None).await;
+        let ids: Vec<String> = serde_json::from_value(body["ids"].clone()).unwrap();
+        assert!(!ids.contains(&failed.id), "{ids:?}");
+        assert!(items_of(&app).await.iter().any(|i| i.id == failed.id));
     }
 
     #[tokio::test]
@@ -1356,12 +1371,12 @@ mod tests {
         assert!(f.kind.needs_you(), "a failed task needs you (FR-001)");
         let uri = format!("/api/v1/inbox/{}/dismiss", enc(&f.id));
         let (status, _) = post_json(&app, &uri, None).await;
-        assert_eq!(status, 204);
+        assert_eq!(status, 409);
         assert!(
             items_of(&app)
                 .await
                 .iter()
-                .all(|i| i.kind != ItemKind::Failed)
+                .any(|i| i.kind == ItemKind::Failed)
         );
     }
 
