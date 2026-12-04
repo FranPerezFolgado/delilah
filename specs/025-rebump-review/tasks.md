@@ -30,7 +30,7 @@ Daemon crate path shorthand: `D=crates/delilah-daemon`; UI shorthand: `A=app/src
 - [X] T010 [P] [US1] Failing vitest in `A/components/DiffRows.test.tsx` that markup is byte-identical without the new props (ToolCard regression), then add optional `onComment` / `commentsAt` hooks and the keyboard-reachable `<button aria-label="Comentar línea N">` in `A/components/DiffRows.tsx`.
 - [X] T011 [US1] Create `A/components/ReviewBar.tsx` (comment box with ⌘↵/Esc, draft card with remove, bar "N comentarios sin enviar" / "Sin comentarios", "Enviar al agente" with error display keeping drafts) and wire it in `A/components/ChangesView.tsx`; styles with tokens only in `A/components/PrView.css` or a sibling css.
 - [X] T012 [P] [US1] Add Spanish-key/English-pair strings in `A/i18n/en/` for every new string of US1 (spec 019 glossary).
-- [ ] T013 [US1] Playwright scenario in `app/e2e/pr.spec.ts`: five comments, reload keeps them, send posts one request, drafts cleared; failure keeps drafts.
+- [X] T013 [US1] Playwright scenario in `app/e2e/pr.spec.ts`: five comments, reload keeps them, send posts one request, drafts cleared; failure keeps drafts.
 
 ## Phase 4: User Story 2 — Checks and retry (P2)
 
@@ -41,7 +41,7 @@ Daemon crate path shorthand: `D=crates/delilah-daemon`; UI shorthand: `A=app/src
 - [X] T015 [US2] Implement `D/src/pr_api/checks.rs` (+ `rerunnable`/`detail`/`checks_shown` in the view builder in `dto.rs`), register the route in `D/src/pr_api/mod.rs` and `D/src/api.rs` route table test.
 - [X] T016 [P] [US2] Failing vitest then create `A/components/ChecksBlock.tsx`: summary ("Checks en verde" / "N checks fallan" / "N en curso"), status marks not by colour alone, "Reintentar", omitted line, auto-fix switch unchanged; use it in `A/components/PrView.tsx`; tokens only in `PrView.css`.
 - [X] T017 [P] [US2] English strings for US2 in `A/i18n/en/`.
-- [ ] T018 [US2] Playwright scenario in `app/e2e/pr.spec.ts`: failed check → "Reintentar" → state refreshes; non-rerunnable failure has no button.
+- [X] T018 [US2] Playwright scenario in `app/e2e/pr.spec.ts`: failed check → "Reintentar" → state refreshes; non-rerunnable failure has no button.
 
 ## Phase 5: User Story 3 — Merge when green (P2)
 
@@ -55,7 +55,7 @@ Daemon crate path shorthand: `D=crates/delilah-daemon`; UI shorthand: `A=app/src
 - [X] T023 [P] [US3] Test in `D/src/pr_loop/` (and autopilot/autofix modules as found) that autopilot, the PR loop and CI auto-fix never write `merge_when_green` (SC-005).
 - [X] T024 [P] [US3] Failing vitest then create `A/components/MergeWhenGreen.tsx` (button "Fusionar cuando esté en verde", ConfirmDialog naming PR, method and that it merges only while Delilah is open, armed banner with "Cancelar", dropped reason) and use it in `A/components/PrView.tsx`; "Fusionar" stays disabled with a visible reason while checks fail or run (FR-009); live update via the existing Prs SSE.
 - [X] T025 [P] [US3] English strings for US3 in `A/i18n/en/`.
-- [ ] T026 [US3] Playwright scenario in `app/e2e/pr.spec.ts`: arm, banner, cancel, dropped reason shown.
+- [X] T026 [US3] Playwright scenario in `app/e2e/pr.spec.ts`: arm, banner, cancel, dropped reason shown.
 
 ## Phase 6: Polish and cross-cutting
 
