@@ -1087,3 +1087,39 @@ who bound Mod+K to another action gets a silent clash (first match wins).
 to the app, as it does for ⌘P. *Why:* a palette that does not open where the agent runs would
 fail where it is most wanted. *Cost:* terminals that clear the screen with ⌘K lose that key;
 rebind it in Settings → Shortcuts.
+
+**116. A `SidebarShell` wrapper owns the sidebar width and its resize strip (2026-12-04, spec 022).**
+`SidebarShell` renders `.side-shell` around `Sidebar`; it holds the width (`--side-w`, key
+`delilah.sidebar-width`) and the `Resizer` (`grows="right"`, scope `.side-shell`, room taken from
+the parent's width minus the main-column minimum, wide mode only). *Why:* `nav.sidebar` scrolls
+(`overflow-y: auto`), which would clip a strip on its own edge; the wrapper does not scroll, so
+the strip can protrude. It follows `TreeResizer`, and `App.tsx` only renders the wrapper.
+*Ruled out:* the strip inside the nav with `position: sticky` (fragile, scrolls with the
+content); a strip as a sibling in `.body` (the width would live in two places).
+
+**117. The fold button sits at the top in both modes, at the same x (2026-12-04, spec 022).** It
+is left-aligned in a top row of fixed height with its centre at x = 28 px, in wide mode and in
+the rail, and the two bottom fold controls are gone. *Why:* the button does not move when the
+sidebar narrows to the rail. *Ruled out:* right-aligned in wide mode (the common pattern): the
+button would jump on every toggle.
+
+**118. Default sidebar width 248, range 180–380 (2026-12-04, spec 022).** `Sidebar.css` had two
+competing rules (`nav.sidebar` 248 and `.sidebar` 232); the more specific 248 won, so it is
+today's effective width and the new default. The two rules are merged into one. A stored width
+that is invalid or out of range falls back to 248. The spec 020 Resizer test used 232 only as an
+example.
+
+**119. `mainMin = 640` is a default for the main column, enforced twice (2026-12-04, spec 022).**
+The task screen needs chat plus the file tree (320 min) and their chrome, so the sidebar leaves
+at least 640 px to the main column. It is enforced by CSS `max-width: calc(100% - 640px)` on
+`.side-shell`, which also covers startup, window resize and ⌘\ forcing wide mode in a narrow
+window, and by the Resizer's room while dragging. When there is less room, the 180 minimum
+wins. *Known limit:* 640 is a judgement, not a measurement; change it in `SIDEBAR_WIDTH`.
+
+**120. Rail badges reuse `Count`, with a mark on avatars (2026-12-04, spec 022).** Inbox shows a
+`hot` badge, Tareas a neutral one (all tasks, as in the wide sidebar), both top-right of the
+icon, capped at `99+`, absent at 0, without widening the button. A project avatar with items
+waiting gets the `.sb-hot` mark at its top-right, outside the letter box; its per-project count
+stays. Accessible names carry the counts ("Inbox, N pendientes", "name, N tareas, espera
+respuesta"). *Why:* the rail lost the Inbox count and the avatars were ambiguous (audit P1-2).
+No new tokens. *Ruled out:* new badge styles (the `.cnt` language is enough).
