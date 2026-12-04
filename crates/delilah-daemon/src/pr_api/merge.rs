@@ -34,6 +34,11 @@ struct MergeRequest {
     confirm_live_subtasks: bool,
 }
 
+/// Refusal reasons the merge-when-green watcher also branches on: one definition for the
+/// guard that raises them and the watcher that reads them, so a rename cannot go unseen.
+pub(crate) const REASON_ACCOUNT_CHANGED: &str = "account-changed";
+pub(crate) const REASON_METHOD_NOT_ALLOWED: &str = "method-not-allowed";
+
 /// A 409 the client tells apart by `reason`.
 fn refuse(message: impl Into<String>, reason: &str) -> ApiError {
     ApiError::conflict_reason(message, reason)
@@ -169,7 +174,7 @@ pub(crate) async fn guard_account(app: &AppState, row: &PrRow) -> Result<(), Api
                     "the gh account on {} changed to {now}: check the PR tab and try again",
                     row.host
                 ),
-                "account-changed",
+                REASON_ACCOUNT_CHANGED,
             )),
             Some(_) => Ok(()),
         },
@@ -194,7 +199,7 @@ pub(crate) async fn pick_method(
         Some(m) if snapshot.merge_methods.contains(&m) => Ok(m),
         Some(m) => Err(refuse(
             format!("the repository does not allow the {m:?} method"),
-            "method-not-allowed",
+            REASON_METHOD_NOT_ALLOWED,
         )),
         None => Ok(ctx
             .method(&snapshot.merge_methods)

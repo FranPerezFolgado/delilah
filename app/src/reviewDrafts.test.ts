@@ -57,9 +57,9 @@ describe("useReviewDrafts", () => {
 });
 
 describe("toSendable", () => {
-  it("maps the sides to old/new", () => {
+  it("keeps the daemon sides add/del/ctx", () => {
     const d = (side: "add" | "del" | "ctx") => ({ id: "i", file: "f", line: 2, side, text: "t", created_at: "", stale: false });
-    expect(toSendable([d("add"), d("del"), d("ctx")]).map((x) => x.side)).toEqual(["new", "old", "new"]);
-    expect(toSendable([d("del")])[0]).toEqual({ file: "f", line: 2, side: "old", text: "t" });
+    expect(toSendable([d("add"), d("del"), d("ctx")]).map((x) => x.side)).toEqual(["add", "del", "ctx"]);
+    expect(toSendable([d("del")])[0]).toEqual({ file: "f", line: 2, side: "del", text: "t" });
   });
 });

@@ -47,7 +47,7 @@ pub async fn ready(
     app.emit(Topic::Prs);
     let row = app.store.pr(id).await?.unwrap_or(row);
     let ctx = TaskContext::of(&app, &key).await?;
-    Ok(Json(PrView::with(&row, &ctx)))
+    Ok(Json(PrView::of(&app, &row, &ctx).await?))
 }
 
 #[cfg(test)]
@@ -97,5 +97,41 @@ mod tests {
         )
         .await;
         assert_eq!(s, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn the_ready_reply_carries_the_stored_arm() {
+        use crate::store_prs::{ArmState, MergeWhenGreen};
+        let draft =
+            ci_snapshot("OPEN", "abc", "SUCCESS").replace("\"isDraft\":false", "\"isDraft\":true");
+        let open = ci_snapshot("OPEN", "abc", "SUCCESS");
+        let gh = Arc::new(
+            FakeGh::new()
+                .on(&["repo", "view"], Ok(REPO_VIEW))
+                .on(&["pr", "list"], Ok(PR_LIST))
+                .on(&["api", "graphql"], Ok(&draft))
+                .on(&["api", "graphql"], Ok(&open))
+                .with_user("me")
+                .on(&["pr", "ready"], Ok("")),
+        );
+        let (router, app, _dir) = setup(gh).await;
+        let key = TaskKey::new("PROJ-1");
+        pr_loop::check_task(&app, &key, true).await;
+        let id = app.store.prs_of(&key).await.unwrap()[0].id;
+        let arm = MergeWhenGreen {
+            method: crate::pr_types::MergeMethod::Squash,
+            armed_at: chrono::Utc::now().to_rfc3339(),
+            state: ArmState::Waiting,
+            dropped: None,
+            merging_at: None,
+        };
+        app.store
+            .set_merge_when_green(id, Some(&arm))
+            .await
+            .unwrap();
+        let uri = format!("/api/v1/tasks/PROJ-1/prs/{id}/ready");
+        let (s, v) = call(&router, "POST", &uri, None).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["merge_when_green"]["method"], "squash", "{v}");
     }
 }

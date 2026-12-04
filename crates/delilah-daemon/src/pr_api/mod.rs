@@ -179,7 +179,7 @@ pub async fn link(
     let key = known_task(&app, &key).await?;
     let row = pr_loop::link_by_url(&app, &key, req.url.trim(), "pasted").await?;
     let ctx = dto::TaskContext::of(&app, &key).await?;
-    Ok(Json(PrView::with(&row, &ctx)))
+    Ok(Json(PrView::of(&app, &row, &ctx).await?))
 }
 
 pub async fn unlink(
@@ -464,6 +464,37 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(task.phase.as_deref(), Some("review"));
+    }
+
+    #[tokio::test]
+    async fn relinking_a_pr_with_an_arm_shows_the_arm() {
+        use crate::store_prs::{ArmState, MergeWhenGreen};
+        let (router, app, _dir) = setup(fake()).await;
+        let body = json!({ "url": PR_URL });
+        let (s, v) = call(
+            &router,
+            "POST",
+            "/api/v1/tasks/PROJ-1/prs/link",
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(v["merge_when_green"].is_null());
+        let id = v["id"].as_i64().unwrap();
+        let arm = MergeWhenGreen {
+            method: crate::pr_types::MergeMethod::Squash,
+            armed_at: chrono::Utc::now().to_rfc3339(),
+            state: ArmState::Waiting,
+            dropped: None,
+            merging_at: None,
+        };
+        app.store
+            .set_merge_when_green(id, Some(&arm))
+            .await
+            .unwrap();
+        let (s, v) = call(&router, "POST", "/api/v1/tasks/PROJ-1/prs/link", Some(body)).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(v["merge_when_green"]["method"], "squash", "{v}");
     }
 
     #[tokio::test]

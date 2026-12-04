@@ -123,7 +123,13 @@ pub async fn send(
         err.reason = Some("too-large".to_string());
         return Err(err);
     }
-    forward::send(&app, &key, &full).await?;
+    forward::send(&app, &key, &full).await.map_err(|mut e| {
+        // forward::send's bare 409 (no resume_at, no reason) is the "no session" refusal.
+        if e.status == StatusCode::CONFLICT && e.resume_at.is_none() && e.reason.is_none() {
+            e.reason = Some("no-session".to_string());
+        }
+        e
+    })?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -201,6 +207,21 @@ mod tests {
         .await;
     }
 
+    /// The exact JSON the UI's `toSendable` builds for each side of a diff line.
+    #[tokio::test]
+    async fn the_client_json_for_every_side_is_accepted() {
+        let (router, app, _dir) = setup(fake()).await;
+        let mut out = cat_session(&app);
+        let body = json!({ "comments": [
+            { "file": "a.rs", "line": 1, "side": "add", "text": "plus" },
+            { "file": "a.rs", "line": 2, "side": "del", "text": "minus" },
+            { "file": "a.rs", "line": 3, "side": "ctx", "text": "same" },
+        ]});
+        let (s, v) = call(&router, "POST", URI, Some(body)).await;
+        assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
+        read_until(&mut out, &["a.rs:1", "a.rs:2", "a.rs:3"]).await;
+    }
+
     #[tokio::test]
     async fn invalid_requests_are_400() {
         let (router, _app, _dir) = setup(fake()).await;
@@ -249,8 +270,9 @@ mod tests {
     async fn no_session_and_paused_are_409() {
         let (router, app, _dir) = setup(fake()).await;
         let body = json!({ "comments": [comment("x")] });
-        let (s, _) = call(&router, "POST", URI, Some(body.clone())).await;
+        let (s, v) = call(&router, "POST", URI, Some(body.clone())).await;
         assert_eq!(s, StatusCode::CONFLICT);
+        assert_eq!(v["reason"], "no-session", "{v}");
 
         let resume_at = Utc::now() + chrono::Duration::hours(2);
         app.transition(

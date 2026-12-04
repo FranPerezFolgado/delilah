@@ -53,31 +53,7 @@ pub async fn rerun(
         })?;
 
     // The account first, as merge does: nothing runs with the wrong credentials.
-    let shown = app.gh.cached_user(&row.host);
-    match app.gh.user_fresh(&row.host).await {
-        Ok(now) => match shown {
-            None => {
-                return Err(refuse(
-                    format!(
-                        "the gh account on {} is not known yet (now {now}): check the PR tab and try again",
-                        row.host
-                    ),
-                    "account-unknown",
-                ));
-            }
-            Some(shown) if shown != now => {
-                return Err(refuse(
-                    format!(
-                        "the gh account on {} changed to {now}: check the PR tab and try again",
-                        row.host
-                    ),
-                    "account-changed",
-                ));
-            }
-            Some(_) => {}
-        },
-        Err(e) => return Err(refuse(e.to_string(), classify(&e).kind())),
-    }
+    super::merge::guard_account(&app, &row).await?;
 
     if let Err(e) = app.gh.job_rerun(&row.host, &row.owner_name, job).await {
         return Err(ApiError {

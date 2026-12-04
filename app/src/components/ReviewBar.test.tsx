@@ -35,8 +35,8 @@ describe("ReviewBar", () => {
     await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith("K-1", [
-      { file: "a.ts", line: 3, side: "new", text: "why?" },
-      { file: "a.ts", line: 5, side: "old", text: "no" },
+      { file: "a.ts", line: 3, side: "add", text: "why?" },
+      { file: "a.ts", line: 5, side: "del", text: "no" },
     ]);
   });
 

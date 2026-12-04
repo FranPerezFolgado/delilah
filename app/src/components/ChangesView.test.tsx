@@ -73,6 +73,6 @@ describe("ChangesView", () => {
     expect(JSON.parse(localStorage.getItem("delilah.review-drafts.K-1")!)).toHaveLength(1);
     fireEvent.click(await findByRole("button", { name: "Send to the agent" }));
     await waitFor(() => getByText("No comments"));
-    expect(send).toHaveBeenCalledWith("K-1", [{ file: "src/a.ts", line: 2, side: "new", text: "rename b" }]);
+    expect(send).toHaveBeenCalledWith("K-1", [{ file: "src/a.ts", line: 2, side: "add", text: "rename b" }]);
   });
 });

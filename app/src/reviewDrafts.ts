@@ -76,7 +76,7 @@ export function useReviewDrafts(task: string, present?: (d: ReviewDraft) => bool
   return { drafts: view, add, remove, clear };
 }
 
-/** Drafts as the daemon takes them: `del` lines are on the old side, the rest on the new. */
+/** Drafts as the daemon takes them: the side is the diff line's kind (`add`, `del` or `ctx`), as the daemon reads it. */
 export function toSendable(drafts: ReviewDraft[]): ReviewDraftComment[] {
-  return drafts.map(({ file, line, side, text }) => ({ file, line, side: side === "del" ? "old" : "new", text }));
+  return drafts.map(({ file, line, side, text }) => ({ file, line, side, text }));
 }

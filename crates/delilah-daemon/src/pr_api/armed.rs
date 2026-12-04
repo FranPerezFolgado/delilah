@@ -15,7 +15,10 @@ use serde::Deserialize;
 
 use super::dto::{PrView, TaskContext};
 use super::known_task;
-use super::merge::{guard_account, guard_live_subtasks, merge_now, pick_method};
+use super::merge::{
+    REASON_ACCOUNT_CHANGED, REASON_METHOD_NOT_ALLOWED, guard_account, guard_live_subtasks,
+    merge_now, pick_method,
+};
 use crate::api::ApiError;
 use crate::events::Topic;
 use crate::pr_loop;
@@ -255,8 +258,8 @@ async fn evaluate_one(app: &AppState, key: &TaskKey, row: &PrRow, mut arm: Merge
         }
         Err(e) => {
             let reason = match e.reason.as_deref() {
-                Some("account-changed") => "account-changed",
-                Some("method-not-allowed") => "method-not-allowed",
+                Some(REASON_ACCOUNT_CHANGED) => REASON_ACCOUNT_CHANGED,
+                Some(REASON_METHOD_NOT_ALLOWED) => REASON_METHOD_NOT_ALLOWED,
                 _ => "merge-failed",
             };
             tracing::warn!(

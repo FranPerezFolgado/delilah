@@ -763,13 +763,13 @@ export interface PrCheck {
   finished_at?: string | null;
   /** Whether the check can be re-run from the UI. */
   rerunnable?: boolean;
-  /** Extra text the check reports (its summary), when any. */
+  /** How long the check ran, as text ("1m 30s"), when known. */
   detail?: string | null;
 }
 export type MergeMethod = "merge" | "squash" | "rebase";
 export interface ReviewComment { author: string; path: string | null; line: number | null; body: string; at: string }
 /** A line comment of a review, as sent to the agent (`POST …/review-comments`). */
-export interface ReviewDraftComment { file: string; line: number; side: "old" | "new"; text: string }
+export interface ReviewDraftComment { file: string; line: number; side: "add" | "del" | "ctx"; text: string }
 /** An armed "merge when green"; `dropped` says why it stopped, until the next arm. */
 export interface MergeWhenGreen {
   method: MergeMethod;
