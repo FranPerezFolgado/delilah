@@ -772,6 +772,23 @@ describe("InboxView armed send", () => {
     expect(answer).toHaveBeenCalledWith("s1", "p1", "allow_once", undefined);
   });
 
+  it("a pending send shows on its list row, with a keyboard Cancel that stops it", async () => {
+    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    mount();
+    fireEvent.keyDown(document.body, { key: "a" });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    await elapse(1000);
+    fireEvent.click(screen.getAllByRole("option")[1]);
+    const strip = screen.getByText(/Sending in 4 s/);
+    expect(screen.getAllByRole("option")[0].contains(strip)).toBe(true);
+    const cancel = screen.getByRole("button", { name: "Cancel sending" });
+    expect(cancel.getAttribute("tabindex")).toBe("0");
+    fireEvent.keyDown(cancel, { key: "Enter" });
+    expect(screen.queryByText(/Sending in/)).toBeNull();
+    await elapse(10_000);
+    expect(answer).not.toHaveBeenCalled();
+  });
+
   it("offers no Undo once it was sent", async () => {
     vi.spyOn(api, "answerPermission").mockResolvedValue(null);
     render(

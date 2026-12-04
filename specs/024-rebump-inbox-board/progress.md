@@ -13,7 +13,7 @@ Mode: format=html commits=yes autonomy=auto
 | WP-06 | 4 | 4B | verified | 1 | 01a8ef6 | |
 | WP-07 | 5 | 5A | verified | 1 | c53ddc6 | |
 | WP-08 | 6 | 6A | verified | 1 | c1af531 | |
-| WP-09 | 6 | 6B | verified | 1 | WP-09 | |
+| WP-09 | 6 | 6B | verified | 1 | a4b7137 | WP-09F pending strip + board link |
 | WP-10 | 7 | 7A | pending | 0 | | |
 | WP-11 | 8 | 8A | pending | 0 | | |
 | WP-12 | 8 | 8A | pending | 0 | | |
@@ -37,5 +37,4 @@ Mode: format=html commits=yes autonomy=auto
 | 5 | architecture | MEDIUM | Tray icon "attention" state now uses NEEDS_YOU instead of BLOCKING (behaviour change); stale `TrayState` comment | trayModel.ts |
 | 5 | architecture | MEDIUM | Expiry check duplicated in `needing()` and `Expired()`; each calls Date.now(): pill and Caducados can disagree at the boundary. Export `isExpired(item, now)` | needsYou.ts, InboxView.tsx |
 | 5 | architecture | LOW | GlobalNotices.tsx:67 third phrasing of the waiting-task unit; shared unit strings live in i18n/en/InboxView.ts; `clearable` follows BLOCKING while counting follows NEEDS_YOU (comment only) | various |
-| 6 | security | MEDIUM | Countdown shows only inside the pending item's card: after selecting another item the send fires unseen with nothing to cancel. Add a pending badge on the list row or a strip (to do after WP-09, InboxView) | InboxView.tsx:265 |
 | 6 | security | LOW | ⌘↵ is a document-level listener that works from any focused field; a failed send only toasts (inbox sender has no `error`); armed state lives in the card, not InboxView (decision 6): fails safe. canReply textarea sends free text directly: document the exception in decisions.md | AskCard.tsx |

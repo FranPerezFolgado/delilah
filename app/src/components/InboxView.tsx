@@ -292,6 +292,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                     sub={<span className="trunc"><span>{i.title}</span> · <span>{i.text ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span></span>}
                     trailing={
                       <>
+                        {delayed.pending[idOf(i)] && <PendingStrip n={delayed.pending[idOf(i)].remaining} onCancel={() => delayed.cancel(idOf(i))} />}
                         {i.expires_at && kindOf(i.kind).clearable && <span className="ib-expiry">{t("caduca en {time}", { time: remaining(i.expires_at) })}</span>}
                         {i.since && i.kind !== "paused" && <span className="ib-when">{relativeTime(i.since)}</span>}
                         {i.id && kindOf(i.kind).clearable && <DismissX id={i.id} onChanged={onChanged} />}
@@ -407,6 +408,34 @@ function dismissWithUndo(id: string, onChanged: () => void): Promise<void> {
       },
     });
   });
+}
+
+/** The cancel window of an answer, on its row, so it stays visible and cancellable after
+ *  another item is selected. Not a button, because the row is one. */
+function PendingStrip({ n, onCancel }: { n: number; onCancel: () => void }) {
+  return (
+    <span className="ib-pending">
+      <span>{t("Enviando en {n} s", { n })}</span>
+      <span
+        role="button"
+        tabIndex={0}
+        className="ib-pending-cancel"
+        onClick={(e) => {
+          e.stopPropagation();
+          onCancel();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.stopPropagation();
+            onCancel();
+          }
+        }}
+      >
+        {t("Cancelar envío")}
+      </span>
+    </span>
+  );
 }
 
 /** The ✕ of a notice's row: not a button, because the row is one. */

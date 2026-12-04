@@ -16,6 +16,8 @@ export const EN: Record<string, string> = {
   "Reintentar autofix": "Retry autofix",
   "Listo para revisar": "Ready to review",
   Resuelto: "Resolved",
+  "Enviando en {n} s": "Sending in {n} s",
+  "Cancelar envío": "Cancel sending",
   "Ir al tablero": "Go to the board",
   Avisos: "Notices",
   "Quitar aviso": "Dismiss notice",
