@@ -6,7 +6,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Create target crops folder note: add `docs/redesign/objetivo/024-*.png` placeholders list to `specs/024-rebump-inbox-board/spec.md` screenshots table (crops are produced in T060; `docs/redesign/` sources are untracked in the main checkout, never copied)
+- [X] T001 Create target crops folder note: add `docs/redesign/objetivo/024-*.png` placeholders list to `specs/024-rebump-inbox-board/spec.md` screenshots table (crops are produced in T060; `docs/redesign/` sources are untracked in the main checkout, never copied)
 
 ## Phase 2: Foundational (blocks all stories)
 
@@ -55,11 +55,11 @@
 
 ## Phase 9: Polish
 
-- [ ] T023 Playwright screens for Inbox and Board at 1280 and 860 px in `app/e2e/` (do not touch the known permission-card failure)
-- [ ] T024 `ui-verifier` run on `scripts/preview.sh` against quickstart.md; save crops to `docs/redesign/objetivo/024-*.png`
-- [ ] T025 Update `docs/status.md`, `docs/usage.md`, `docs/decisions.md` (next free decision number: counting rule, expiry derived, armed send, no conflict detector)
-- [ ] T026 Verify SC-005 with a simulated-clock test (expired notice gone after one refresh; blocking item at +30 days still shown) in `crates/delilah-daemon/src/inbox.rs` tests, and SC-003 with a matrix test over pill, badges, popover and status bar in `app/src/needsYou.test.ts`
-- [ ] T027 Run `cargo test --workspace` and `cd app && npx tsc --noEmit && npx vitest run`
+- [X] T023 Playwright screens for Inbox and Board at 1280 and 860 px in `app/e2e/` (do not touch the known permission-card failure)
+- [X] T024 `ui-verifier` run on `scripts/preview.sh` against quickstart.md; save crops to `docs/redesign/objetivo/024-*.png`
+- [X] T025 Update `docs/status.md`, `docs/usage.md`, `docs/decisions.md` (next free decision number: counting rule, expiry derived, armed send, no conflict detector)
+- [X] T026 Verify SC-005 with a simulated-clock test (expired notice gone after one refresh; blocking item at +30 days still shown) in `crates/delilah-daemon/src/inbox.rs` tests, and SC-003 with a matrix test over pill, badges, popover and status bar in `app/src/needsYou.test.ts`
+- [X] T027 Run `cargo test --workspace` and `cd app && npx tsc --noEmit && npx vitest run`
 
 ## Dependencies and parallelism
 

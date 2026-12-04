@@ -15,11 +15,11 @@ Mode: format=html commits=yes autonomy=auto
 | WP-08 | 6 | 6A | verified | 1 | c1af531 | |
 | WP-09 | 6 | 6B | verified | 1 | a4b7137 | WP-09F pending strip + board link |
 | WP-10 | 7 | 7A | verified | 1 | | 40820a2 | onOpenInbox wired in WP-11 |
-| WP-11 | 8 | 8A | verified | 1 | | |
-| WP-12 | 8 | 8A | verified | 1 | | |
-| WP-13 | 9 | 9A | pending | 0 | | |
-| WP-14 | 9 | 9A | pending | 0 | | |
-| WP-15 | 9 | 9B | pending | 0 | | |
+| WP-11 | 8 | 8A | verified | 1 | ecd606a | |
+| WP-12 | 8 | 8A | verified | 1 | 25d9fef | |
+| WP-13 | 9 | 9A | verified | 1 | e3a2634 + 8a83198 (13F daemon) | UI fixes; WP-13T c59e4e2 tests |
+| WP-14 | 9 | 9A | verified | 1 | ef84365 | docs |
+| WP-15 | 9 | 9B | verified | 1 | | cargo test --workspace and app tsc+vitest pass; crops approximate |
 
 ## Open findings
 
@@ -47,3 +47,7 @@ Mode: format=html commits=yes autonomy=auto
 | 7-8 | spec-compliance | LOW | Extras no task asked for: "N esperan" chip toggles a waiting-only filter; status bar "Ajustes" button (spec-implied by FR-022). Document both in docs/usage.md | BoardView.tsx, StatusBar.tsx |
 | 4-8 | ui-verifier | MEDIUM | "Limpiar avisos" also removed base-stale/setup-error items (NEEDS_YOU but not BLOCKING): clearable follows BLOCKING, counting follows NEEDS_YOU. Decide whether needs-you kinds may be cleared; if not, exclude them | vocab.ts kindOf / InboxView.tsx |
 | 4-8 | ui-verifier | LOW | "Ver las 1 tareas…" grammar at N=1 (use tn); bulk Deshacer of Limpiar avisos, 860 px exact, armed A/D + rule, empty state, hover full title: not verified in the browser | Sidebar.tsx |
+| 9 | ui-verifier | RESOLVED | Fixed in WP-13/13F and confirmed in the browser: status badge in the bottom row, "Ver la tarea…", Limpiar avisos leaves needs-you items, bulk Deshacer, 860 px (iframe-emulated) with Logs and Ajustes | BoardView, Sidebar, inbox.rs |
+| 9 | ui-verifier | LOW | Not exercised in a browser (seed has no permission item, 1 hidden task, an unanswerable question): armed A/D announcement and "Permitir siempre", "Todo al día" empty state, "Ver las N tareas…" plural, native hover tooltip. Covered by unit tests only | AskCard, InboxView, Sidebar |
+| 9 | ui-verifier | LOW | Notice rows read "caduca en 1 dhace 2 min": no separator between expiry and age (may be only textContent of two spans; check the CSS gap) | InboxView.tsx |
+| 9 | ui-verifier | LOW | Crops in reports/crops/ are approximations (1024 px viewport for the inbox, scaled iframes for the board); docs/redesign/objetivo/ does not exist in the worktree, so T024 target crops are not produced | reports/crops |
