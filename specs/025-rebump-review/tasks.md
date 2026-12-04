@@ -39,8 +39,8 @@ Daemon crate path shorthand: `D=crates/delilah-daemon`; UI shorthand: `A=app/src
 
 - [X] T014 [P] [US2] Failing tests in `D/src/pr_api/checks.rs`: `rerunnable` only for failure + parseable `/actions/runs/<run>/job/<job>` URL with numeric ids; route `POST …/prs/{id}/checks/rerun` refuses `not-rerunnable`, `account-unknown`, `account-changed`; success calls `FakeGh::job_rerun` once then forces a refresh and emits `Topic::Prs`.
 - [X] T015 [US2] Implement `D/src/pr_api/checks.rs` (+ `rerunnable`/`detail`/`checks_shown` in the view builder in `dto.rs`), register the route in `D/src/pr_api/mod.rs` and `D/src/api.rs` route table test.
-- [ ] T016 [P] [US2] Failing vitest then create `A/components/ChecksBlock.tsx`: summary ("Checks en verde" / "N checks fallan" / "N en curso"), status marks not by colour alone, "Reintentar", omitted line, auto-fix switch unchanged; use it in `A/components/PrView.tsx`; tokens only in `PrView.css`.
-- [ ] T017 [P] [US2] English strings for US2 in `A/i18n/en/`.
+- [X] T016 [P] [US2] Failing vitest then create `A/components/ChecksBlock.tsx`: summary ("Checks en verde" / "N checks fallan" / "N en curso"), status marks not by colour alone, "Reintentar", omitted line, auto-fix switch unchanged; use it in `A/components/PrView.tsx`; tokens only in `PrView.css`.
+- [X] T017 [P] [US2] English strings for US2 in `A/i18n/en/`.
 - [ ] T018 [US2] Playwright scenario in `app/e2e/pr.spec.ts`: failed check → "Reintentar" → state refreshes; non-rerunnable failure has no button.
 
 ## Phase 5: User Story 3 — Merge when green (P2)
@@ -53,8 +53,8 @@ Daemon crate path shorthand: `D=crates/delilah-daemon`; UI shorthand: `A=app/src
 - [X] T021 [US3] Implement `D/src/pr_api/armed.rs` (routes + `evaluate` + CAS + drop reasons) using `merge_now`, register in `D/src/pr_api/mod.rs` and `D/src/api.rs` route table (PUT and DELETE).
 - [X] T022 [US3] Call `armed::evaluate(app, key)` in `D/src/pr_loop/mod.rs` after `drop(guard)` beside `autofix::evaluate`, with `check_task(force)` after an auto-merge; manual merge success clears a stored arm in `D/src/pr_api/merge.rs`.
 - [X] T023 [P] [US3] Test in `D/src/pr_loop/` (and autopilot/autofix modules as found) that autopilot, the PR loop and CI auto-fix never write `merge_when_green` (SC-005).
-- [ ] T024 [P] [US3] Failing vitest then create `A/components/MergeWhenGreen.tsx` (button "Fusionar cuando esté en verde", ConfirmDialog naming PR, method and that it merges only while Delilah is open, armed banner with "Cancelar", dropped reason) and use it in `A/components/PrView.tsx`; "Fusionar" stays disabled with a visible reason while checks fail or run (FR-009); live update via the existing Prs SSE.
-- [ ] T025 [P] [US3] English strings for US3 in `A/i18n/en/`.
+- [X] T024 [P] [US3] Failing vitest then create `A/components/MergeWhenGreen.tsx` (button "Fusionar cuando esté en verde", ConfirmDialog naming PR, method and that it merges only while Delilah is open, armed banner with "Cancelar", dropped reason) and use it in `A/components/PrView.tsx`; "Fusionar" stays disabled with a visible reason while checks fail or run (FR-009); live update via the existing Prs SSE.
+- [X] T025 [P] [US3] English strings for US3 in `A/i18n/en/`.
 - [ ] T026 [US3] Playwright scenario in `app/e2e/pr.spec.ts`: arm, banner, cancel, dropped reason shown.
 
 ## Phase 6: Polish and cross-cutting

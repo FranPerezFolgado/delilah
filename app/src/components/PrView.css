@@ -31,3 +31,17 @@
 .pr-base-warning { font-size: 12px; color: var(--wait); }
 .pr-draft { font-size: 12px; padding: 1px 8px; border-radius: 7px; background: var(--neutral-bg); color: var(--neutral-tx); }
 .pr-ready-hint { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+
+/* Checks block and merge when green (spec 025). */
+.pr-checks-block { display: flex; flex-direction: column; gap: 6px; }
+.pr-checks-head { display: flex; align-items: baseline; gap: 10px; font-size: 12px; }
+.pr-checks-title { font-weight: 600; }
+.pr-checks-omitted { font-size: 12px; }
+/* Shape as well as colour: failed is a diamond, running a ring, skipped a dash. */
+.pr-checks .pr-dot[data-ci="failure"] { border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); width: 9px; height: 9px; }
+.pr-checks .pr-dot[data-ci="pending"] { background: transparent; border: 2px solid var(--wait); width: 9px; height: 9px; box-sizing: border-box; }
+.pr-checks .pr-dot[data-ci="neutral"] { border-radius: 0; height: 2px; width: 9px; }
+.pr-checks li .btn { margin-left: 4px; }
+.pr-armed { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--bd); border-radius: 10px; background: var(--wait-bg); color: var(--wait-tx); font-size: 12px; }
+.pr-armed-dropped { font-size: 12px; }
+.pr-actions { flex-wrap: wrap; }

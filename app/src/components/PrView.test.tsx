@@ -481,3 +481,89 @@ describe("PrView", () => {
     });
   });
 });
+
+describe("PrView: checks and merge when green (spec 025)", () => {
+  const mk = (over: Partial<NonNullable<PullRequest["snapshot"]>>, top: Partial<PullRequest> = {}): PullRequest => ({
+    ...pr,
+    ...top,
+    snapshot: { ...pr.snapshot!, state: "open", draft: false, ci: "pending", review_decision: null, merge_methods: ["squash", "merge"], ...over },
+  });
+  const run = [{ name: "e2e", outcome: "pending" as const, url: null }];
+  const setup = (p: PullRequest) => {
+    vi.spyOn(api, "prProposal").mockRejectedValue(new ApiError("ya", 409, false, "has-pr"));
+    return vi.spyOn(api, "taskPrs").mockResolvedValue(data({ prs: [p] }));
+  };
+
+  it("summarises the checks and retries a rerunnable failure through the API", async () => {
+    setup(mk({ ci: "failure", checks: [{ name: "test", outcome: "failure", url: null, rerunnable: true }] }));
+    const rerun = vi.spyOn(api, "rerunCheck").mockResolvedValue(pr);
+    const { findByText, getAllByText } = render(<PrView owner="PROJ-1" />);
+    expect(await findByText("1 check failing")).toBeTruthy();
+    const retry = getAllByText("Retry").find((b) => b.closest(".pr-checks"))!;
+    fireEvent.click(retry);
+    await waitFor(() => expect(rerun).toHaveBeenCalledWith("PROJ-1", 7, "test"));
+  });
+
+  it("offers Merge when green on an open PR with checks, and arms after confirming", async () => {
+    setup(mk({ checks: run }));
+    const arm = vi.spyOn(api, "armMergeWhenGreen").mockResolvedValue(pr);
+    const { findByText, getByRole } = render(<PrView owner="PROJ-1" />);
+    fireEvent.click(await findByText("Merge when green"));
+    expect(arm).not.toHaveBeenCalled();
+    fireEvent.click(within(getByRole("dialog")).getByText("Arm"));
+    await waitFor(() => expect(arm).toHaveBeenCalledWith("PROJ-1", 7, "squash"));
+  });
+
+  it("keeps Merge disabled with its reason while checks run", async () => {
+    setup(mk({ checks: run }));
+    const { findByText, getAllByText } = render(<PrView owner="PROJ-1" />);
+    expect(((await findByText("Merge")) as HTMLButtonElement).disabled).toBe(true);
+    expect(getAllByText("The checks haven't passed yet").length).toBeGreaterThan(0);
+  });
+
+  it("offers no Merge when green on a draft, a PR without checks or a merged PR", async () => {
+    for (const s of [{ draft: true, checks: run }, { checks: [], ci: "none" as const }, { state: "merged" as const, checks: run }]) {
+      cleanup();
+      vi.restoreAllMocks();
+      setup(mk(s));
+      const { findByText, queryByText } = render(<PrView owner="PROJ-1" />);
+      await findByText("Reintentos");
+      expect(queryByText("Merge when green")).toBeNull();
+    }
+  });
+
+  it("shows the armed banner and cancels", async () => {
+    const armed = { method: "squash" as const, armed_at: "2026-12-03T10:00:00Z", state: "waiting" as const, dropped: null };
+    setup(mk({ checks: run }, { merge_when_green: armed }));
+    const off = vi.spyOn(api, "disarmMergeWhenGreen").mockResolvedValue(pr);
+    const { findByText, queryByText } = render(<PrView owner="PROJ-1" />);
+    expect((await findByText(/Will merge when everything is green · squash/)).textContent).toBeTruthy();
+    expect(queryByText("Merge when green")).toBeNull();
+    fireEvent.click(await findByText("Cancel"));
+    await waitFor(() => expect(off).toHaveBeenCalledWith("PROJ-1", 7));
+  });
+
+  it("says why an arm was dropped, but not when the person cancelled", async () => {
+    const dropped = (reason: string) => ({ method: "squash" as const, armed_at: "x", state: "waiting" as const, dropped: { reason, at: "y" } });
+    setup(mk({ checks: run, review_decision: "changes-requested" }, { merge_when_green: dropped("changes-requested") }));
+    const first = render(<PrView owner="PROJ-1" />);
+    expect((await first.findAllByText(/review asked for changes/i)).length).toBeGreaterThan(0);
+    cleanup();
+    vi.restoreAllMocks();
+    setup(mk({ checks: run }, { merge_when_green: dropped("cancelled") }));
+    const second = render(<PrView owner="PROJ-1" />);
+    await second.findByText("Reintentos");
+    expect(second.queryByText(/cancel/i, { selector: ".pr-armed-dropped" })).toBeNull();
+    expect(second.container.querySelector(".pr-armed-dropped")).toBeNull();
+    expect(second.queryByText("Merge when green")).not.toBeNull();
+  });
+
+  it("shows the daemon's refusal when arming fails", async () => {
+    setup(mk({ checks: run }));
+    vi.spyOn(api, "armMergeWhenGreen").mockRejectedValue(new ApiError("Ya se está fusionando", 409, false, "merging"));
+    const { findByText, getByRole } = render(<PrView owner="PROJ-1" />);
+    fireEvent.click(await findByText("Merge when green"));
+    fireEvent.click(within(getByRole("dialog")).getByText("Arm"));
+    await findByText("Ya se está fusionando");
+  });
+});
