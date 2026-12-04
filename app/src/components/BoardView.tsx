@@ -149,7 +149,7 @@ export function BoardView({
             const folded = phase && cards.length === 0;
             const more = !expanded[col.id] && cards.length > LIMIT ? cards.length - LIMIT : 0;
             return (
-              <section className={folded ? "col folded" : "col"} key={col.id} data-waiting={cards.filter((x) => statusOf(x.status).tone === "wait").length} aria-label={t(col.label)}>
+              <section className={folded ? "col folded" : "col"} key={col.id} data-waiting={tasks.filter((x) => boardColumnOf(x, specs[x.key]) === col.id && statusOf(x.status).tone === "wait").length} aria-label={t(col.label)}>
                 <div className="col-head">
                   <b>{t(col.label)}</b>
                   <Count n={cards.length} showZero={!folded} />
@@ -215,13 +215,11 @@ function Card({
         <span className="kcard-key">{task.key}</span>
         <span className="grow" />
         <AutopilotIcon autopilot={task.autopilot} />
-        <StatusBadge status={task.status} />
       </span>
       <button className="kcard-open" aria-label={`${task.key} ${task.title}`} title={task.title} onClick={open}>
         <span className="kcard-title">{task.title}</span>
       </button>
       {task.project && <span className="kcard-meta">{task.project}</span>}
-      {bars && <PhaseBars mini labelInTooltip phase={headerPhaseOf(task, spec) ?? (bars && task.status.type !== "setup-failed" ? { column: col as SpecPhase, step: COLUMNS.findIndex((c) => c.id === col) + 1 } : null)} status={task.status} />}
       {pr && <PrChip pr={{ number: pr.number, state: pr.state === "merged" ? "merged" : pr.draft ? "draft" : pr.ci === "failure" ? "failing" : "open" }} />}
       {task.status.type === "waiting-for-user" && (
         <span className="kcard-ask">
@@ -236,6 +234,10 @@ function Card({
         </span>
       )}
       {col === "done" && finishedAt && <span className="kcard-meta">{relativeTime(finishedAt)}</span>}
+      <span className="kcard-foot">
+        <StatusBadge status={task.status} />
+        {bars && <PhaseBars mini labelInTooltip phase={headerPhaseOf(task, spec) ?? (bars && task.status.type !== "setup-failed" ? { column: col as SpecPhase, step: COLUMNS.findIndex((c) => c.id === col) + 1 } : null)} status={task.status} />}
+      </span>
     </article>
   );
 }

@@ -9,6 +9,7 @@ export const EN: Record<string, string> = {
   "Permitida una vez": "Allowed once",
   Denegada: "Denied",
   "Se envía «{label}» en {n} s": "Sending “{label}” in {n} s",
+  "{label} · pulsa ⌘↵ para confirmar": "{label} · press ⌘↵ to confirm",
   Confirmar: "Confirm",
   "No hay una regla acotada que guardar": "No bounded rule to save",
 };

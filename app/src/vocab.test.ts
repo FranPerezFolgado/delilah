@@ -35,6 +35,10 @@ describe("kindOf", () => {
     expect(kindOf("turn-done")).toEqual({ kind: "Aviso", blocking: false, clearable: true });
     expect(kindOf("pr-opened").clearable).toBe(true);
   });
+  it("clearable is exactly the notices: every kind outside NEEDS_YOU, never base-stale or failed", () => {
+    for (const k of ALL_KINDS) expect(kindOf(k).clearable).toBe(!NEEDS_YOU.includes(k));
+    for (const k of ["base-stale", "failed", "branch", "handoff", "suggest-review"] as const) expect(kindOf(k).clearable).toBe(false);
+  });
 });
 
 describe("statusOf", () => {

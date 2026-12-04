@@ -167,6 +167,16 @@ describe("AskCard: Permiso", () => {
     expect(done).toHaveBeenCalled();
   });
 
+  it("announces the armed choice and how to confirm it, politely", () => {
+    render(card());
+    const live = () => document.querySelector(".ac-armed[aria-live='polite']");
+    expect(live()?.textContent ?? "").toBe("");
+    fireEvent.click(screen.getByText("Permitir una vez"));
+    expect(live()?.textContent).toBe("Permitir una vez · pulsa ⌘↵ para confirmar");
+    fireEvent.click(screen.getByText("Denegar"));
+    expect(live()?.textContent).toBe("Denegar · pulsa ⌘↵ para confirmar");
+  });
+
   it("shows the rule that Permitir siempre saves, and arms it like the others", async () => {
     const spy = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
     render(card());

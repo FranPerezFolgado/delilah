@@ -349,6 +349,11 @@ describe("Sidebar at scale", () => {
     expect(onView).toHaveBeenCalledWith("board");
   });
 
+  it("reads «Ver la tarea…» when a single task is left out", () => {
+    const { getByRole } = setup(many.slice(0, 7));
+    expect(getByRole("button", { name: "Ver la tarea…" })).toBeTruthy();
+  });
+
   it("has no «Ver las N tareas…» row when every task fits", () => {
     const { queryByRole } = setup(many.slice(0, 3));
     expect(queryByRole("button", { name: /Ver las/ })).toBeNull();

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { setLanguage } from "../i18n";
 import { api, type Project, type SpecSummary, type Task } from "../api";
 import { BoardView } from "./BoardView";
@@ -265,4 +267,50 @@ it("no left indicator at the start of the board", () => {
   setup([task("A-1")]);
   expect(document.querySelector(".board-edge.left")).toBeNull();
   expect(screen.queryByRole("button", { name: /‹/ })).toBeNull();
+});
+
+it("the card puts the title first and the status badge with the phase bars on its bottom row", () => {
+  setup([task("A-1", { status: { type: "waiting-for-user" } })]);
+  const card = screen.getByRole("article", { name: "A-1 Title A-1" });
+  const top = card.querySelector(".kcard-top")!;
+  const foot = card.querySelector(".kcard-foot")!;
+  expect(foot).not.toBeNull();
+  expect(top.querySelector(".badge")).toBeNull();
+  expect(within(foot as HTMLElement).getByText("Te espera")).not.toBeNull();
+  expect(foot.querySelector(".bars.mini")).not.toBeNull();
+  // Document order: key row, title, then the bottom row.
+  const title = card.querySelector(".kcard-title")!;
+  expect(top.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(title.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("the title is clamped to two lines", () => {
+  setup([task("A-1")]);
+  expect(screen.getByRole("article", { name: "A-1 Title A-1" }).querySelector(".kcard-title")).not.toBeNull();
+  const css = readFileSync(resolve(__dirname, "BoardView.css"), "utf8");
+  expect(/\.kcard-title\s*\{[^}]*-webkit-line-clamp:\s*2/.test(css)).toBe(true);
+});
+
+it("the edge counts of «N esperan» ignore the project filter, like the banner and the chip", () => {
+  const defs = ["clientWidth", "offsetLeft", "offsetWidth"].map((k) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, k));
+  const isBoard = (el: HTMLElement) => el.classList.contains("board");
+  const isCol = (el: HTMLElement) => el.classList.contains("col");
+  const index = (el: HTMLElement) => [...el.parentElement!.children].indexOf(el);
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return isBoard(this) ? 700 : 0; } });
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get() { return isCol(this) ? 220 : 0; } });
+  Object.defineProperty(HTMLElement.prototype, "offsetLeft", { configurable: true, get() { return isCol(this) ? index(this) * 232 : 0; } });
+  try {
+    const waitingIn = (key: string, phase: string) => task(key, { phase, status: { type: "waiting-for-user" } } as Partial<Task>);
+    setup([waitingIn("A-1", "review"), waitingIn("A-2", "review"), task("B-1", { project: "beta" })]);
+    fireEvent.click(screen.getByRole("radio", { name: "beta" }));
+    // The filter hides A-1 and A-2, yet the right edge still tells that 2 wait out of sight.
+    const right = screen.getByRole("button", { name: /columnas más/ });
+    expect(right.textContent).toContain("2 esperan");
+    expect(document.querySelector(".board-edge.right")).not.toBeNull();
+  } finally {
+    ["clientWidth", "offsetLeft", "offsetWidth"].forEach((k, i) => {
+      if (defs[i]) Object.defineProperty(HTMLElement.prototype, k, defs[i]!);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+    });
+  }
 });

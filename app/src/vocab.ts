@@ -1,6 +1,6 @@
 // The one vocabulary for task status, inbox item kinds, PR state and session dots
 // (docs/archive/ui-redesign.md §3). Labels are Spanish `t()` keys; the kit renders what these return.
-import { BLOCKING, type InboxKind, type PullRequest, type Session, type TaskStatus } from "./api";
+import { BLOCKING, NEEDS_YOU, type InboxKind, type PullRequest, type Session, type TaskStatus } from "./api";
 import { locale, t } from "./i18n";
 
 export type StatusTone = "neutral" | "run" | "wait" | "pause" | "ok" | "err";
@@ -36,10 +36,10 @@ export interface KindView { kind: "Pregunta" | "Permiso" | "Aviso"; blocking: bo
 
 /** `kind` is the Spanish name (a stable key); show it with `kindLabel`. */
 export function kindOf(k: InboxKind): KindView {
-  // Not a counter: BLOCKING decides what «Limpiar avisos» may not clear (counting is needsYou.ts).
+  // Not a counter (that is needsYou.ts). A notice is what is NOT in NEEDS_YOU: only those can be cleared or dismissed.
   const blocking = BLOCKING.includes(k);
   const kind: KindView["kind"] = k === "permission" ? "Permiso" : k === "question" || k === "waiting" ? "Pregunta" : "Aviso";
-  return { kind, blocking, clearable: !blocking };
+  return { kind, blocking, clearable: !NEEDS_YOU.includes(k) };
 }
 
 export const kindLabel = (k: KindView["kind"]): string =>

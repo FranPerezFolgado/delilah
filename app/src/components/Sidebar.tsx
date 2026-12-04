@@ -456,7 +456,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
               <Row
                 className="sb-row sb-more sb-board"
                 onClick={() => onView("board")}
-                title={t("Ver las {n} tareas…", { n: hiddenNow })}
+                title={tn(hiddenNow, "Ver la tarea…", "Ver las {n} tareas…")}
               />
             )}
             {!folded && g.backlog.length > 0 && (

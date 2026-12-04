@@ -441,6 +441,12 @@ describe("InboxView list and detail", () => {
     expect((screen.getByText("Clear notices") as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("never offers Quitar nor clears base-stale or setup-error items", () => {
+    renderView([{ ...item, id: "bs1", kind: "base-stale", pr: undefined, text: "x" }, { ...item, id: "f1", kind: "failed", pr: undefined, text: "y" }]);
+    expect(screen.queryByLabelText("Dismiss notice")).toBeNull();
+    expect((screen.getByText("Clear notices") as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("shows the empty state with the latest activity", async () => {
     vi.spyOn(api, "sessions").mockResolvedValue([
       { id: "s", task: "PROJ-9", last_activity_at: new Date().toISOString(), last_message: "ran tests" } as never,
@@ -448,6 +454,35 @@ describe("InboxView list and detail", () => {
     renderView([]);
     expect(screen.getByText("Nothing is waiting for you")).toBeTruthy();
     expect(await screen.findByText(/Last activity: PROJ-9 · ran tests · just now/)).toBeTruthy();
+  });
+});
+
+describe("InboxView Resuelto line", () => {
+  const mk = (id: string, extra: Partial<InboxItem> = {}): InboxItem => ({ ...item, id, pr: undefined, text: `Text ${id}`, ...extra });
+  const mount = (items: InboxItem[]) =>
+    render(<InboxView items={items} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+  const next = (r: ReturnType<typeof mount>, items: InboxItem[]) =>
+    r.rerender(<InboxView items={items} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+
+  it("shows it when an item that needed the person is answered", () => {
+    const keep = mk("keep", { kind: "question", task: "PROJ-2" });
+    const r = mount([mk("a", { kind: "question" }), keep]);
+    next(r, [keep]);
+    expect(screen.getByText("Resolved")).toBeTruthy();
+  });
+
+  it("does not show it for a notice that was dismissed or cleared", () => {
+    const keep = mk("keep", { kind: "question", task: "PROJ-2" });
+    const r = mount([mk("n", { kind: "turn-done" }), keep]);
+    next(r, [keep]);
+    expect(screen.queryByText("Resolved")).toBeNull();
+  });
+
+  it("does not show it for an item that lapsed", () => {
+    const keep = mk("keep", { kind: "question", task: "PROJ-2" });
+    const r = mount([mk("e", { kind: "turn-done", expires_at: new Date(Date.now() - 1000).toISOString() }), keep]);
+    next(r, [keep]);
+    expect(screen.queryByText("Resolved")).toBeNull();
   });
 });
 

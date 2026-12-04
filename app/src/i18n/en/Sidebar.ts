@@ -10,6 +10,7 @@ export const EN: Record<string, string> = {
   "{n} hecha": "{n} done",
   "{n} hechas": "{n} done",
   "Mostrar {n} más": "Show {n} more",
+  "Ver la tarea…": "See the task…",
   "Ver las {n} tareas…": "See the {n} tasks…",
   "Mostrar menos": "Show less",
   "Filtrar tareas": "Filter tasks",

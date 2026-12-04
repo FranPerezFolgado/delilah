@@ -135,7 +135,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
   const detailHasFocus = useRef(false);
   const pendingEnter = useRef(false);
   // «Resuelto» lines: what vanished since the last render, for a few seconds.
-  const prevTasks = useRef<Map<string, string>>(new Map());
+  const prevTasks = useRef<Map<string, InboxItem>>(new Map());
   const [resolved, setResolved] = useState<{ key: string; task: string }[]>([]);
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -145,9 +145,13 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
   };
   useLayoutEffect(() => {
     const ids = new Set(flat.map(idOf));
-    const gone = [...prevTasks.current].filter(([k]) => !ids.has(k));
+    // Only what the person's answer or action resolved: notices (dismissed, cleared) and lapsed items just vanish.
+    const now = Date.now();
+    const gone = [...prevTasks.current].filter(
+      ([k, it]) => !ids.has(k) && !kindOf(it.kind).clearable && !(it.expires_at && Date.parse(it.expires_at) <= now),
+    );
     if (gone.length && flat.length) {
-      const lines = gone.map(([key, task]) => ({ key, task }));
+      const lines = gone.map(([key, it]) => ({ key, task: it.task }));
       setResolved((r) => [...r, ...lines]);
       timers.current.push(
         window.setTimeout(() => setResolved((r) => r.filter((l) => !lines.some((x) => x.key === l.key))), 4000),
@@ -160,7 +164,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
     }
     if (selected && !ids.has(selected)) detailHasFocus.current = false;
     prevIds.current = flat.map(idOf);
-    prevTasks.current = new Map(flat.map((i) => [idOf(i), i.task]));
+    prevTasks.current = new Map(flat.map((i) => [idOf(i), i]));
   });
 
   const showOverlay = overlays && detailOpen && !!current;

@@ -341,6 +341,9 @@ function PermissionBody(p: { sessionId: string; ask: PermissionAsk; ended?: Perm
           <Button variant="primary" disabled={!armed} onClick={confirm}>
             {t("Confirmar")} <span className="ac-key">⌘↵</span>
           </Button>
+          <span className="ac-armed ac-muted" aria-live="polite">
+            {armed ? t("{label} · pulsa ⌘↵ para confirmar", { label: labels[armed] }) : ""}
+          </span>
         </div>
       )}
       <Err error={sender.error ?? null} />
