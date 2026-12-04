@@ -323,7 +323,7 @@ guard stays: every repo with a PR must be clean and its local branch contained
 in the PR's head (so squash and rebase merges pass), else an `archive-blocked`
 item offers a forced archive. The task's local branches are deleted at the
 verified sha, never the parent's and never a remote one. A branch left behind
-raises `archive-partial`, and archiving by hand finishes it. *Amended by 116: a merge made by an armed watcher archives the same way; the merge is still a person's decision.* This overrides decision 18's "a checkout never refuses" for the
+raises `archive-partial`, and archiving by hand finishes it. *Amended by 126: a merge made by an armed watcher archives the same way; the merge is still a person's decision.* This overrides decision 18's "a checkout never refuses" for the
 merge archive only.
 
 **32. Repos without a PR never lose work; the merge archive checks every repo
@@ -627,7 +627,7 @@ change touched the same files (and the same merge conflicts).
 runs only on a non-draft open PR with passing checks, with a method the repo allows
 (`snapshot.merge_methods`; none known, no merge), and only if the `gh` account for the host
 is the one the PR tab showed. It never merges on its own (autopilot keeps stopping at the
-draft PR). *Ruled out:* a merge queue or auto-merge. *Amended by 116: a person may arm "Merge when green"; Delilah then merges, but still never on its own initiative.*
+draft PR). *Ruled out:* a merge queue or auto-merge. *Amended by 126: a person may arm "Merge when green"; Delilah then merges, but still never on its own initiative.*
 
 **79. Unsigned distribution, with checksums and attestation for trust.** There is no Apple
 Developer account, so the app keeps only its ad-hoc signature and is not notarized. The
@@ -1088,7 +1088,76 @@ to the app, as it does for ⌘P. *Why:* a palette that does not open where the a
 fail where it is most wanted. *Cost:* terminals that clear the screen with ⌘K lose that key;
 rebind it in Settings → Shortcuts.
 
-**116. Merge when green is a Delilah watcher armed only by a person (2026-12-04, spec 025).**
+**116. A `SidebarShell` wrapper owns the sidebar width and its resize strip (2026-12-04, spec 022).**
+`SidebarShell` renders `.side-shell` around `Sidebar`; it holds the width (`--side-w`, key
+`delilah.sidebar-width`) and the `Resizer` (`grows="right"`, scope `.side-shell`, room taken from
+the parent's width minus the main-column minimum, wide mode only). *Why:* `nav.sidebar` scrolls
+(`overflow-y: auto`), which would clip a strip on its own edge; the wrapper does not scroll, so
+the strip can protrude. It follows `TreeResizer`, and `App.tsx` only renders the wrapper.
+*Ruled out:* the strip inside the nav with `position: sticky` (fragile, scrolls with the
+content); a strip as a sibling in `.body` (the width would live in two places).
+
+**117. The fold button sits at the top in both modes, at the same x (2026-12-04, spec 022).** It
+is left-aligned in a top row of fixed height with its centre at x = 28 px, in wide mode and in
+the rail, and the two bottom fold controls are gone. *Why:* the button does not move when the
+sidebar narrows to the rail. *Ruled out:* right-aligned in wide mode (the common pattern): the
+button would jump on every toggle.
+
+**118. Default sidebar width 248, range 180–380 (2026-12-04, spec 022).** `Sidebar.css` had two
+competing rules (`nav.sidebar` 248 and `.sidebar` 232); the more specific 248 won, so it is
+today's effective width and the new default. The two rules are merged into one. A stored width
+that is invalid or out of range falls back to 248. The spec 020 Resizer test used 232 only as an
+example.
+
+**119. `mainMin = 640` is a default for the main column, enforced twice (2026-12-04, spec 022).**
+The task screen needs chat plus the file tree (320 min) and their chrome, so the sidebar leaves
+at least 640 px to the main column. It is enforced by CSS `max-width: calc(100% - 640px)` on
+`.side-shell`, which also covers startup, window resize and ⌘\ forcing wide mode in a narrow
+window, and by the Resizer's room while dragging. When there is less room, the 180 minimum
+wins. *Known limit:* 640 is a judgement, not a measurement; change it in `SIDEBAR_WIDTH`.
+
+**120. Rail badges reuse `Count`, with a mark on avatars (2026-12-04, spec 022).** Inbox shows a
+`hot` badge, Tareas a neutral one (all tasks, as in the wide sidebar), both top-right of the
+icon, capped at `99+`, absent at 0, without widening the button. A project avatar with items
+waiting gets the `.sb-hot` mark at its top-right, outside the letter box; its per-project count
+stays. Accessible names carry the counts ("Inbox, N pendientes", "name, N tareas, espera
+respuesta"). *Why:* the rail lost the Inbox count and the avatars were ambiguous (audit P1-2).
+No new tokens. *Ruled out:* new badge styles (the `.cnt` language is enough).
+
+**121. One counting rule: items need you, tasks wait (2026-12-04).** What "needs you" is lives in
+one place (`needsYou.ts`, over `NEEDS_YOU` in `api.ts`, which mirrors `needs_you_kinds.json`):
+the Inbox pill, the sidebar badge, the Dock and menu-bar badge, the popover and the status bar
+count **items** ("N por resolver"); the board's "N esperan" chip and banner and the status bar's
+"trabajando" count **tasks** (`waitingTasks`). Two blocking causes on one task are 2 items and 1
+task. `NEEDS_YOU` is `BLOCKING` plus the kinds that wait for a decision (failed, branch,
+base-stale, suggest-review, handoff); an item past its `expires_at` is not counted. *Ruled out:*
+the daemon computing the count (an endpoint for what the client already has).
+
+**122. Expiry is derived by the daemon, not stored (2026-12-04).** `expires_at` (additive, null
+for anything that waits for a decision) is the item's `since` plus its kind's life
+(`inbox_policy::life`: paused 24 h; PR opened and turn done 2 d; parent-task notices 7 d), set in
+`collect()`: no migration (FR-024), and it survives restarts. Expired notices leave the list; with
+`?include_expired=1` the daemon also returns those that lapsed in the last 7 days (the "Caducados"
+history). The app decides with the daemon's absolute time. *Ruled out:* client timers (windows
+and the badge would disagree) and an `expires_at` column (derivable data).
+
+**123. Armed send with a 5 s cancel window (2026-12-04).** An answer that reaches the agent cannot
+be recalled, so Undo after sending is a lie. In the Inbox, `A`/`D` (or the buttons) only arm a
+choice; ⌘↵ or the confirm control starts "Enviando en 5 s · Cancelar", and only when the window
+completes does the request go (`useDelayedAction`). A pending window is cancelled on unmount (the
+app closes, the item vanishes, the task is archived) and then **never sent**. Documented
+exceptions: the free-text reply textarea of an item sends directly (it is typing, not a hotkey),
+and review comments are not armed here (the PR/review send path belongs to spec E).
+*Known limits:* ⌘↵ is a document-level listener; a second ⌘↵ after the window fired can send
+again (the daemon answers 404, so only an error toast shows).
+
+**124. No merge-conflict detector (2026-12-04).** The `branch` item covers a failed branch
+creation only; "behind its base" is `base-stale` and a blocked PR is `pr-blocked`. Detecting a
+conflict needs git or PR probing outside this spec and overlaps spec E; it is a follow-up.
+
+**125. Which items "Clear notices" may clear (2026-12-04).** `clearable` is "not `NEEDS_YOU`" (`vocab.ts`), and the daemon enforces the same: `POST /inbox/clear` skips, and a single dismiss answers 409 for, every needs-you kind (the blocking ones plus `base-stale`, `failed`, `branch`, `suggest-review`, `handoff`), because they wait on the user. Only notices (e.g. `pr-opened`, `turn-done`) can be cleared; dismissals last only while the cause is listed. *Resolved* (it was a known limit: the daemon used `BLOCKING`).
+
+**126. Merge when green is a Delilah watcher armed only by a person (2026-12-04, spec 025).**
 Amends 78 and 31. "Merge when green" (`PUT/DELETE /tasks/{key}/prs/{id}/merge-when-green`)
 is a watcher inside the daemon (`pr_api/armed.rs`), not `gh pr merge --auto`: GitHub's
 auto-merge needs repo settings and branch protection many repos lack, and Delilah must

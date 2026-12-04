@@ -13,3 +13,16 @@
 
 /* Moved from the pre-v2 stylesheet. */
 .statusbar { height: 24px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 12px; background: var(--side); border-top: 1px solid var(--bd); font-size: 12px; color: var(--tx3); }
+
+/* Logs, Settings and the update pill never shrink or hide. */
+.sb-pinned { display: flex; align-items: center; gap: 4px; flex: none; }
+.sb-counts, .sb-usage { min-width: 0; }
+
+/* At <= 860 px the counters and usage meters fold (shrink, clip, drop the long wording) before the pinned group is touched. */
+@media (max-width: 860px) {
+  .statusbar { gap: 8px; padding: 0 8px; }
+  .sb-conn { flex: none; }
+  .sb-counts { flex: 0 1 auto; overflow: hidden; gap: 2px; }
+  .sb-counts .sb-btn { padding: 0 4px; white-space: nowrap; }
+  .sb-usage { flex: 0 1 auto; overflow: hidden; gap: 8px; white-space: nowrap; text-overflow: ellipsis; }
+}

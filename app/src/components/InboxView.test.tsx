@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { api, ApiError, DEFAULT_PROJECT_SETTINGS, type Handoff, type InboxItem, type Task } from "../api";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { api, ApiError, DEFAULT_PROJECT_SETTINGS, NEEDS_YOU, type Handoff, type InboxItem, type Task } from "../api";
 import { setLanguage } from "../i18n";
+import { statusOf } from "../vocab";
 import * as platform from "../platform";
 import { InboxView } from "./InboxView";
 import { ToastHost, clearToasts } from "./ui";
@@ -34,6 +37,14 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   localStorage.clear();
+});
+
+describe("InboxView pill", () => {
+  it("shows the one count with its unit, leaving out what does not need you", () => {
+    const mk = (kind: InboxItem["kind"], n: number): InboxItem => ({ ...item, id: `${kind}-${n}`, kind, pr: undefined, task: `T-${n}` });
+    render(<InboxView items={[mk("error", 1), mk("failed", 2), mk("turn-done", 3)]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+    expect(screen.getByText("2 items to resolve")).toBeTruthy();
+  });
 });
 
 describe("InboxView PR items", () => {
@@ -236,14 +247,10 @@ describe("InboxView permission items", () => {
     permission: { id: "p1", tool: "Bash", summary: "npm test", suggestion: null, rule: null },
   };
 
-  it("renders the card, without allow-always when there is no rule, and answers", async () => {
-    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
-    const onChanged = vi.fn();
-    render(<InboxView items={[perm]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={onChanged} />);
-    expect(screen.queryByText("Always allow in this task")).toBeNull();
-    fireEvent.click(screen.getByText("Deny"));
-    await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(answer).toHaveBeenCalledWith("s1", "p1", "deny", "");
+  it("renders the card, with allow-always disabled and explained when there is no rule", () => {
+    render(<InboxView items={[perm]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+    expect((screen.getByText("Always allow in this task").closest("button") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("No bounded rule to save")).toBeTruthy();
   });
 
   it("offers no terminal button for a chat-mode ask, but does for a terminal one", () => {
@@ -391,6 +398,28 @@ describe("InboxView list and detail", () => {
     expect(dis).toHaveBeenCalledWith("turn-done:PROJ-1:s1:1");
   });
 
+  it("undoes the detail-pane Quitar from the toast", async () => {
+    clearToasts();
+    vi.spyOn(api, "dismissInbox").mockResolvedValue(null);
+    const restore = vi.spyOn(api, "restoreInbox").mockResolvedValue(null);
+    render(<><InboxView items={[notice(1)]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} /><ToastHost /></>);
+    fireEvent.click(screen.getByText("Remove"));
+    fireEvent.click(await screen.findByText("Undo"));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith(["turn-done:PROJ-1:s1:1"]));
+    clearToasts();
+  });
+
+  it("undoes the row ✕ from the toast", async () => {
+    clearToasts();
+    vi.spyOn(api, "dismissInbox").mockResolvedValue(null);
+    const restore = vi.spyOn(api, "restoreInbox").mockResolvedValue(null);
+    render(<><InboxView items={[notice(1)]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} /><ToastHost /></>);
+    fireEvent.click(document.querySelector(".ib-x")!);
+    fireEvent.click(await screen.findByText("Undo"));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith(["turn-done:PROJ-1:s1:1"]));
+    clearToasts();
+  });
+
   it("offers no Quitar on a blocking notice", () => {
     renderView([{ ...item, id: "pr-failed:PROJ-1:7:1" }]);
     expect(screen.queryByText("Remove")).toBeNull();
@@ -412,6 +441,12 @@ describe("InboxView list and detail", () => {
     expect((screen.getByText("Clear notices") as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("never offers Quitar nor clears base-stale or setup-error items", () => {
+    renderView([{ ...item, id: "bs1", kind: "base-stale", pr: undefined, text: "x" }, { ...item, id: "f1", kind: "failed", pr: undefined, text: "y" }]);
+    expect(screen.queryByLabelText("Dismiss notice")).toBeNull();
+    expect((screen.getByText("Clear notices") as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("shows the empty state with the latest activity", async () => {
     vi.spyOn(api, "sessions").mockResolvedValue([
       { id: "s", task: "PROJ-9", last_activity_at: new Date().toISOString(), last_message: "ran tests" } as never,
@@ -419,6 +454,35 @@ describe("InboxView list and detail", () => {
     renderView([]);
     expect(screen.getByText("Nothing is waiting for you")).toBeTruthy();
     expect(await screen.findByText(/Last activity: PROJ-9 · ran tests · just now/)).toBeTruthy();
+  });
+});
+
+describe("InboxView Resuelto line", () => {
+  const mk = (id: string, extra: Partial<InboxItem> = {}): InboxItem => ({ ...item, id, pr: undefined, text: `Text ${id}`, ...extra });
+  const mount = (items: InboxItem[]) =>
+    render(<InboxView items={items} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+  const next = (r: ReturnType<typeof mount>, items: InboxItem[]) =>
+    r.rerender(<InboxView items={items} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+
+  it("shows it when an item that needed the person is answered", () => {
+    const keep = mk("keep", { kind: "question", task: "PROJ-2" });
+    const r = mount([mk("a", { kind: "question" }), keep]);
+    next(r, [keep]);
+    expect(screen.getByText("Resolved")).toBeTruthy();
+  });
+
+  it("does not show it for a notice that was dismissed or cleared", () => {
+    const keep = mk("keep", { kind: "question", task: "PROJ-2" });
+    const r = mount([mk("n", { kind: "turn-done" }), keep]);
+    next(r, [keep]);
+    expect(screen.queryByText("Resolved")).toBeNull();
+  });
+
+  it("does not show it for an item that lapsed", () => {
+    const keep = mk("keep", { kind: "question", task: "PROJ-2" });
+    const r = mount([mk("e", { kind: "turn-done", expires_at: new Date(Date.now() - 1000).toISOString() }), keep]);
+    next(r, [keep]);
+    expect(screen.queryByText("Resolved")).toBeNull();
   });
 });
 
@@ -536,5 +600,354 @@ describe("InboxView list focus", () => {
     options()[0].focus();
     rerender(shell([]));
     expect(document.activeElement).toBe(container.querySelector("main"));
+  });
+});
+
+describe("InboxView board parity", () => {
+  // Every board status, by type; the ones the board labels "Te espera" or "Error" are derived with statusOf.
+  const ALL_STATUSES: Parameters<typeof statusOf>[0][] = [
+    { type: "queued" }, { type: "preparing-workspace" }, { type: "running" }, { type: "waiting-for-user" },
+    { type: "paused-by-limit", resume_at: "2030-01-01T10:00:00Z" }, { type: "done" },
+    { type: "failed", reason: "boom" }, { type: "setup-failed", reason: "boom" },
+  ];
+  // The inbox kind that carries each such status. A new status that needs you must be added here.
+  const KIND_OF: Record<string, InboxItem["kind"]> = { "waiting-for-user": "waiting", failed: "failed", "setup-failed": "failed" };
+  const attention = ALL_STATUSES.filter((s) => ["Waiting for you", "Error"].includes(statusOf(s).label));
+  const cases: { name: string; kind: InboxItem["kind"] }[] = [
+    ...attention.map((s) => ({ name: (s as { type: string }).type, kind: KIND_OF[(s as { type: string }).type] })),
+    { name: "branch-error", kind: "branch" },
+    { name: "base-stale", kind: "base-stale" },
+  ];
+
+  it("derives at least the waiting and error statuses", () => {
+    expect(attention.map((s) => (s as { type: string }).type).sort()).toEqual(["failed", "setup-failed", "waiting-for-user"]);
+  });
+
+  it.each(cases)("$name has an inbox item that opens the task", ({ kind }) => {
+    expect(kind).toBeTruthy();
+    expect(NEEDS_YOU).toContain(kind);
+    const onOpenTask = vi.fn();
+    const { container } = render(<InboxView items={[{ ...item, kind, pr: undefined, text: "x" }]} onOpenTask={onOpenTask} onOpenChanges={() => {}} onChanged={() => {}} />);
+    fireEvent.click(container.querySelector("article .ib-task")!);
+    expect(onOpenTask).toHaveBeenCalledWith("PROJ-1", undefined);
+  });
+});
+
+describe("InboxView ready for review", () => {
+  const ready: InboxItem = { ...item, id: "r1", kind: "review", text: "Cambios listos: 3 archivos", pr: { notice: 0, url: "https://github.com/o/r/pull/9", repo: "r" } };
+  const show = (it: InboxItem, onOpenChanges = () => {}) =>
+    render(<InboxView items={[it]} onOpenTask={() => {}} onOpenChanges={onOpenChanges} onChanged={() => {}} />);
+
+  it("shows the label without any green check (the item carries no checks data), the summary and the links", () => {
+    const open = vi.spyOn(platform, "openExternal").mockResolvedValue();
+    const onChanges = vi.fn();
+    const { container } = show(ready, onChanges);
+    expect(screen.getByText("Ready to review", { selector: ".ib-ready *" })).toBeTruthy();
+    expect(container.querySelector(".ib-ready svg, .ib-ready .c-done")).toBeNull();
+    expect(screen.getAllByText("Cambios listos: 3 archivos").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText("Open changes"));
+    expect(onChanges).toHaveBeenCalledWith("PROJ-1");
+    fireEvent.click(screen.getByText("Open PR"));
+    expect(open).toHaveBeenCalledWith("https://github.com/o/r/pull/9");
+  });
+
+  it("also covers suggest-review and omits the PR link without a PR", () => {
+    const { container } = show({ ...ready, kind: "suggest-review", pr: undefined });
+    expect(container.querySelector(".ib-ready")).toBeTruthy();
+    expect(container.querySelector(".ib-ready .c-done")).toBeNull();
+    expect(screen.queryByText("Open PR")).toBeNull();
+  });
+
+  it("drops a review item from the list once it is resolved", () => {
+    const { rerender } = show(ready);
+    expect(screen.getAllByText("Cambios listos: 3 archivos").length).toBeGreaterThan(0);
+    rerender(<InboxView items={[]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />);
+    expect(screen.queryByText("Cambios listos: 3 archivos")).toBeNull();
+    expect(screen.queryByText("Ready to review")).toBeNull();
+  });
+
+  it("does not show it for other kinds", () => {
+    const { container } = show(item);
+    expect(container.querySelector(".ib-ready")).toBeNull();
+  });
+});
+
+describe("InboxView expiring notices", () => {
+  const inDays = (d: number) => new Date(Date.now() + d * 86_400_000 + 60_000).toISOString();
+  const n = (id: string, extra: Partial<InboxItem> = {}): InboxItem => ({
+    kind: "turn-done", task: "PROJ-1", title: "Reintentos", session: null, text: `Text ${id}`, since: null, id, ...extra,
+  });
+  const renderView = (items: InboxItem[], onChanged = () => {}) =>
+    render(<><InboxView items={items} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={onChanged} /><ToastHost /></>);
+
+  it("asks for expired notices only when told to", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => { calls.push(url); return new Response("[]", { status: 200 }); }));
+    await api.inbox();
+    await api.inbox(true);
+    vi.unstubAllGlobals();
+    expect(calls[0].endsWith("/api/v1/inbox")).toBe(true);
+    expect(calls[1].endsWith("/api/v1/inbox?include_expired=1")).toBe(true);
+  });
+
+  it("shows the remaining time on a notice that expires, and not on one that does not", () => {
+    renderView([n("a", { expires_at: inDays(2) }), n("b", { text: "No expiry" })]);
+    expect(screen.getAllByText("expires in 2 d").length).toBe(1);
+  });
+
+  it("never shows a hint on a decision item, even with an expires_at", () => {
+    renderView([{ ...item, id: "pr-failed:PROJ-1:7:1", expires_at: inDays(2) }]);
+    expect(screen.queryByText(/expires in/)).toBeNull();
+  });
+
+  it("dismisses a notice from the cross in its row", async () => {
+    const dis = vi.spyOn(api, "dismissInbox").mockResolvedValue(null);
+    const onChanged = vi.fn();
+    renderView([n("a", { expires_at: inDays(2) })], onChanged);
+    fireEvent.click(screen.getByLabelText("Dismiss notice"));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(dis).toHaveBeenCalledWith("a");
+  });
+
+  it("has no cross on items that await a decision", () => {
+    renderView([{ ...item, id: "pr-failed:PROJ-1:7:1" }]);
+    expect(screen.queryByLabelText("Dismiss notice")).toBeNull();
+  });
+
+  it("keeps Clear notices in the notices header", () => {
+    renderView([n("a")]);
+    const head = screen.getByText("Clear notices").closest(".ib-nhead");
+    expect(head).toBeTruthy();
+  });
+
+  it("lists expired notices in a collapsed group, without hint, cross or count", async () => {
+    const inbox = vi.spyOn(api, "inbox").mockResolvedValue([
+      n("old", { text: "Gone notice", expires_at: new Date(Date.now() - 3_600_000).toISOString() }),
+    ]);
+    renderView([n("a")]);
+    expect(screen.queryByText("Gone notice")).toBeNull();
+    expect(inbox).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Expired"));
+    expect(await screen.findByText("Gone notice")).toBeTruthy();
+    expect(inbox).toHaveBeenCalledWith(true);
+    expect(screen.queryByText(/expires in/)).toBeNull();
+    expect(screen.getAllByLabelText("Dismiss notice").length).toBe(1);
+    expect(screen.getAllByRole("option").length).toBe(1);
+  });
+});
+
+
+describe("InboxView armed send", () => {
+  const perm: InboxItem = {
+    ...item,
+    id: "perm-1",
+    kind: "permission",
+    session: { id: "s1", label: "main", primary: true, live: true },
+    text: "Bash: npm test",
+    pr: undefined,
+    permission: { id: "p1", tool: "Bash", summary: "npm test", suggestion: null, rule: "Bash(npm test)" },
+  };
+  const other: InboxItem = { ...perm, id: "perm-2", task: "PROJ-2", title: "Otra", permission: { ...perm.permission!, id: "p2" } };
+  const mount = (onChanged = () => {}) =>
+    render(<InboxView items={[perm, other]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={onChanged} />);
+  const elapse = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  beforeEach(() => {
+    clearToasts();
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("A arms allow once and sends nothing", async () => {
+    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    mount();
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(screen.getByText("Allow once").closest("button")?.getAttribute("aria-pressed")).toBe("true");
+    await elapse(10_000);
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("⌘↵ starts the window; the call is only made after 5 s", async () => {
+    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    const onChanged = vi.fn();
+    mount(onChanged);
+    fireEvent.keyDown(document.body, { key: "d" });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    expect(screen.getByText(/Sending “Deny” in 5 s/)).toBeTruthy();
+    await elapse(4900);
+    expect(answer).not.toHaveBeenCalled();
+    await elapse(200);
+    expect(answer).toHaveBeenCalledWith("s1", "p1", "deny", "");
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("Cancel sends nothing", async () => {
+    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    mount();
+    fireEvent.click(screen.getByText("Deny"));
+    fireEvent.click(screen.getByText("Confirm").closest("button")!);
+    fireEvent.click(screen.getByText("Cancel"));
+    await elapse(10_000);
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("a pending send survives changing the selection and still fires after 5 s", async () => {
+    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    mount();
+    fireEvent.keyDown(document.body, { key: "a" });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    await elapse(2000);
+    fireEvent.click(screen.getAllByRole("option")[1]);
+    expect(screen.queryByText(/Sending “Allow once”/)).toBeNull();
+    fireEvent.click(screen.getAllByRole("option")[0]);
+    expect(screen.getByText(/Sending “Allow once” in 3 s/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("option")[1]);
+    await elapse(3100);
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(answer).toHaveBeenCalledWith("s1", "p1", "allow_once", undefined);
+  });
+
+  it("a pending send shows on its list row, with a keyboard Cancel that stops it", async () => {
+    const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    mount();
+    fireEvent.keyDown(document.body, { key: "a" });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    await elapse(1000);
+    fireEvent.click(screen.getAllByRole("option")[1]);
+    const strip = screen.getByText(/Sending in 4 s/);
+    expect(screen.getAllByRole("option")[0].contains(strip)).toBe(true);
+    const cancel = screen.getByRole("button", { name: "Cancel sending" });
+    expect(cancel.getAttribute("tabindex")).toBe("0");
+    fireEvent.keyDown(cancel, { key: "Enter" });
+    expect(screen.queryByText(/Sending in/)).toBeNull();
+    await elapse(10_000);
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("offers no Undo once it was sent", async () => {
+    vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    render(
+      <>
+        <InboxView items={[perm]} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} />
+        <ToastHost />
+      </>,
+    );
+    fireEvent.click(screen.getByText("Allow once"));
+    fireEvent.click(screen.getByText("Confirm").closest("button")!);
+    await elapse(5100);
+    expect(screen.queryByText("Undo")).toBeNull();
+  });
+});
+
+describe("InboxView keyboard model and row anatomy", () => {
+  const mk = (id: string, task = "PROJ-1", extra: Partial<InboxItem> = {}): InboxItem => ({
+    ...item, id, task, title: `Title ${task}`, text: `Text ${id}`, since: new Date(Date.now() - 5 * 60_000).toISOString(), ...extra,
+  });
+  const list = (items: InboxItem[], extra: Partial<Parameters<typeof InboxView>[0]> = {}) => (
+    <InboxView items={items} onOpenTask={() => {}} onOpenChanges={() => {}} onChanged={() => {}} {...extra} />
+  );
+  const options = () => screen.getAllByRole("option") as HTMLElement[];
+  const abc = [mk("a"), mk("b", "PROJ-2"), mk("c", "PROJ-3")];
+
+  it("J and K move the selection and the focus", () => {
+    render(list(abc));
+    fireEvent.keyDown(document.body, { key: "j" });
+    expect(options()[1].getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(options()[1]);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(options()[2]);
+    fireEvent.keyDown(document.activeElement!, { key: "k" });
+    expect(document.activeElement).toBe(options()[1]);
+    expect(options()[1].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("does not take J or K while typing in a field", () => {
+    const area = document.createElement("textarea");
+    document.body.appendChild(area);
+    render(list(abc));
+    fireEvent.keyDown(area, { key: "j" });
+    expect(options()[0].getAttribute("aria-selected")).toBe("true");
+    area.remove();
+  });
+
+  it("Enter on a row moves focus to the detail's primary control; Escape returns to the row", () => {
+    render(list(abc));
+    options()[1].focus();
+    fireEvent.keyDown(options()[1], { key: "Enter" });
+    const primary = screen.getByText("Ask the agent to fix it").closest("button")!;
+    expect(document.activeElement).toBe(primary);
+    fireEvent.keyDown(primary, { key: "Escape" });
+    expect(document.activeElement).toBe(options()[1]);
+  });
+
+  it("keeps the selection across a refresh that reorders and adds items", () => {
+    const { rerender } = render(list(abc));
+    fireEvent.click(options()[1]);
+    rerender(list([mk("z", "PROJ-9"), abc[2], abc[1], abc[0]]));
+    const sel = options().filter((o) => o.getAttribute("aria-selected") === "true");
+    expect(sel.length).toBe(1);
+    expect(sel[0].textContent).toContain("Text b");
+  });
+
+  it("after a resolve: a Resolved line, selection and focus on the next item", () => {
+    const { rerender } = render(list(abc));
+    options()[1].focus();
+    fireEvent.click(options()[1]);
+    rerender(list([abc[0], abc[2]]));
+    expect(screen.getByText("Resolved")).toBeTruthy();
+    expect(options().length).toBe(2);
+    expect(options()[1].getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(options()[1]);
+    expect(options()[1].textContent).toContain("Text c");
+  });
+
+  it("moves focus from the detail to the next row when the item resolves", () => {
+    const { rerender } = render(list(abc));
+    fireEvent.click(options()[0]);
+    const primary = screen.getByText("Ask the agent to fix it").closest("button")!;
+    primary.focus();
+    rerender(list([abc[1], abc[2]]));
+    expect(document.activeElement).toBe(options()[0]);
+    expect(options()[0].textContent).toContain("Text b");
+  });
+
+  it("selects the previous item when the last one resolves", () => {
+    const { rerender } = render(list(abc));
+    fireEvent.click(options()[2]);
+    rerender(list([abc[0], abc[1]]));
+    expect(options()[1].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("shows a group header only while the group has rows", () => {
+    const { rerender } = render(list(abc));
+    expect(screen.getAllByRole("group").length).toBe(3);
+    rerender(list([abc[0]]));
+    expect(screen.getAllByRole("group").length).toBe(1);
+  });
+
+  it("shows the empty state with a link to the board", () => {
+    vi.spyOn(api, "sessions").mockResolvedValue([]);
+    vi.spyOn(api, "tasks").mockResolvedValue([]);
+    const onOpenBoard = vi.fn();
+    render(list([], { onOpenBoard }));
+    expect(screen.getByText("Nothing is waiting for you")).toBeTruthy();
+    fireEvent.click(screen.getByText("Go to the board"));
+    expect(onOpenBoard).toHaveBeenCalled();
+  });
+
+  it("a row shows the task title on its second line, the relative time and a ✕ outside the title", () => {
+    render(list([mk("n", "PROJ-1", { kind: "turn-done", pr: undefined })]));
+    const row = options()[0];
+    expect(row.querySelector(".row-sub")?.textContent).toContain("Title PROJ-1");
+    expect(row.querySelector(".ib-when")).toBeTruthy();
+    const x = row.querySelector(".ib-x")!;
+    expect(x).toBeTruthy();
+    expect(row.querySelector(".row-main")!.contains(x)).toBe(false);
+  });
+
+  it("sizes the ✕ at 32 px, 44 on touch", () => {
+    const css = readFileSync(resolve(__dirname, "InboxView.css"), "utf8");
+    expect(css).toMatch(/\.ib-x\s*\{[^}]*min-width:\s*32px[^}]*min-height:\s*32px/);
+    expect(css).toMatch(/pointer:\s*coarse[^{]*\{[^}]*\.ib-x\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/);
   });
 });

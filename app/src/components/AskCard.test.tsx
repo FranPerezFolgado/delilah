@@ -1,16 +1,24 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { api, ApiError } from "../api";
 import { setLanguage } from "../i18n";
 import { AskCard } from "./AskCard";
 
-beforeEach(() => setLanguage("es"));
+beforeEach(() => {
+  setLanguage("es");
+  vi.useFakeTimers();
+});
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
+
+/** Lets the 5 s cancel window run out and the send settle. */
+const windowEnds = () => act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+const confirm = (name = "Enviar") => fireEvent.click(btn(name));
 
 const withPreview = {
   id: "a1",
@@ -49,43 +57,79 @@ describe("AskCard: Pregunta", () => {
     for (const b of ["Crear", "Cambiar algo", "Descartar"]) expect(getByText(b)).toBeTruthy();
   });
 
-  it("numbers the options and answers on the first click when there is one question", async () => {
+  it("numbers the options; a click only arms the choice and nothing is sent", async () => {
     const spy = vi.spyOn(api, "answerAsk").mockResolvedValue(null as never);
-    const done = vi.fn();
-    const { container } = render(<AskCard ask={single} onDone={done} />);
+    const { container } = render(<AskCard ask={single} />);
     expect([...container.querySelectorAll(".ac-num")].map((n) => n.textContent)).toEqual(["1", "2", "3"]);
     fireEvent.click(screen.getByText("Dos"));
-    await waitFor(() => expect(done).toHaveBeenCalled());
-    expect(spy).toHaveBeenCalledWith("a3", { "¿Cuál?": "Dos" });
+    expect(screen.getByText("Dos").closest("button")?.classList.contains("on")).toBe(true);
+    await windowEnds();
+    expect(spy).not.toHaveBeenCalled();
   });
 
-  it("sends a free reply with Enviar and with ⌘↵", async () => {
+  it("confirming starts a 5 s window with a countdown, then sends and calls onDone", async () => {
+    const spy = vi.spyOn(api, "answerAsk").mockResolvedValue(null as never);
+    const done = vi.fn();
+    render(<AskCard ask={single} onDone={done} />);
+    fireEvent.click(screen.getByText("Dos"));
+    confirm();
+    expect(spy).not.toHaveBeenCalled();
+    expect(screen.getByText(/Se envía «Dos» en 5 s/)).toBeTruthy();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2100)));
+    expect(screen.getByText(/en 3 s/)).toBeTruthy();
+    await windowEnds();
+    expect(spy).toHaveBeenCalledWith("a3", { "¿Cuál?": "Dos" });
+    expect(done).toHaveBeenCalled();
+    expect(screen.queryByText("Deshacer")).toBeNull();
+  });
+
+  it("Cancelar sends nothing and brings the choice back", async () => {
+    const spy = vi.spyOn(api, "answerAsk").mockResolvedValue(null as never);
+    render(<AskCard ask={single} />);
+    fireEvent.click(screen.getByText("Dos"));
+    confirm();
+    fireEvent.click(screen.getByText("Cancelar"));
+    await windowEnds();
+    expect(spy).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Se envía/)).toBeNull();
+    expect(btn("Enviar").disabled).toBe(false);
+  });
+
+  it("sends a free reply with Enviar and with ⌘↵, after the window", async () => {
     const spy = vi.spyOn(api, "answerAsk").mockResolvedValue(null as never);
     render(<AskCard ask={single} />);
     expect(btn("Enviar").disabled).toBe(true);
     const input = screen.getByLabelText("Tu respuesta a: ¿Cuál?");
     fireEvent.change(input, { target: { value: "otra cosa" } });
     fireEvent.keyDown(input, { key: "Enter", metaKey: true });
-    await waitFor(() => expect(spy).toHaveBeenCalledWith("a3", { "¿Cuál?": "otra cosa" }));
-    expect(btn("Enviar").textContent).toContain("Enviar");
+    expect(spy).not.toHaveBeenCalled();
+    await windowEnds();
+    expect(spy).toHaveBeenCalledWith("a3", { "¿Cuál?": "otra cosa" });
   });
 
   it("shows the error inline and the way out to the terminal", async () => {
     vi.spyOn(api, "answerAsk").mockRejectedValue(new Error("daemon down"));
     render(<AskCard ask={single} />);
     fireEvent.click(screen.getByText("Uno"));
-    expect(await screen.findByText("daemon down")).toBeTruthy();
+    confirm();
+    await windowEnds();
+    expect(screen.getByText("daemon down")).toBeTruthy();
     expect(screen.getByText("Responder en la terminal")).toBeTruthy();
   });
 
-  it("keys 1-3 choose an option, but not while typing, and the hint says so", async () => {
+  it("keys 1-3 only arm an option, but not while typing, and the hint says so", async () => {
     const spy = vi.spyOn(api, "answerAsk").mockResolvedValue(null as never);
     render(<AskCard ask={single} keys />);
     expect(screen.getByText(/fuera de los campos de texto/)).toBeTruthy();
     fireEvent.keyDown(screen.getByLabelText("Tu respuesta a: ¿Cuál?"), { key: "2" });
-    expect(spy).not.toHaveBeenCalled();
+    expect(screen.getByText("Dos").closest("button")?.classList.contains("on")).toBe(false);
     fireEvent.keyDown(document.body, { key: "3" });
-    await waitFor(() => expect(spy).toHaveBeenCalledWith("a3", { "¿Cuál?": "Tres" }));
+    expect(screen.getByText("Tres").closest("button")?.classList.contains("on")).toBe(true);
+    await windowEnds();
+    expect(spy).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    await windowEnds();
+    expect(spy).toHaveBeenCalledWith("a3", { "¿Cuál?": "Tres" });
   });
 
   it("does not listen to keys unless asked", () => {
@@ -107,33 +151,62 @@ describe("AskCard: Permiso", () => {
     expect(container.querySelector("input, textarea")).toBeNull();
   });
 
-  it("allows once", async () => {
+  it("allows once only after arming it and confirming, then waiting out the window", async () => {
     const spy = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
     const done = vi.fn();
     render(card({ onDone: done }));
+    expect(btn("Confirmar").disabled).toBe(true);
     fireEvent.click(screen.getByText("Permitir una vez"));
-    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(btn("Permitir una vez").getAttribute("aria-pressed")).toBe("true");
+    expect(spy).not.toHaveBeenCalled();
+    confirm("Confirmar");
+    expect(screen.getByText(/Se envía «Permitir una vez» en 5 s/)).toBeTruthy();
+    expect(spy).not.toHaveBeenCalled();
+    await windowEnds();
     expect(spy).toHaveBeenCalledWith("s1", "p1", "allow_once", undefined);
+    expect(done).toHaveBeenCalled();
   });
 
-  it("offers allow always with the rule shown, only when there is a rule", async () => {
+  it("announces the armed choice and how to confirm it, politely", () => {
+    render(card());
+    const live = () => document.querySelector(".ac-armed[aria-live='polite']");
+    expect(live()?.textContent ?? "").toBe("");
+    fireEvent.click(screen.getByText("Permitir una vez"));
+    expect(live()?.textContent).toBe("Permitir una vez · pulsa ⌘↵ para confirmar");
+    fireEvent.click(screen.getByText("Denegar"));
+    expect(live()?.textContent).toBe("Denegar · pulsa ⌘↵ para confirmar");
+  });
+
+  it("shows the rule that Permitir siempre saves, and arms it like the others", async () => {
     const spy = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
-    const { unmount } = render(card());
+    render(card());
     expect(screen.getByText("Bash(npm test)")).toBeTruthy();
     fireEvent.click(screen.getByText("Permitir siempre en esta tarea"));
-    await waitFor(() => expect(spy).toHaveBeenCalledWith("s1", "p1", "allow_always", undefined));
-    unmount();
+    confirm("Confirmar");
+    await windowEnds();
+    expect(spy).toHaveBeenCalledWith("s1", "p1", "allow_always", undefined);
+  });
+
+  it("disables Permitir siempre with the reason when there is no rule", () => {
     render(<AskCard permission={{ sessionId: "s1", ask: { ...permission, rule: null } }} />);
-    expect(screen.queryByText("Permitir siempre en esta tarea")).toBeNull();
+    expect(btn("Permitir siempre en esta tarea").disabled).toBe(true);
+    expect(screen.getByText("No hay una regla acotada que guardar")).toBeTruthy();
     expect(screen.getByText("Permitir una vez")).toBeTruthy();
     expect(screen.getByText("Denegar")).toBeTruthy();
   });
 
-  it("denies", async () => {
+  it("denies, and Cancelar sends nothing", async () => {
     const spy = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
     render(card());
     fireEvent.click(screen.getByText("Denegar"));
-    await waitFor(() => expect(spy).toHaveBeenCalledWith("s1", "p1", "deny", ""));
+    confirm("Confirmar");
+    fireEvent.click(screen.getByText("Cancelar"));
+    await windowEnds();
+    expect(spy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Denegar"));
+    confirm("Confirmar");
+    await windowEnds();
+    expect(spy).toHaveBeenCalledWith("s1", "p1", "deny", "");
   });
 
   it("shows the error inline and re-enables the buttons", async () => {
@@ -141,16 +214,42 @@ describe("AskCard: Permiso", () => {
     const done = vi.fn();
     render(card({ onDone: done }));
     fireEvent.click(screen.getByText("Permitir siempre en esta tarea"));
-    expect(await screen.findByText("no rule to remember for this request")).toBeTruthy();
+    confirm("Confirmar");
+    await windowEnds();
+    expect(screen.getByText("no rule to remember for this request")).toBeTruthy();
     expect(done).not.toHaveBeenCalled();
     expect(btn("Denegar").disabled).toBe(false);
   });
 
-  it("keys 1-3 follow the buttons", async () => {
+  it("keys 1-3, A and D only arm; ⌘↵ confirms", async () => {
     const spy = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
     render(card({ keys: true }));
     fireEvent.keyDown(document.body, { key: "3" });
-    await waitFor(() => expect(spy).toHaveBeenCalledWith("s1", "p1", "deny", ""));
+    expect(btn("Denegar").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(btn("Permitir una vez").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(document.body, { key: "d" });
+    expect(btn("Denegar").getAttribute("aria-pressed")).toBe("true");
+    await windowEnds();
+    expect(spy).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    await windowEnds();
+    expect(spy).toHaveBeenCalledWith("s1", "p1", "deny", "");
+  });
+
+  it("clears the armed choice on confirm, so ⌘↵ and key repeat never re-send the decision", async () => {
+    const spy = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    render(card({ keys: true }));
+    fireEvent.keyDown(document.body, { key: "d" });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true, repeat: true });
+    await windowEnds();
+    expect(spy).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true, repeat: true });
+    await windowEnds();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(btn("Denegar").getAttribute("aria-pressed")).toBe("false");
+    expect(btn("Confirmar").disabled).toBe(true);
   });
 
   it("an ended card keeps the command and says how it ended, without buttons", () => {

@@ -141,6 +141,6 @@ On a PR that is open and not draft, the person can choose "Fusionar cuando esté
 - "Reintentar" covers checks CI can re-run (GitHub Actions runs); other statuses only link out.
 - The merge method of an armed PR is the one chosen in the confirmation, squash by default, since the repo allows only squash.
 - The armed PR stays armed through a failing check, and merges only when everything is green again. It does NOT survive a new push: the green was for another head, so the arm is dropped (`head-changed`) and the merge is pinned to the head that was armed, by design.
-- Decision numbering: the new decision takes the next free number at the end (116 today; other specs run in parallel and may collide).
+- Decision numbering: the new decision takes the next free number at the end (126 after the 024 branch; other specs run in parallel and may collide).
 - Depends on spec 019 (in the parent branch); the generic dialogs from spec C (focus trap) are used for the confirmation.
 - The known e2e failure in `app/e2e/screens.spec.ts` (permission card) is not part of this work.
