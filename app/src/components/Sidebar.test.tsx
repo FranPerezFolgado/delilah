@@ -400,6 +400,37 @@ describe("Sidebar at scale", () => {
     expect(keys().length).toBe(8);
   });
 
+  it("lists tasks that need you first, then running, then the rest, however late they arrive", () => {
+    const list = [
+      task("PROJ-1", { type: "failed", reason: "x" } as TaskStatus),
+      task("PROJ-2", { type: "running" }),
+      task("PROJ-3", { type: "waiting-for-user" }),
+      task("PROJ-4", { type: "running" }),
+      task("PROJ-5", { type: "waiting-for-user" }),
+    ];
+    const { keys } = setup(list);
+    expect(keys()).toEqual(["PROJ-3", "PROJ-5", "PROJ-2", "PROJ-4", "PROJ-1"]);
+  });
+
+  it("shows the most urgent ones and a «Ver las N tareas…» row that opens the board", () => {
+    const late = [...many, task("PROJ-9", { type: "waiting-for-user" })];
+    const { keys, getByRole, onView } = setup(late);
+    expect(keys()[0]).toBe("PROJ-9");
+    expect(keys().length).toBe(6);
+    fireEvent.click(getByRole("button", { name: "Ver las 3 tareas…" }));
+    expect(onView).toHaveBeenCalledWith("board");
+  });
+
+  it("reads «Ver la tarea…» when a single task is left out", () => {
+    const { getByRole } = setup(many.slice(0, 7));
+    expect(getByRole("button", { name: "Ver la tarea…" })).toBeTruthy();
+  });
+
+  it("has no «Ver las N tareas…» row when every task fits", () => {
+    const { queryByRole } = setup(many.slice(0, 3));
+    expect(queryByRole("button", { name: /Ver las/ })).toBeNull();
+  });
+
   it("filters tasks by title or key", () => {
     const { keys, getByLabelText } = setup(many);
     fireEvent.change(getByLabelText("Filtrar tareas"), { target: { value: "proj-8" } });

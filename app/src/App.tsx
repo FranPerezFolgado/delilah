@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, baseStaleNotices, BLOCKING, parseAskPosition, projectOfKey, type AskPosition, type InboxItem, type Project, type PrSummary, type Session, type SessionKind, type SpecSummary, type Task, type UsageReport } from "./api";
+import { api, ApiError, baseStaleNotices, parseAskPosition, projectOfKey, type AskPosition, type InboxItem, type Project, type PrSummary, type Session, type SessionKind, type SpecSummary, type Task, type UsageReport } from "./api";
 import { InboxView } from "./components/InboxView";
 import { LogsView } from "./components/LogsView";
 import { connect, on, type Topic } from "./live";
@@ -24,6 +24,7 @@ import { GlobalNotices } from "./components/GlobalNotices";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { useUpdates } from "./useUpdates";
 import { canUpdate } from "./platform";
+import { needsYou } from "./needsYou";
 import { StatusBar, type StatusFilter } from "./components/StatusBar";
 import { pushToast, ToastHost, useDismissal } from "./components/ui";
 import { useBreakpoints } from "./useWidth";
@@ -419,7 +420,7 @@ export function App() {
             rail={rail}
             onToggleRail={toggleRail}
             onDelete={deleteConfirmed}
-            waiting={inbox.filter((i) => BLOCKING.includes(i.kind)).length}
+            waiting={needsYou(inbox)}
           />
         </SidebarShell>
         <main className="shell-main">
@@ -430,7 +431,7 @@ export function App() {
           )}
           <div className={`shell-content${offline ? " is-offline" : ""}`} aria-disabled={offline || undefined} {...(offline ? { inert: true } : {})}>
           <GlobalNotices tasks={tasks} current={view === "tasks" ? selected : null} onOpenTask={openTask} onOpenInbox={() => setView("inbox")} />
-          {view === "inbox" && <InboxView items={inbox} projects={projects} loading={!loaded} onOpenTask={openTask} onOpenChanges={openChanges} onChanged={refresh} />}
+          {view === "inbox" && <InboxView items={inbox} projects={projects} loading={!loaded} onOpenTask={openTask} onOpenChanges={openChanges} onChanged={refresh} onOpenBoard={() => setView("board")} />}
           {view === "playground" && (
             <Suspense fallback={<div className="empty">{t("Cargando…")}</div>}>
               <PlaygroundView onOpenFloor={(owner) => openTask(owner, OFFICE)} online={!offline} />
@@ -447,6 +448,7 @@ export function App() {
               loading={!loaded}
               asks={asks}
               finished={finished}
+              onOpenInbox={() => setView("inbox")}
               onAddProject={() => setView("projects")}
               onConnectJira={() => setView("jira")}
               onOpen={(key) => {
@@ -554,6 +556,7 @@ export function App() {
       <StatusBar
         status={conn.status}
         tasks={tasks}
+        inbox={inbox}
         usage={usage}
         onFilter={(f) => {
           setStatusFilter((cur) => (cur === f ? null : f));
@@ -561,6 +564,7 @@ export function App() {
         }}
         onLogs={() => setShowLogs(true)}
         onOpenInbox={() => setView("inbox")}
+        onSettings={() => setView("settings")}
       >
         <UpdateNotice state={updates.state} dispatch={updates.dispatch} installed={updates.meta.installed} />
       </StatusBar>

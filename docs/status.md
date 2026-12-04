@@ -158,8 +158,20 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
   - Dialogs keep Tab inside and return focus to what opened them (`ui/Dialog`); the update notice is a disclosure (`role="group"`), not a dialog.
   - The Sidebar and Inbox lists keep keyboard focus across refreshes (`useKeptFocus`).
   - ⌘K command palette over a command registry (`registerCommand` / `useCommands` in `commands.ts`), separate from ⌘P; it lists commands and tasks, and also works inside the terminal pane.
+- **Inbox and board** (spec `024-rebump-inbox-board`, decisions [#116](decisions.md) to [#120](decisions.md)):
+  - Every state that shows "Te espera" or "Error" has an Inbox item; one counting rule (`needsYou.ts`): items in the Inbox pill, sidebar badge, Dock/menu-bar badge and status bar, tasks on the board.
+  - Notices expire (`expires_at`, derived by the daemon, no migration), show "caduca en N", have ✕ with "Deshacer", "Limpiar avisos" in their group header, and a 7-day "Caducados" history.
+  - Keyboard triage (J/K, arrows, Enter, Esc); `A`/`D` only arm, ⌘↵ confirms and a 5 s cancel window runs before anything is sent; "Permitir siempre" shows its rule or is disabled with the reason; "Resuelto" row and focus on the next item.
+  - Board: columns of at least 164 px, edge indicators with the waiting count, one banner, "N esperan" chip. Sidebar: attention first and "Ver las N tareas…". Status bar folds at 860 px and keeps Logs and "Ajustes".
 
 ## Pending and known problems
+
+- **Inbox and board (spec 024), known limits:**
+  - No merge-conflict detector: the `branch` item is a creation failure only; "behind" is `base-stale`, a blocked PR is `pr-blocked` (decision 124).
+  - "Listo para revisar" shows the daemon's notice text, not the agent's own summary, and no checks data.
+  - Review comments are not armed (spec E's area); the free-text reply sends directly (decision 123). A second ⌘↵ after the window fired can re-send (404, error toast).
+  - The tray still says "Te esperan" and `GlobalNotices` has its own task phrasing; the "Resuelto" row sits after the group rows.
+  - The target crops `docs/redesign/objetivo/024-*.png` and the result screenshots are not produced.
 
 - **Generic resizer, known limits** (spec 020, open MEDIUM/LOW review findings):
   - ⌘K: a user who already bound another action to Mod+K gets a silent clash (the first match wins).

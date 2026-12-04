@@ -8,6 +8,8 @@ export const EN: Record<string, string> = {
   "{n} más": "{n} more",
   "{n} columna más": "{n} more column",
   "{n} columnas más": "{n} more columns",
+  "{n} esperan": "{n} waiting",
+  "Ir a la Bandeja": "Go to the Inbox",
   Responder: "Reply",
   "Autopiloto en pausa": "Autopilot paused",
   Autopiloto: "Autopilot",

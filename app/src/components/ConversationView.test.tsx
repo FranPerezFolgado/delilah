@@ -152,7 +152,15 @@ describe("ConversationView", () => {
     expect(await findByText("npm test")).toBeTruthy();
     expect(await findByText("Bash(npm test)")).toBeTruthy();
     fireEvent.click(await findByText("Permitir una vez"));
-    await waitFor(() => expect(answer).toHaveBeenCalledWith("s1", "p1", "allow_once", undefined));
+    const confirm = (await findByText("Confirmar")).closest("button")!;
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(confirm);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(answer).toHaveBeenCalledWith("s1", "p1", "allow_once", undefined);
   });
 
   it("exposes the log as Conversación and a skeleton while loading", async () => {
@@ -423,9 +431,16 @@ describe("ConversationView", () => {
     const ans = vi.spyOn(api, "answerAsk").mockResolvedValue(null as never);
     const { findByText, container } = setup(conv([card(3)]), session({ conversation: false }));
     fireEvent.click(await findByText("A"));
-    const submit = [...container.querySelectorAll("button")].find((b) => /Responder|Enviar|Crear/.test(b.textContent ?? "") && b.closest(".ask"));
-    if (submit) fireEvent.click(submit);
-    await waitFor(() => expect(ans).toHaveBeenCalled());
+    const submit = [...container.querySelectorAll("button")].find((b) => /Enviar/.test(b.textContent ?? "") && b.closest(".ask"));
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(submit!);
+      expect(ans).not.toHaveBeenCalled();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(ans).toHaveBeenCalled();
   });
 
   it("refetches on an inbox event and shows a card answered elsewhere as answered", async () => {

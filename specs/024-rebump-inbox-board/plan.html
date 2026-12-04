@@ -1,0 +1,64 @@
+<!doctype html><meta charset=utf-8><title>Spec 024</title><style>:root{color-scheme:light dark}body{font:15px/1.55 system-ui;max-width:900px;margin:32px auto;padding:0 16px}code{background:#8883;padding:1px 5px;border-radius:4px}.li{margin:3px 0 3px 12px}h2{margin-top:32px;border-bottom:1px solid #8886}table{border-collapse:collapse;font-size:13px}td,th{border:1px solid #8886;padding:4px 8px;text-align:left;vertical-align:top}</style><h1>Implementation Plan: Rebump 2026-12 · Inbox and board</h1>
+<p><b>Branch</b>: <code>024-rebump-inbox-board</code> | <b>Date</b>: 2026-12-03 | <b>Spec</b>: [spec.md](spec.md)</p>
+<h2>Summary</h2>
+<p>Make the Inbox the complete, keyboard-safe queue and the board fully visible, with one</p>
+<p>counting rule. Technical approach: (1) the daemon stamps notice items with an optional</p>
+<p><code>expires_at</code> and filters expired ones in <code>collect()</code>; (2) one shared client function</p>
+<p>(<code>needsYou</code>) replaces the five <code>BLOCKING.filter(...)</code> sites; (3) the Inbox UI gains a</p>
+<p>5 s "armed" send window for permission/question/plan/review answers, an always-rule</p>
+<p>preview, and focus-to-next after a resolve; (4) the board gets edge indicators, a</p>
+<p>waiting-count control in the header, a single attention banner and un-nested card</p>
+<p>controls; (5) Sidebar orders attention first and caps the task list with "Ver las N</p>
+<p>tareas…"; the status bar folds secondary items at 860 px but keeps Logs and Settings.</p>
+<p>The current app look wins: only structure from the mock, existing tokens and components.</p>
+<h2>Technical Context</h2>
+<p><b>Language/Version</b>: Rust (workspace, <code>delilah-daemon</code>), TypeScript 5 + React (Vite, <code>app/</code>)</p>
+<p><b>Primary Dependencies</b>: axum, sqlx (SQLite), serde; React, Vitest, Playwright (e2e)</p>
+<p><b>Storage</b>: SQLite. No new table: expiry is derived (<code>since</code> + per-kind life) at read time. <code>inbox_dismissals</code> and <code>pr_notices</code> unchanged. No migration (FR-024 satisfied by "only if needed").</p>
+<p><b>Testing</b>: <code>cargo test -p delilah-daemon</code>; fixtures <code>blocking_kinds.json</code> + new <code>needs_you_kinds.json</code>; <code>cd app &amp;&amp; npx tsc --noEmit &amp;&amp; npx vitest run</code>; e2e <code>app/e2e</code> (known failing permission-card case is not ours)</p>
+<p><b>Target Platform</b>: macOS desktop (Tauri) + the same UI in a browser preview</p>
+<p><b>Project Type</b>: desktop app (daemon + web UI)</p>
+<p><b>Performance Goals</b>: collect() stays O(items); no extra queries per request</p>
+<p><b>Constraints</b>: additive contract only; fields kept separate from spec E; no shipped migration edited; no version bump</p>
+<p><b>Scale/Scope</b>: ~8 files UI, 2 Rust files, ~12 test files</p>
+<h2>Constitution Check</h2>
+<p><code>.specify/memory/constitution.md</code> is the unfilled template: no gates apply. Project rules</p>
+<p>from CLAUDE.md are the gates: additive contract (OK), docs/status+usage+decisions updated</p>
+<p>(planned, last task), no version bump (OK), preview not the installed daemon (OK).</p>
+<h2>Project Structure</h2>
+<p>```text</p>
+<p>specs/024-rebump-inbox-board/{spec,plan,research,data-model,quickstart,tasks}.md</p>
+<p>specs/024-rebump-inbox-board/contracts/inbox-expires-at.md</p>
+<p>crates/delilah-daemon/src/inbox.rs        # expires_at, gaps found by the audit, filter in collect()</p>
+<p>crates/delilah-daemon/src/inbox_policy.rs (new)  # per-kind needs_you / blocking / life</p>
+<p>crates/delilah-daemon/tests/              # inbox expiry tests (+ blocking_kinds fixture untouched)</p>
+<p>app/src/api.ts                            # InboxItem.expires_at?, needsYou()</p>
+<p>app/src/needsYou.ts (new)                 # the one counting rule + unit labels</p>
+<p>app/src/App.tsx, alerts.ts, trayModel.ts, trayPanel.ts, vocab.ts   # use needsYou()</p>
+<p>app/src/components/InboxView.tsx/.css     # list+detail keyboard, armed send, focus-next, ready-to-review, empty</p>
+<p>app/src/components/AskCard.tsx            # armed answer + always-rule preview (inbox variant)</p>
+<p>app/src/components/BoardView.tsx/.css     # edge indicators, waiting control, banner, un-nested card</p>
+<p>app/src/components/Sidebar.tsx/.css       # attention first, "Ver las N tareas…"</p>
+<p>app/src/components/StatusBar.tsx/.css     # 860 px folding, Logs+Settings kept</p>
+<p>app/src/i18n/en/*.ts                      # new strings</p>
+<p>docs/{status,usage,decisions}.md</p>
+<p>```</p>
+<h2>Design decisions (details in research.md)</h2>
+<p class="li">0. <b>Audit first (FR-001/002)</b>: a first task lists every board "Te espera"/"Error" status against <code>collect()</code> and names the gaps (task failed, branch error, branch behind its base). Each gap gets an item built in <code>collect()</code> from existing signals. Merge-conflict detection stays out of reach (follow-up, recorded in decisions).</p>
+<p class="li">1. <b>One daemon-owned kind policy</b> in a new small module <code>crates/delilah-daemon/src/inbox_policy.rs</code>: per <code>ItemKind</code>: <code>needs_you</code> (counted, never expires), <code>blocking</code> (not clearable by hand; today's <code>is_blocking</code>, unchanged) and <code>life</code> (notices only). <code>is_blocking()</code> and <code>notice_kind()</code> keep their signatures and read the table. <code>needs_you</code> = the 8 blocking kinds + <code>failed</code>, <code>branch</code>, <code>base-stale</code>, <code>suggest-review</code>, <code>handoff</code> (they stop or await the person). Fixtures: <code>blocking_kinds.json</code> stays; new <code>needs_you_kinds.json</code> pins the counted set; <code>api.ts</code> exports <code>NEEDS_YOU</code> and <code>vocab.test.ts</code> checks both against the fixtures.</p>
+<p class="li">2. <b>Expiry is daemon-side and derived</b>: <code>expires_at = since + life(kind)</code> for kinds that are not <code>needs_you</code> and have a stable <code>since</code> (stored notices: <code>NoticeRow.created_at</code>; kinds with <code>since = now()</code> get none). Lives: usage-pause 24 h; merged/opened/turn-done 2 d; other notices 7 d. <code>collect()</code> drops expired notices from the live list, so counters stay consistent.</p>
+<p class="li">3. <b>History (FR-013)</b>: <code>GET /api/v1/inbox?include_expired=1</code> also returns notices expired in the last 7 days (flagged by <code>expires_at</code> in the past); the UI shows them in a collapsed "Caducados" group under the notices; they never count. Default <code>/inbox</code> is unchanged.</p>
+<p class="li">4. <b>No migration</b>: expiry is derived; dismissals/<code>pr_notices</code> unchanged.</p>
+<p class="li">5. <b>One counting rule, one owner</b>: <code>app/src/needsYou.ts</code> exports <code>needsYou(inbox)</code> (filters <code>NEEDS_YOU</code>), <code>waitingTasks(tasks)</code> and the unit labels; <code>api.ts</code> keeps only the types and the <code>BLOCKING</code>/<code>NEEDS_YOU</code> lists. Badge (<code>alerts.ts:70</code>), Sidebar, tray model/panel, status bar and Inbox pill use it; <code>alerts.ts:80</code> (pop-up decision) keeps <code>BLOCKING</code> on purpose (only answerable asks pop up) and a comment says so.</p>
+<p class="li">6. <b>Armed send (FR-006/008)</b>: A/D (and 1–3) only arm a choice; <code>⌘↵</code> or the primary button confirms; confirming starts a 5 s cancel window with a visible countdown, then the API call. Armed/pending state lives in <code>InboxView</code> (survives ↑/↓ selection changes; a pending send keeps its item), not in <code>AskCard</code>. A shared <code>useDelayedAction</code> hook is extracted for this; <code>ProposalCard</code> (a window that runs after the action) is not touched. No Undo after a sent answer.</p>
+<p class="li">7. <b>Always rule (FR-007)</b>: <code>allow_always</code> shows <code>permission.rule</code> under the button; disabled with a reason when no bounded rule.</p>
+<p class="li">8. <b>Focus-next (FR-009)</b>: when the selected id disappears, selection moves to the next flat item, else the previous (minimal change to the selection logic; no new live-region).</p>
+<p class="li">9. <b>"Listo para revisar" (FR-010)</b>: rendered from the existing <code>suggest-review</code>/<code>review</code> items with links to Changes/PR; no new kind.</p>
+<p class="li">10. <b>Board</b>: <code>.col</code> min-width 220 → 164 with a left-edge indicator mirroring <code>.board-more</code>; a header control "N esperan" that filters to waiting tasks; the card root becomes an <code>article</code> with a title <code>&lt;button&gt;</code> and the reply <code>&lt;button&gt;</code> as siblings (no nested interactive); one attention banner.</p>
+<p class="li">11. <b>Sidebar/StatusBar</b>: Sidebar only reorders attention first and adds the "Ver las N tareas…" row (nothing more); StatusBar collapses tone counters into one pill at ≤ 860 px while Logs and Settings stay (adds a Settings button there if absent).</p>
+<h2>Contract change</h2>
+<p>Additive optional <code>expires_at</code> on <code>InboxItem</code> (Rust <code>Option&lt;DateTime&lt;Utc&gt;&gt;</code>, <code>skip_serializing_if</code>; TS <code>expires_at?: string</code>). See [contracts/inbox-expires-at.md](contracts/inbox-expires-at.md). Spec E's PR-review fields are separate and not touched.</p>
+<h2>Risks</h2>
+<p class="li">• Dismissed-then-expired ids: dismissals are keyed by id; an expired item simply never appears, so no interaction.</p>
+<p class="li">• Clock skew between daemon and UI: the client never decides expiry, only displays it.</p>
+<p class="li">• <code>⌘↵</code> collisions with existing send keys in <code>AskCard</code> textareas: armed state is per card and ignored while a text field has focus (existing <code>isTextTarget</code> rule).</p>

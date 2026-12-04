@@ -79,6 +79,12 @@ interface Props {
  *  (`queued`) sit in their own folded section: they are not pending work. */
 const ORDER = ["waiting-for-user", "paused-by-limit", "running", "preparing-workspace", "failed", "setup-failed"];
 
+/** Attention first (what «Te espera»), then running, then the rest. */
+const urgency = (t: Task): number => {
+  const tone = statusOf(t.status).tone;
+  return tone === "wait" ? 0 : tone === "run" ? 1 : 2;
+};
+
 /** Active tasks shown per project before the «Mostrar N más» expander. */
 const VISIBLE_TASKS = 6;
 const COLLAPSED_KEY = "delilah.collapsed-projects";
@@ -225,7 +231,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
     const mine = tasks.filter((t) => (t.project ?? null) === (project?.name ?? null));
     const active = mine
       .filter((t) => t.status.type !== "done" && t.status.type !== "queued")
-      .sort((a, b) => ORDER.indexOf(a.status.type) - ORDER.indexOf(b.status.type));
+      .sort((a, b) => urgency(a) - urgency(b) || ORDER.indexOf(a.status.type) - ORDER.indexOf(b.status.type));
     const queued = mine.filter((t) => t.status.type === "queued");
     // Subtasks nest under their parent task when it is listed too; otherwise they show at top level.
     const listedParents = new Set([...active, ...queued].filter((t) => taskKind(t) === "parent_task").map((t) => t.key));
@@ -473,6 +479,13 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
                 aria-expanded={open}
                 onClick={() => toggleAll(id)}
                 title={open ? t("Mostrar menos") : t("Mostrar {n} más", { n: hiddenNow })}
+              />
+            )}
+            {!folded && !q && !open && hiddenNow > 0 && (
+              <Row
+                className="sb-row sb-more sb-board"
+                onClick={() => onView("board")}
+                title={tn(hiddenNow, "Ver la tarea…", "Ver las {n} tareas…")}
               />
             )}
             {!folded && g.backlog.length > 0 && (

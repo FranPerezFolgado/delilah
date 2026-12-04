@@ -1,0 +1,153 @@
+<!doctype html><meta charset=utf-8><title>Spec 024</title><style>:root{color-scheme:light dark}body{font:15px/1.55 system-ui;max-width:900px;margin:32px auto;padding:0 16px}code{background:#8883;padding:1px 5px;border-radius:4px}.li{margin:3px 0 3px 12px}h2{margin-top:32px;border-bottom:1px solid #8886}table{border-collapse:collapse;font-size:13px}td,th{border:1px solid #8886;padding:4px 8px;text-align:left;vertical-align:top}</style><h1>Feature Specification: Inbox and board (Spec D of the 2026-12 rebump)</h1>
+<p><b>Feature Branch</b>: <code>024-rebump-inbox-board</code></p>
+<p><b>Created</b>: 2026-12-03</p>
+<p><b>Status</b>: Draft</p>
+<p><b>Input</b>: Row "D · Bandeja y tablero" of <code>docs/redesign/specs-plan.md</code> (kept outside the repo, untracked in the main checkout), with the independent review <code>docs/redesign/usability-independent.md</code> (P0-1, P0-2, P1-1 to P1-4 and the inbox-row / board-card notes) and <code>docs/redesign/audit-findings.md</code> (P0-1, P1-1, P1-2, P1-4).</p>
+<p><b>Fidelity rule</b> (section "Fidelidad al aspecto actual"): the mock <code>rebump-2026-12.html</code> is a structure-and-flow mock, not a pixel guide. Where it differs from the app today on something this spec does not ask to change, <b>the current app wins</b> (type, colours, spacing, status badges, cards). Only structure, wording and behaviour listed below change.</p>
+<p><b>Boundaries</b>:</p>
+<p class="li">• In: the Inbox screen, the Board screen, the counters shown in the status bar, the sidebar's navigation counts, the Dock/menu-bar badge, and the daemon items that feed the Inbox.</p>
+<p class="li">• The sidebar is touched only for two things: attention-first ordering of its task list and the "Ver las N tareas…" row. Its width, folding, rail badge and title truncation are spec A.</p>
+<p class="li">• Not touched: the task screen (spec B), PR review and its contract fields (spec E; this spec adds its own, separate field), agent identity chips (spec H), subtasks (spec I), empty/offline/accessibility-by-shape states beyond what is listed here (spec J), the mobile UI (spec F reuses this Inbox later).</p>
+<p class="li">• Tokens, theme and glossary come from spec 0 (already merged); new copy uses its verbs («Fusionar», «Copia aislada»).</p>
+<p class="li">• No version bump.</p>
+<h2>Screenshots *(mandatory for every redesign spec)*</h2>
+<table>
+<tr><th>State</th><th>Before (current app)</th><th>Target (mock, structure only)</th><th>Result (after)</th></tr>
+<tr><td>Inbox, dark / light</td><td><code>docs/redesign/despues/Bandeja-oscuro.png</code>, <code>Bandeja-claro.png</code></td><td><code>docs/redesign/objetivo/024-bandeja.png</code> (crop of the mock's Bandeja)</td><td>captured with Playwright (<code>DELILAH_SCREENS</code>) at the end</td></tr>
+<tr><td>Inbox empty</td><td>none today</td><td><code>objetivo/024-bandeja-vacia.png</code></td><td>idem</td></tr>
+<tr><td>Inbox, item resolved and collapsed</td><td>none today</td><td><code>objetivo/024-bandeja-resuelto.png</code></td><td>idem</td></tr>
+<tr><td>"Listo para revisar" detail</td><td>none today</td><td><code>objetivo/024-listo-para-revisar.png</code></td><td>idem</td></tr>
+<tr><td>Board 1440 / 1280</td><td><code>despues/Tablero-*.png</code>, <code>Tablero1280-*.png</code></td><td><code>objetivo/024-tablero.png</code></td><td>idem</td></tr>
+<tr><td>Board 860 and edge indicators</td><td>none today</td><td><code>objetivo/024-tablero-860.png</code></td><td>idem</td></tr>
+<tr><td>Status bar at 860</td><td>none today</td><td><code>objetivo/024-barra-estado-860.png</code></td><td>idem</td></tr>
+</table>
+<p>Target crops are saved from the mock by the first implementation task. A difference between Result and Target is accepted only if it is noted with its reason in the pull request.</p>
+<h2>User Scenarios &amp; Testing *(mandatory)*</h2>
+<h3>User Story 1 - The Inbox is the whole queue (Priority: P1)</h3>
+<p>A person opens the Inbox to learn what needs them. Today a task in error, a branch problem or a review that is ready may not appear there, so "zero items" does not mean "all fine". After this change every state that blocks a human on a task is an Inbox item, with the same primary action the task screen offers.</p>
+<p><b>Why this priority</b>: it is the product's central promise ("the queue of what needs you") and the only P0 of the independent review that is about behaviour, not layout.</p>
+<p><b>Independent Test</b>: Put one task in each blocking state (turn error, task failed, branch problem, base branch behind or conflicting, CI failed, review ready, autopilot paused by usage limit) and check each one has exactly one Inbox item with an action; then resolve each state and check the item disappears.</p>
+<p><b>Acceptance Scenarios</b>:</p>
+<p class="li">1. <b>Given</b> a task whose status pill says "Te espera" or "Error" on the board, <b>When</b> the Inbox is opened, <b>Then</b> it has at least one item for that task (rule enforced by a test that compares the two).</p>
+<p class="li">2. <b>Given</b> a task whose branch has an error or a conflict with its base, <b>When</b> the Inbox is opened, <b>Then</b> an item states it and offers the same action as the task screen (retry, update branch, or open the task).</p>
+<p class="li">3. <b>Given</b> a task that is ready for review (checks green, a PR open or changes to review), <b>When</b> the Inbox is opened, <b>Then</b> a "Listo para revisar" item shows the green checks, a short summary written by the agent, and two actions: go to Changes, go to the PR.</p>
+<p class="li">4. <b>Given</b> the item is resolved elsewhere (task screen, another device), <b>When</b> the Inbox refreshes, <b>Then</b> the item is gone and the counters drop.</p>
+<hr>
+<h3>User Story 2 - Triage with the keyboard, without accidents (Priority: P1)</h3>
+<p>A person works the queue with J/K (or arrows), reads the detail on the right and acts on it. Single-letter shortcuts never execute a command by accident, and resolving an item moves them forward instead of leaving them stranded.</p>
+<p><b>Why this priority</b>: today <code>A</code> allows a shell command with one keystroke (also from a focused button) and the queue does not advance after resolving.</p>
+<p><b>Independent Test</b>: With a permission item selected, press <code>A</code>, then <code>D</code>, then the confirm key; check what is sent and when. Resolve the last item and check the empty state.</p>
+<p><b>Acceptance Scenarios</b>:</p>
+<p class="li">1. <b>Given</b> a permission item is selected, <b>When</b> the person presses <code>A</code> or <code>D</code> (or clicks the matching button), <b>Then</b> the choice is armed and shown ("Permitir una vez · pulsa ⌘↵ para confirmar"), nothing is sent; <b>When</b> they confirm, <b>Then</b> the answer is sent.</p>
+<p class="li">2. <b>Given</b> a permission item, <b>When</b> the detail is shown, <b>Then</b> it shows the exact rule that "Permitir siempre" would create (command pattern and scope: this task); <b>When</b> no bounded rule exists, <b>Then</b> "Permitir siempre" is disabled with the reason.</p>
+<p class="li">3. <b>Given</b> the person confirms an answer (permission, question, plan approval, review comments), <b>When</b> it is accepted, <b>Then</b> a visible cancel window of 5 seconds with a countdown ("Enviando en 5 s · Cancelar") runs <b>before</b> anything reaches the agent; after it the answer is sent and no Undo is offered.</p>
+<p class="li">4. <b>Given</b> an item is resolved, <b>When</b> the answer is sent, <b>Then</b> the row collapses to a one-line "Resuelto" row, the focus moves to the next unresolved item, and the counters go down by one.</p>
+<p class="li">5. <b>Given</b> J/K, <b>When</b> items are ignored, cleared or resolved, <b>Then</b> the selection only visits live items; a group header is shown only if it has rows.</p>
+<p class="li">6. <b>Given</b> every item is resolved or ignored, <b>When</b> the list is empty, <b>Then</b> it shows one sentence ("Todo al día") and a link to the board.</p>
+<hr>
+<h3>User Story 3 - Notices that expire and can be dismissed (Priority: P2)</h3>
+<p>Informational notices ("PR #12 merged", "paused until 18:40") do not pile up: each expires by itself, shows how long it has left, can be dismissed with ✕, and all of them can be cleared at once with an Undo. Anything that waits for a decision never expires.</p>
+<p><b>Why this priority</b>: it keeps the queue honest; it needs a small contract change (<code>expires_at</code>), so it comes after the behaviour of stories 1 and 2.</p>
+<p><b>Independent Test</b>: Create a notice and a blocking item; advance the clock beyond the notice's life; check only the notice is gone. Clear notices and Undo.</p>
+<p><b>Acceptance Scenarios</b>:</p>
+<p class="li">1. <b>Given</b> an informational notice, <b>When</b> it is listed, <b>Then</b> it shows "caduca en N h/d" read from its expiry time given by the daemon.</p>
+<p class="li">2. <b>Given</b> the expiry time passes, <b>When</b> the Inbox refreshes or is reopened, <b>Then</b> the notice is not shown; expired notices stay available in a 7-day history reachable from the notices group.</p>
+<p class="li">3. <b>Given</b> a permission, question, plan, CI failure, error, branch problem or review item, <b>When</b> any time passes, <b>Then</b> it is never expired by time; it leaves only when resolved or dismissed by the person.</p>
+<p class="li">4. <b>Given</b> the notices group, <b>When</b> it is shown, <b>Then</b> "Limpiar avisos" sits in that group's header; clearing keeps all blocking items and offers Undo, which is real because nothing was sent.</p>
+<p class="li">5. <b>Given</b> a notice is dismissed with ✕, <b>When</b> the person wants it back, <b>Then</b> Deshacer in the confirmation toast restores it.</p>
+<hr>
+<h3>User Story 4 - One number, one unit (Priority: P2)</h3>
+<p>A person sees the same count wherever the Inbox is counted, and a different, clearly named count where tasks are counted.</p>
+<p><b>Why this priority</b>: today four formulas contradict each other (status bar, Inbox pill, badge, board chip), which the independent review rates P1.</p>
+<p><b>Independent Test</b>: With 3 tasks waiting that produce 4 blocking items and 2 tasks running, read every counter.</p>
+<p><b>Acceptance Scenarios</b>:</p>
+<p class="li">1. <b>Given</b> that data, <b>When</b> the Inbox pill, the sidebar badge, the Dock/menu-bar badge and the status bar are read, <b>Then</b> they all say 4 items ("4 por resolver"), computed by one shared rule.</p>
+<p class="li">2. <b>Given</b> the same data, <b>When</b> the board's counter is read, <b>Then</b> it counts tasks with a different noun ("3 tareas esperan"); the status bar's "trabajando" counts the 2 running tasks.</p>
+<p class="li">3. <b>Given</b> a counter in the status bar, <b>When</b> it is zero, <b>Then</b> it is not shown; none of them contradicts another at any moment.</p>
+<hr>
+<h3>User Story 5 - A board you can see completely (Priority: P1)</h3>
+<p>A person opens the board on a laptop and sees every column, or can scroll to the rest and knows there is more. The column where tasks waiting for them live is never silently cut off.</p>
+<p><b>Why this priority</b>: the board is the main screen and its review column is cut at 1100–1360 px (audit P0-1, review P0-2).</p>
+<p><b>Independent Test</b>: Open the board at 1440, 1280, 1100 and 860 px with tasks in every column.</p>
+<p><b>Acceptance Scenarios</b>:</p>
+<p class="li">1. <b>Given</b> the window is wide enough, <b>When</b> the board is shown, <b>Then</b> columns share the width equally with a minimum of 164 px each.</p>
+<p class="li">2. <b>Given</b> the window is too narrow for all columns, <b>When</b> the board is shown, <b>Then</b> it scrolls horizontally, a shadow or chevron marks each edge that has hidden content, and the indicator says how many hidden tasks are waiting for the person.</p>
+<p class="li">3. <b>Given</b> a column with hidden content has tasks that wait for the person, <b>When</b> the board is shown, <b>Then</b> that is visible without scrolling (count on the edge control), and the control sits in the board header, not floating over the canvas.</p>
+<p class="li">4. <b>Given</b> a long task title, <b>When</b> its card is shown, <b>Then</b> the title is cut at two lines with the full text on hover, and the phase and status stay on the bottom row, so cards keep a similar height.</p>
+<p class="li">5. <b>Given</b> a card with a reply action, <b>When</b> it is operated by keyboard or read by a screen reader, <b>Then</b> the card and its button are separate controls (no button nested inside a link role).</p>
+<p class="li">6. <b>Given</b> the board is waiting-aware, <b>When</b> there is something that needs the person, <b>Then</b> one single attention banner summarises it (count of tasks, one action to go to the Inbox) instead of several repeated ones.</p>
+<hr>
+<h3>User Story 6 - Attention first in the sidebar and a full status bar at 860 px (Priority: P3)</h3>
+<p>The sidebar lists tasks that need the person first; when there are many, it shows the most urgent and a row "Ver las N tareas…" that opens the board. At 860 px the status bar keeps Logs and Settings reachable.</p>
+<p><b>Why this priority</b>: small, but it closes the "something that needs me is hidden" problem on narrow windows.</p>
+<p><b>Independent Test</b>: With 12 tasks, 2 of them waiting, at 860 px.</p>
+<p><b>Acceptance Scenarios</b>:</p>
+<p class="li">1. <b>Given</b> more tasks than fit, <b>When</b> the sidebar is shown, <b>Then</b> waiting tasks come first, then running, then the rest, and a row "Ver las N tareas…" (N = hidden ones) opens the board.</p>
+<p class="li">2. <b>Given</b> a window of 860 px, <b>When</b> the status bar is shown, <b>Then</b> Logs and Settings are visible; the usage meters and counters shrink or fold before they do.</p>
+<hr>
+<h3>Edge Cases</h3>
+<p class="li">• A task has two blocking causes (e.g. a question and a CI failure): two items (counted as 2), one task (counted as 1 on the board).</p>
+<p class="li">• The person arms a permission answer and then the ask is answered elsewhere or expires: the armed state is dropped and the row shows the outcome that happened ("ya respondida").</p>
+<p class="li">• The 5-second cancel window is open and the app is closed or the task is archived: the answer is not sent unless the window completed; the person finds the item still waiting.</p>
+<p class="li">• A dismissed blocking item whose cause is still true: it comes back as today (dismissals are kept only while the cause is not listed), and the counters include it again.</p>
+<p class="li">• The daemon clock and the app clock differ: expiry is decided with the daemon's time (<code>expires_at</code> is an absolute time, the label is relative to the daemon's now).</p>
+<p class="li">• An item kind unknown to an older app: shown as a notice with no expiry label; never counted as blocking.</p>
+<p class="li">• Inbox with hundreds of notices: only live ones are listed; history is capped at 7 days and 500 restorable ids (today's limit).</p>
+<p class="li">• Board with zero tasks, or with an empty column: today's empty look stays (empty states beyond this are spec J).</p>
+<h2>Requirements *(mandatory)*</h2>
+<h3>Functional Requirements</h3>
+<p><b>Inbox completeness (story 1)</b></p>
+<p class="li">• <b>FR-001</b>: Every task state that shows a "Te espera" or "Error" pill MUST have at least one Inbox item for that task, with the same primary action as on the task screen; a test MUST compare the board status with the Inbox.</p>
+<p class="li">• <b>FR-002</b>: A task in error, a task whose branch has an error, and a task whose branch conflicts with or is behind its base MUST each produce an item. If the daemon cannot detect a conflict today, the item uses the closest existing signal (base behind, PR blocked) and the plan states what is out of reach.</p>
+<p class="li">• <b>FR-003</b>: A task that is ready for review MUST produce a "Listo para revisar" item with: checks result, the agent's own summary, and actions "Ir a Cambios" and "Ir al PR" (the second only if a PR exists).</p>
+<p class="li">• <b>FR-004</b>: Items are identified so that resolving the cause removes them without manual action.</p>
+<p><b>Triage and safety (story 2)</b></p>
+<p class="li">• <b>FR-005</b>: The Inbox MUST be fully usable with the keyboard: list focus, J/K and arrows, Enter to open the detail's primary control, Escape to return to the list, visible focus; selection is kept across refreshes.</p>
+<p class="li">• <b>FR-006</b>: No single-letter key MUST send an answer. <code>A</code> and <code>D</code> arm a choice; a confirm key (⌘↵) or a click on a confirm control sends it. Single keys remain only for reversible actions (move, ignore).</p>
+<p class="li">• <b>FR-007</b>: The permission detail MUST show the rule that "Permitir siempre" creates; the option MUST be disabled with a reason when the daemon offers no bounded rule (today a missing rule already rejects "always").</p>
+<p class="li">• <b>FR-008</b>: Answers already delivered to the agent (permission, question, plan approval, review comments) MUST NOT offer Undo. Instead a 5-second cancel window with countdown runs before sending. Undo remains only for actions that are really reversible: clear notices, dismiss a notice, mark a task as done.</p>
+<p class="li">• <b>FR-009</b>: A resolved item MUST collapse to one "Resuelto" line, focus MUST move to the next unresolved item, group headers MUST appear only with rows, and an empty queue MUST show the empty state with a link to the board.</p>
+<p class="li">• <b>FR-010</b>: Each row MUST show the task title (not only its key) on the second line, a relative time, and a ✕ that does not overlap the title; the ✕ target is at least 32 px (44 on touch).</p>
+<p><b>Expiry (story 3)</b></p>
+<p class="li">• <b>FR-011</b>: The daemon MUST give every item an optional <code>expires_at</code> (absolute time, null for items that wait for a decision), carried by <code>api.rs</code> and <code>app/src/api.ts</code> as an additive, backwards-compatible field, separate from any field of spec E.</p>
+<p class="li">• <b>FR-012</b>: Only informational notices MAY have an <code>expires_at</code>; permission, question, plan, error, failed, branch, base-stale, CI, review and autopilot-pause items MUST have none.</p>
+<p class="li">• <b>FR-013</b>: Expired notices MUST disappear from the live list without any user action and stay in a 7-day history reachable from the notices group.</p>
+<p class="li">• <b>FR-014</b>: "Limpiar avisos" MUST live in the notices group header, MUST never touch blocking items and MUST offer Undo.</p>
+<p class="li">• <b>FR-015</b>: Expiry lives (default life per kind, adjustable in the plan): paused-by-usage notices 24 h; merged/opened/turn-done notices 2 d; other informational notices 7 d.</p>
+<p><b>Counters (story 4)</b></p>
+<p class="li">• <b>FR-016</b>: One shared rule MUST define "items that need the person"; the Inbox pill, the sidebar badge, the Dock/menu-bar badge, the menu-bar popover and the status bar MUST all use it and the unit "elementos" / "por resolver".</p>
+<p class="li">• <b>FR-017</b>: The board and the status bar's task states MUST count tasks, with a noun that differs from the Inbox's ("tareas esperan", "trabajando"), and MUST agree with the task list.</p>
+<p><b>Board (story 5)</b></p>
+<p class="li">• <b>FR-018</b>: Board columns MUST be flexible with a 164 px minimum; when they do not fit, the board scrolls horizontally with edge shadow/chevron indicators and the hidden-column control sits in the board header with a count of hidden tasks that wait for the person.</p>
+<p class="li">• <b>FR-019</b>: Cards MUST truncate titles to two lines with the full title on hover and keep phase and status in the bottom row; the card and its action MUST not be nested interactive controls.</p>
+<p class="li">• <b>FR-020</b>: The board MUST show one attention banner (not one per cause) when something needs the person.</p>
+<p><b>Sidebar and status bar (story 6)</b></p>
+<p class="li">• <b>FR-021</b>: The sidebar's task list MUST order tasks needing attention first, then running, then the rest, and show "Ver las N tareas…" for hidden ones (N = hidden count). Nothing else in <code>Sidebar.tsx</code> changes.</p>
+<p class="li">• <b>FR-022</b>: At 860 px the status bar MUST keep Logs and Settings visible, folding meters and counters first.</p>
+<p><b>Cross-cutting</b></p>
+<p class="li">• <b>FR-023</b>: Every new visible string uses the vocabulary of spec 0 and is added to the Spanish and English catalogues; the look follows today's components.</p>
+<p class="li">• <b>FR-024</b>: No shipped migration is edited; a new one is added only if <code>expires_at</code> cannot be derived from existing data.</p>
+<h3>Key Entities</h3>
+<p class="li">• <b>Inbox item</b>: one thing that needs the person or informs them; has a kind, a task, a time, a primary action and optionally an expiry time. Blocking kinds wait for a decision and never expire.</p>
+<p class="li">• <b>Notice (aviso)</b>: an informational item; it expires, can be ignored, cleared and restored.</p>
+<p class="li">• <b>Counter</b>: a number shown in several places; the "items" counter and the "tasks" counter are different things with different nouns.</p>
+<p class="li">• <b>Armed answer</b>: a choice the person has made but not confirmed, or a confirmed answer in its 5-second cancel window.</p>
+<p class="li">• <b>Ready for review</b>: a state of a task (checks green, summary from the agent) that is an Inbox item with two destinations.</p>
+<h2>Success Criteria *(mandatory)*</h2>
+<h3>Measurable Outcomes</h3>
+<p class="li">• <b>SC-001</b>: For every task showing "Te espera" or "Error", an Inbox item exists: 100 % in an automated comparison over all blocking states.</p>
+<p class="li">• <b>SC-002</b>: No single key press sends an answer to the agent: 0 of the keyboard shortcuts in the Inbox deliver a permission or answer without a confirmation step.</p>
+<p class="li">• <b>SC-003</b>: All counters that count Inbox items show the same number at any moment (0 disagreements across the status bar, pill, badges and popover in the test matrix), and none shares a noun with the task counter.</p>
+<p class="li">• <b>SC-004</b>: At 1440, 1280, 1100 and 860 px, every board column is reachable and any hidden content is signalled; the column with waiting tasks is never cut without an indicator.</p>
+<p class="li">• <b>SC-005</b>: A notice past its expiry is not shown within one refresh; a blocking item shown for 30 days of simulated time is still shown.</p>
+<p class="li">• <b>SC-006</b>: From the first Inbox item, a person can resolve a queue of 5 items using the keyboard only, with the focus on the next item after each one.</p>
+<p class="li">• <b>SC-007</b>: At 860 px, Logs and Settings are visible and operable in 100 % of the status bar states tested.</p>
+<p class="li">• <b>SC-008</b>: Visual diffs against the app today (Before) are limited to the listed changes; every other region is unchanged (noted in the PR).</p>
+<h2>Assumptions</h2>
+<p class="li">• The daemon already builds every item (<code>collect()</code>), so completeness (story 1) is mostly new or corrected items, not a new storage model; the existing dismissal store keeps working.</p>
+<p class="li">• Expiry is computed from the item's own time plus its kind's life; if that is enough, no migration is needed (FR-024).</p>
+<p class="li">• "Conflict with the base branch" has no detector today (the branch item covers branch-creation failure only); the plan will decide whether existing PR signals are enough or a detector is a follow-up.</p>
+<p class="li">• The Inbox keeps today's two-pane layout (list 380 px | detail); mock visuals are not copied.</p>
+<p class="li">• Agent names stay as today; naming the agent per item is spec H.</p>
+<p class="li">• English and Spanish catalogues both get the new strings; Spanish is the reference.</p>
+<p class="li">• The independent review's sections already applied to the mock (Oficina, permission rules in Settings, "Ahorro y modelos") are out of this spec.</p>

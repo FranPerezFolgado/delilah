@@ -245,6 +245,15 @@ and the `tasks.md` checklist with the item the agent is on. Phase changes go to
 the task's history. Delilah only reads these files; the repo stays the source of
 truth.
 
+The board's columns are at least 164 px wide and share the width; when they do not fit it scrolls
+sideways, with a shadow on each edge that hides tasks and the number of waiting tasks hidden
+there. A long title is cut at two lines (full text on hover). One banner at the top says how many tasks
+wait for you and goes to the Inbox, and the "N esperan" chip in the header also filters the board
+to the waiting tasks (click again to show all). The sidebar lists waiting tasks first, then
+running, then the rest, with "Ver las N tareas…" (opens the board) for the hidden ones. At 860 px
+or less the status bar folds its counters and meters, and keeps "Logs" and the "Ajustes" button
+(opens Settings).
+
 The task screen's header shows the task's phase (step number and name) next to its status, with the progress ("Implement · 4/12") while implementing.
 
 Without SpecKit the phase comes from what the agent does: its first edit to code
@@ -397,11 +406,25 @@ what an agent asks at the end of its turn (its last message, with a box to answe
 it right there), a permission it needs (answered in its terminal, or with the permission card for a task in chat mode), a failed turn,
 tasks ready for review, paused by the usage limit (with "Resume now") or failed.
 Each item opens the task on the right tab, and questions and permissions can be
-answered inline. The sidebar counts what blocks an
-agent; ⌘I opens it. Notices (what does not block an agent: "Finished its turn" of a
-secondary session, a PR opened, review ready, paused, failed, branch behind) go away one by one
-with "Remove" or all at once with "Clear notices" (a toast offers "Undo"); what waits on
-an answer stays. With nothing waiting it says "Nothing is waiting for you" and the last activity. The daemon keeps what each session waits for from its hooks,
+answered inline; ⌘I opens it. Every task that shows "Te espera" or "Error" has an item.
+- **Counting.** The Inbox pill, the sidebar badge, the Dock and menu-bar badge and the status bar
+  count **items** ("N por resolver"); the board and the status bar's "trabajando" count **tasks**.
+  A task with a question and a failed CI is 2 items and 1 task. A zero is not shown.
+- **Notices** (what does not block an agent: "Finished its turn" of a secondary session, a PR
+  opened, paused) expire by themselves and say "caduca en N h/d" (paused 24 h, PR opened and
+  turn done 2 d, others 7 d); the "Caducados" group keeps the last 7 days. Remove one with ✕
+  (the toast offers "Deshacer"), or all with "Limpiar avisos" in the group header (also with
+  "Deshacer"). What waits on an answer never expires.
+- **Keyboard.** J/K or the arrows move through the items, Enter goes to the detail's main
+  control, Esc back to the list. `A` and `D` do not answer: they arm "Permitir una vez" or
+  "Denegar", and ⌘↵ confirms. After confirming, "Enviando en 5 s · Cancelar" runs before
+  anything reaches the agent (nothing is sent if you cancel, close the app or the item goes away);
+  once sent there is no Undo. The free-text reply box sends directly. "Permitir siempre" shows
+  the rule it creates (command and scope: this task) and is disabled, with the reason, when there
+  is none.
+- **Resolving.** A resolved item collapses to a "Resuelto" line and the focus moves to the next
+  one. With nothing left it says "Todo al día" with a link to the board.
+With nothing waiting it also shows the last activity. The daemon keeps what each session waits for from its hooks,
 so it survives a restart (`GET /api/v1/inbox`, `POST /api/v1/sessions/{id}/reply`).
 
 **Toasts.** Tasks that wait for you show one grouped toast, not one per task: "{key} is waiting

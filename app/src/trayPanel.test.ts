@@ -60,6 +60,6 @@ describe("trayPanel", () => {
     );
     expect(p.working.map((x) => x.key)).toEqual(["D-3"]);
     expect(p.paused.map((x) => x.key)).toEqual(["D-4"]);
-    expect(p.headline).toBe("2 te esperan · 1 trabajando · 1 en pausa");
+    expect(p.headline).toBe("2 elementos por resolver · 1 trabajando · 1 en pausa");
   });
 });

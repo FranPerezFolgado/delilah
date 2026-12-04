@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BLOCKING, type InboxKind, type PullRequest, type Session } from "./api";
+import { BLOCKING, NEEDS_YOU, type InboxKind, type PullRequest, type Session } from "./api";
 import { setLanguage } from "./i18n";
 import { kindOf, prStateOf, sessionDot, statusOf } from "./vocab";
 
@@ -17,6 +17,10 @@ describe("kindOf", () => {
     const fixture = JSON.parse(readFileSync("../crates/delilah-daemon/tests/fixtures/blocking_kinds.json", "utf8"));
     expect([...BLOCKING].sort()).toEqual([...fixture].sort());
   });
+  it("NEEDS_YOU equals the daemon fixture", () => {
+    const fixture = JSON.parse(readFileSync("../crates/delilah-daemon/tests/fixtures/needs_you_kinds.json", "utf8"));
+    expect([...NEEDS_YOU].sort()).toEqual([...fixture].sort());
+  });
   it("maps every InboxKind; blocking matches BLOCKING; waiting kinds are not clearable", () => {
     for (const k of ALL_KINDS) {
       const v = kindOf(k);
@@ -30,6 +34,10 @@ describe("kindOf", () => {
     expect(kindOf("pr-failed").kind).toBe("Aviso");
     expect(kindOf("turn-done")).toEqual({ kind: "Aviso", blocking: false, clearable: true });
     expect(kindOf("pr-opened").clearable).toBe(true);
+  });
+  it("clearable is exactly the notices: every kind outside NEEDS_YOU, never base-stale or failed", () => {
+    for (const k of ALL_KINDS) expect(kindOf(k).clearable).toBe(!NEEDS_YOU.includes(k));
+    for (const k of ["base-stale", "failed", "branch", "handoff", "suggest-review"] as const) expect(kindOf(k).clearable).toBe(false);
   });
 });
 
