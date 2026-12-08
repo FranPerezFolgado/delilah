@@ -20,6 +20,6 @@
 - [X] T011 [P] `PrView.tsx` subtask base strip and disabled "Mark ready"
 
 ## Phase 3: close
-- [ ] T012 Full checks and UI e2e
-- [ ] T013 Preview verification of US1–US5
-- [ ] T014 `docs/status.md`, `docs/usage.md`, `docs/decisions.md`, `docs/architecture.md` if needed
+- [X] T012 Full checks and UI e2e
+- [X] T013 Preview verification of US1–US5
+- [X] T014 `docs/status.md`, `docs/usage.md`, `docs/decisions.md`, `docs/architecture.md` if needed
