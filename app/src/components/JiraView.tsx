@@ -3,7 +3,7 @@ import {
   api, ApiError, DEFAULT_JQL, taskKind, type JiraConnect, type JiraIssue, type JiraMode, type JiraProgress, type JiraSettings,
   type JiraSprintFilter, type JiraWho, type Task, type TaskStatus,
 } from "../api";
-import { Button, Icon, IconButton, Menu, Notice, Segmented, Skeleton, StatusBadge, useDismissal } from "./ui";
+import { Button, Icon, IconButton, Menu, Notice, Segmented, Skeleton, StatusBadge, StatusDot, useDismissal } from "./ui";
 import { Markdown } from "./Markdown";
 import { JiraImportDialog } from "./JiraImportDialog";
 import { openExternal } from "../platform";
@@ -112,8 +112,10 @@ const isUrgent = (p: string | null) => !!p && /^(alta|cr[ií]tica|high|highest|c
 const isTokenRejected = (e: unknown) =>
   e instanceof ApiError ? e.status === 401 : /\b401\b/.test((e as Error)?.message ?? "");
 
-function StatusDot({ category }: { category: string }) {
-  return <span className={`jdot jdot-${category || "new"}`} aria-hidden />;
+/** `label` only where no text beside the dot says the status. */
+function JiraDot({ category, label }: { category: string; label?: string }) {
+  const tone = category === "done" ? "ok" : category === "indeterminate" ? "run" : "neutral";
+  return <StatusDot tone={tone} label={label} className={`jdot jdot-${category || "new"}`} />;
 }
 
 const narrowFilters = () =>
@@ -180,9 +182,11 @@ export function JiraView({ onAnalyze, onOpenTask }: Props) {
     }
   }, [who, progress, sprint]);
 
-  useEffect(() => {
+  const loadSettings = useCallback(() => {
+    setError(null);
     api.jira().then((r) => setSettings(r.settings)).catch((e) => setError(e.message));
   }, []);
+  useEffect(loadSettings, [loadSettings]);
   useEffect(() => {
     if (settings) load();
   }, [settings, load]);
@@ -206,7 +210,12 @@ export function JiraView({ onAnalyze, onOpenTask }: Props) {
 
   if (settings === undefined) {
     return error
-      ? <div className="empty"><span className="error selectable">{error}</span></div>
+      ? (
+        <div className="empty" role="alert">
+          <span className="error selectable">{error}</span>
+          <Button variant="secondary" size={28} onClick={loadSettings}>{t("Reintentar")}</Button>
+        </div>
+      )
       : <div className="jv-loading"><Skeleton lines={4} /></div>;
   }
   if (settings === null || editing) {
@@ -287,7 +296,7 @@ export function JiraView({ onAnalyze, onOpenTask }: Props) {
           setSelected(i.key);
           setDrawerOpen(true);
         }}>
-        <StatusDot category={i.status_category} />
+        <JiraDot category={i.status_category} label={groupBy === "status" ? i.status : undefined} />
         <span className="jv-main">
           <span className="jv-l1">
             <span className="mono jv-key">{i.key}</span>
@@ -339,7 +348,12 @@ export function JiraView({ onAnalyze, onOpenTask }: Props) {
           <Button variant="primary" size={28} onClick={() => setEditing(true)}>{t("Reconectar")}</Button>
         </Notice>
       )}
-      {error && <div className="error selectable jv-error">{error}</div>}
+      {error && (
+        <div className="jv-error" role="alert">
+          <span className="error selectable">{error}</span>
+          <Button variant="secondary" size={28} onClick={load}>{t("Reintentar")}</Button>
+        </div>
+      )}
       <div className={`jv-body ${expired ? "stale" : ""}`}>
         <div className="jv-list">
           {!loaded && loading && <div className="jv-loading"><Skeleton lines={4} /></div>}
@@ -349,7 +363,7 @@ export function JiraView({ onAnalyze, onOpenTask }: Props) {
               <section key={g.id}>
                 <button type="button" className="jgroup" onClick={() => toggle(`${groupBy}:${g.id}`)} aria-expanded={open}>
                   <span className={`chev ${open ? "open" : ""}`}>›</span>
-                  {g.category !== undefined && <StatusDot category={g.category} />}
+                  {g.category !== undefined && <JiraDot category={g.category} />}
                   <span className="jgroup-name trunc">{g.label}</span>
                   {g.hint && <span className="mono muted jv-hint">{g.hint}</span>}
                   <span className="jgroup-count">{g.nodes.length}</span>
@@ -375,7 +389,8 @@ export function JiraView({ onAnalyze, onOpenTask }: Props) {
             {overlays && <div className="jv-scrim" onClick={() => setDrawerOpen(false)} />}
             <Detail key={issue.key} issue={issue} expired={expired} parentListed={!!issue.parent && issues.some((i) => i.key === issue.parent!.key)}
               drawer={overlays} onClose={() => setDrawerOpen(false)}
-              onSelect={setSelected} onAnalyze={onAnalyze} onOpenTask={onOpenTask} />
+              onSelect={setSelected} onAnalyze={onAnalyze} onOpenTask={onOpenTask}
+              onConnectJira={() => { setDrawerOpen(false); loadSettings(); }} />
           </>
         )}
       </div>
@@ -383,7 +398,7 @@ export function JiraView({ onAnalyze, onOpenTask }: Props) {
   );
 }
 
-function Detail({ issue, expired, parentListed, drawer, onClose, onSelect, onAnalyze, onOpenTask }: {
+function Detail({ issue, expired, parentListed, drawer, onClose, onSelect, onAnalyze, onOpenTask, onConnectJira }: {
   issue: JiraIssue;
   /** The token expired: «Reconectar» is the view's primary action. */
   expired: boolean;
@@ -393,6 +408,7 @@ function Detail({ issue, expired, parentListed, drawer, onClose, onSelect, onAna
   onSelect: (key: string) => void;
   onAnalyze: (issue: JiraIssue) => void;
   onOpenTask: (key: string) => void;
+  onConnectJira: () => void;
 }) {
   const [subs, setSubs] = useState<JiraIssue[] | null>(null);
   const [task, setTask] = useState<Task | null>(null);
@@ -457,7 +473,7 @@ function Detail({ issue, expired, parentListed, drawer, onClose, onSelect, onAna
         <span className="muted">{t("Tipo")}</span><span>{issue.issue_type}</span>
         <span className="muted">{t("Prioridad")}</span><span>{issue.priority ?? "—"}</span>
         <span className="muted">{t("Estado")}</span>
-        <span className="jv-status"><StatusDot category={issue.status_category} />{issue.status}</span>
+        <span className="jv-status"><JiraDot category={issue.status_category} />{issue.status}</span>
         {issue.parent && (
           <>
             <span className="muted">{t("Padre")}</span>
@@ -497,7 +513,7 @@ function Detail({ issue, expired, parentListed, drawer, onClose, onSelect, onAna
         </div>
       )}
       {importing && (
-        <JiraImportDialog issueKey={issue.key} onClose={() => setImporting(false)}
+        <JiraImportDialog issueKey={issue.key} onClose={() => setImporting(false)} onConnectJira={onConnectJira}
           onDone={() => api.tasks().then((r) => setTask(r.find((x) => x.key === issue.key) ?? null)).catch(() => {})} />
       )}
     </aside>
@@ -511,7 +527,7 @@ function SubGroup({ status, category, items }: { status: string; category: strin
     <div className="jv-sg">
       <button type="button" className="jv-sg-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={`chev ${open ? "open" : ""}`}>›</span>
-        <StatusDot category={category} />
+        <JiraDot category={category} />
         <span>{status}</span>
         <span className="jgroup-count">{items.length}</span>
       </button>
@@ -589,6 +605,12 @@ function ConnectForm({ current, onConnected, onCancel }: {
     <>
       <div className="view-head" data-tauri-drag-region><h1 data-tauri-drag-region>{t("Conectar Jira")}</h1></div>
       <div className="view-body">
+        {current === null && (
+          <div className="jv-off">
+            <strong>{t("Jira no está conectado")}</strong>
+            <span className="muted">{t("Delilah solo lee; el token se guarda en el llavero.")}</span>
+          </div>
+        )}
         <form className="card jv-form" onSubmit={submit} noValidate>
           <Segmented mode="radio" label={t("Tipo de Jira")} value={mode} onChange={(v) => { setMode(v as JiraMode); setErrors({}); }}
             options={[
@@ -606,10 +628,13 @@ function ConnectForm({ current, onConnected, onCancel }: {
               {field("token", `${mode === "cloud" ? "API token" : t("Token de acceso personal")}${keepsToken ? ` ${t("(vacío = mantener el guardado)")}` : ""}`,
                 <input className="input mono" type="password" value={token} onChange={(e) => setToken(e.target.value)}
                   autoComplete="off" aria-invalid={!!errors.token} />)}
-              <p className="muted jv-note">
-                {t("El token se guarda en el Llavero de macOS, no en Delilah.")}
-                {mode === "cloud" && t(" Se crea en id.atlassian.com → Seguridad → Tokens de API.")}
-              </p>
+              {(current || mode === "cloud") && (
+                <p className="muted jv-note">
+                  {/* Not connected yet: the statement above the form already says where the token goes. */}
+                  {current && t("El token se guarda en el Llavero de macOS, no en Delilah.")}
+                  {mode === "cloud" && t(" Se crea en id.atlassian.com → Seguridad → Tokens de API.")}
+                </p>
+              )}
             </>
           )}
           <label className="field">

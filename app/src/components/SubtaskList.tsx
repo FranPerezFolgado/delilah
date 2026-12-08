@@ -13,6 +13,8 @@ interface Props {
   /** «Nueva subtarea»: opens the new task dialog for this parent task. */
   onNewSubtask?: (parent: Task) => void;
   onError?: (e: unknown) => void;
+  /** Goes to the Jira view's connect form. */
+  onConnectJira?: () => void;
 }
 
 const prLabel = (state: NonNullable<SubtaskSummary["pr"]>["state"]) =>
@@ -25,7 +27,7 @@ export function progressLabel(task: Pick<Task, "subtask_progress">): string {
 }
 
 /** A parent task's subtasks: state, PR state and the ones dropped (archived unmerged). */
-export function SubtaskList({ task, onOpenTask, onNewSubtask, onError }: Props) {
+export function SubtaskList({ task, onOpenTask, onNewSubtask, onError, onConnectJira }: Props) {
   const [subtasks, setSubtasks] = useState<SubtaskSummary[] | null>(null);
   // Reload when the parent task changes (its progress moves when a subtask merges or is added).
   const p = task.subtask_progress;
@@ -119,6 +121,7 @@ export function SubtaskList({ task, onOpenTask, onNewSubtask, onError }: Props) 
           mode="add"
           onClose={() => setAdding(false)}
           onDone={() => setCheck((n) => n + 1)}
+          onConnectJira={onConnectJira}
         />
       )}
     </section>

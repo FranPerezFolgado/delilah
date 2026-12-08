@@ -167,3 +167,27 @@ describe("JiraImportDialog add mode", () => {
     await waitFor(() => expect(imp).toHaveBeenCalledWith("PROJ-10", { add: ["PROJ-11"], skip: ["PROJ-15"], unskip: ["PROJ-17"] }));
   });
 });
+
+describe("JiraImportDialog not connected", () => {
+  const openOff = (extra: { onConnectJira?: () => void } = {}) => {
+    vi.spyOn(api, "jiraImportPreview").mockResolvedValue({ linked: false, reason: "not-connected" });
+    vi.spyOn(api, "projects").mockResolvedValue([]);
+    const onClose = vi.fn();
+    render(<JiraImportDialog issueKey="PROJ-10" onClose={onClose} {...extra} />);
+    return onClose;
+  };
+
+  it("offers «Conectar Jira», which closes the dialog and goes to connect", async () => {
+    const onConnectJira = vi.fn();
+    const onClose = openOff({ onConnectJira });
+    fireEvent.click(await screen.findByRole("button", { name: "Conectar Jira" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(onConnectJira).toHaveBeenCalled();
+  });
+
+  it("offers nothing to connect without a way to get there", async () => {
+    openOff();
+    await screen.findByText("Jira no está conectado.");
+    expect(screen.queryByRole("button", { name: "Conectar Jira" })).toBeNull();
+  });
+});

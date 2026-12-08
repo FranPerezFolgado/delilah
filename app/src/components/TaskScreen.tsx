@@ -59,6 +59,8 @@ interface Props {
   onOpenTask?: (key: string) => void;
   /** Opens a project's settings (the setup command lives there). */
   onOpenSettings?: (project: string) => void;
+  /** Goes to the Jira view's connect form. */
+  onConnectJira?: () => void;
   /** All tasks: a project's screen lists its active ones. */
   tasks?: Task[];
   /** The task's open sessions: each one is a tab. */
@@ -161,7 +163,7 @@ function BaseStaleBars({ owner, notices, onChanged }: { owner: string; notices: 
  * files, so open files follow the disk, and a save never overwrites what it wrote in
  * the meantime.
  */
-export function TaskScreen({ online, owner, task, spec, project, projects, tasks, sessions, asks, notices, askPosition, onChanged, openOffice, onOfficeShown, onNewTask, onNewSubtask, onConvert, onOpenTask, onOpenSettings }: Props) {
+export function TaskScreen({ online, owner, task, spec, project, projects, tasks, sessions, asks, notices, askPosition, onChanged, openOffice, onOfficeShown, onNewTask, onNewSubtask, onConvert, onOpenTask, onOpenSettings, onConnectJira }: Props) {
   const session = useMemo(() => sessionFor(owner), [owner]);
   // The settings of the project the task belongs to (`project` is set only for a project's own screen).
   const taskProjectSettings = (project ?? projects?.find((p) => p.name === task?.project))?.settings;
@@ -884,7 +886,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
             />
           )}
           {shown === OVERVIEW && task && taskKind(task) === "parent_task" && (
-            <SubtaskList task={task} onOpenTask={onOpenTask} onNewSubtask={onNewSubtask} onError={reportHierarchyError} />
+            <SubtaskList task={task} onOpenTask={onOpenTask} onNewSubtask={onNewSubtask} onError={reportHierarchyError} onConnectJira={onConnectJira} />
           )}
           {shown === OVERVIEW && task && (
             <TaskView

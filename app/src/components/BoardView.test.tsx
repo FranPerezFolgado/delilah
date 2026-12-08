@@ -314,3 +314,26 @@ it("the edge counts of «N esperan» ignore the project filter, like the banner 
     });
   }
 });
+
+it("with projects but no tasks says so, with «Nueva tarea» and «Traer de Jira» instead of columns", () => {
+  const onConnectJira = vi.fn();
+  const { onNewTask } = setup([], { onConnectJira });
+  const empty = screen.getByText("Aún no hay tareas").closest(".empty") as HTMLElement;
+  expect(screen.queryByRole("region", { name: "Backlog" })).toBeNull();
+  fireEvent.click(within(empty).getByRole("button", { name: "Nueva tarea" }));
+  expect(onNewTask).toHaveBeenCalled();
+  fireEvent.click(within(empty).getByRole("button", { name: "Traer de Jira" }));
+  expect(onConnectJira).toHaveBeenCalled();
+});
+
+it("loading shows the skeleton, never the empty state", () => {
+  setup([], { loading: true });
+  expect(screen.queryByText("Aún no hay tareas")).toBeNull();
+});
+
+it("a board filtered to nothing keeps its columns", () => {
+  setup([task("A-1")]);
+  fireEvent.click(screen.getByRole("radio", { name: "beta" }));
+  expect(screen.getByRole("region", { name: "Backlog" })).not.toBeNull();
+  expect(screen.queryByText("Aún no hay tareas")).toBeNull();
+});

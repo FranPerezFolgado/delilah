@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BLOCKING, NEEDS_YOU, type InboxKind, type PullRequest, type Session } from "./api";
 import { setLanguage } from "./i18n";
-import { kindOf, prStateOf, sessionDot, sessionDotLabel, statusOf } from "./vocab";
+import { ciTone, kindOf, prStateOf, sessionDot, sessionDotLabel, statusOf } from "./vocab";
 
 setLanguage("es");
 
@@ -134,5 +134,11 @@ describe("sessionDotLabel", () => {
     expect(sessionDotLabel(s("paused"))).toBe("En pausa");
     expect(sessionDotLabel(s(null))).toBe("Inactiva");
     expect(sessionDotLabel(s("working", false))).toBe("Terminada");
+  });
+});
+
+describe("ciTone", () => {
+  it("maps CI states to tones", () => {
+    expect((["failure", "success", "pending", "neutral", "none"] as const).map(ciTone)).toEqual(["err", "ok", "run", "neutral", "neutral"]);
   });
 });

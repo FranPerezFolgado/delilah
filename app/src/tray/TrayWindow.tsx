@@ -4,6 +4,7 @@ import { AskCard } from "../components/AskCard";
 import { IconButton } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
 import { PhaseBars } from "../components/ui/PhaseBars";
+import { StatusDot } from "../components/ui/StatusDot";
 import { locale, t } from "../i18n";
 import { SAYS } from "../inboxSays";
 import { connect, on } from "../live";
@@ -118,7 +119,7 @@ export function TrayWindow() {
         <div className="tp-title">
           <b>Delilah</b>
           <span className={`tp-status${online ? "" : " off"}`}>
-            <i />
+            <StatusDot tone={online ? "neutral" : "err"} />
             {online ? panel.headline : t("Sin conexión con el daemon")}
           </span>
         </div>
@@ -155,7 +156,7 @@ export function TrayWindow() {
         <Lines title={t("Te esperan")} count={panel.waiting.length} onMore={() => pick({})}>
           {panel.waiting.slice(0, MAX_LINES).map((i) => (
             <button key={i.id} type="button" className="tp-line" onClick={() => pick({ item: i.id })}>
-              <i className="tp-dot wait" />
+              <StatusDot tone="wait" label={t("Te espera")} className="tp-dot" />
               <span className="mono">{i.task}</span>
               <span className="trunc">{t(SAYS[i.kind])}</span>
               <Icon name="chevron" className="tp-go" />
@@ -166,7 +167,7 @@ export function TrayWindow() {
         <Lines title={t("Trabajando")} count={panel.working.length} onMore={() => pick({})}>
           {panel.working.slice(0, MAX_LINES).map((x) => (
             <button key={x.key} type="button" className="tp-line" onClick={() => pick({ task: x.key })}>
-              <i className="tp-dot run" />
+              <StatusDot tone="run" label={t("Trabajando")} className="tp-dot" />
               <span className="mono">{x.key}</span>
               <span className="trunc">{x.title}</span>
               <PhaseBars mini labelInTooltip phase={headerPhaseOf(x, specs[x.key])} status={x.status} />
@@ -177,7 +178,7 @@ export function TrayWindow() {
         <Lines title={t("En pausa por límite")} count={panel.paused.length} onMore={() => pick({})}>
           {panel.paused.slice(0, MAX_LINES).map((x) => (
             <button key={x.key} type="button" className="tp-line" onClick={() => pick({ task: x.key })}>
-              <i className="tp-dot pause" />
+              <StatusDot tone="pause" label={t("En pausa")} className="tp-dot" />
               <span className="mono">{x.key}</span>
               <span className="trunc">{x.title}</span>
               {x.status.type === "paused-by-limit" && <span className="tp-chip">{t("vuelve a las {time}", { time: hhmm(x.status.resume_at) })}</span>}

@@ -15,4 +15,6 @@ export const EN: Record<string, string> = {
   Autopiloto: "Autopilot",
   "PR abierta por autopiloto": "PR opened by autopilot",
   "Cargando las tareas": "Loading tasks",
+  "Aún no hay tareas": "No tasks yet",
+  "Traer de Jira": "Bring from Jira",
 };

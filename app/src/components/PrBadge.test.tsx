@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import type { PrSummary } from "../api";
-import { PrBadge } from "./PrBadge";
+import { PrBadge, prBadgeLabel } from "./PrBadge";
 
 afterEach(cleanup);
 
@@ -24,13 +24,13 @@ describe("PrBadge", () => {
 
   it("shows the CI dot and the review in the tooltip", () => {
     const { container } = render(<PrBadge pr={{ ...base, ci: "failure", review_decision: "changes-requested" }} />);
-    expect(container.querySelector(".pr-dot")?.getAttribute("data-ci")).toBe("failure");
+    expect(container.querySelector(".pr-dot.pr-ci-failure.sdot.err")).not.toBeNull();
     expect(container.querySelector(".pr-badge")?.getAttribute("title")).toContain("Changes requested");
   });
 
   it("shows the worst of a changeset and its count", () => {
     const { container } = render(<PrBadge pr={{ ...base, ci: "failure", count: 3 }} />);
-    expect(container.querySelector(".pr-dot")?.getAttribute("data-ci")).toBe("failure");
+    expect(container.querySelector(".pr-dot.pr-ci-failure.sdot.err")).not.toBeNull();
     expect(container.querySelector(".pr-count")?.textContent).toBe("3");
   });
 
@@ -45,5 +45,20 @@ describe("PrBadge", () => {
     cleanup();
     const off = render(<PrBadge pr={base} />);
     expect(off.container.querySelector(".pr-autofix-mark")).toBeNull();
+  });
+
+  it("has an accessible name with state, CI, review and autofix", () => {
+    const { getByRole } = render(<PrBadge pr={base} autofix />);
+    const name = "Open · CI passing · Approved · CI autofix on";
+    expect(getByRole("img", { name }).getAttribute("title")).toBe(name);
+    expect(prBadgeLabel(base, true)).toBe(name);
+  });
+
+  it("shapes the CI dot by its state", () => {
+    for (const [ci, tone] of [["success", "ok"], ["pending", "run"], ["failure", "err"]] as const) {
+      const { container } = render(<PrBadge pr={{ ...base, ci }} />);
+      expect(container.querySelector(`.pr-dot.sdot.${tone}`)).not.toBeNull();
+      cleanup();
+    }
   });
 });

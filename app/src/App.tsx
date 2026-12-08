@@ -143,6 +143,16 @@ export function App() {
     }
   }, []);
 
+  // Back from a lost connection: what is on screen may be stale, don't wait for the slow refresh.
+  const wasDown = useRef(false);
+  useEffect(() => {
+    if (conn.status === "down") wasDown.current = true;
+    else if (wasDown.current) {
+      wasDown.current = false;
+      refresh();
+    }
+  }, [conn.status, refresh]);
+
   // The daemon says what changed and only that is fetched again. A slow full refresh
   // stays as a safety net, should a message ever be missed.
   useEffect(() => {
@@ -501,6 +511,7 @@ export function App() {
                   }}
                   onOpenTask={(key) => openTask(key)}
                   onOpenSettings={setSettingsOf}
+                  onConnectJira={() => setView("jira")}
                   onConvert={(s) => {
                     setConvertFrom(s);
                     setNewTask(true);
@@ -562,6 +573,8 @@ export function App() {
       </div>
       <StatusBar
         status={conn.status}
+        connecting={conn.status === "up" && conn.lastOk === null}
+        onRetry={conn.retry}
         tasks={tasks}
         inbox={inbox}
         usage={usage}

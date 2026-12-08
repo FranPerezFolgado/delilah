@@ -64,7 +64,15 @@ export function sessionDot(s: Pick<Session, "state" | "live">): SessionDot {
 }
 
 export function sessionDotLabel(s: Pick<Session, "state" | "live">): string {
-  if (!s.live) return t("Terminada");
-  const dot = sessionDot(s);
+  return s.live ? dotLabel(sessionDot(s)) : t("Terminada");
+}
+
+/** What a live session's dot says. */
+export function dotLabel(dot: SessionDot): string {
   return dot === "wait" ? t("Te espera") : dot === "run" ? t("Trabajando") : dot === "pause" ? t("En pausa") : t("Inactiva");
+}
+
+/** The dot tone of a CI state, for a PR's summary or one of its checks. */
+export function ciTone(ci: "pending" | "success" | "failure" | "neutral" | "none"): StatusTone {
+  return ci === "failure" ? "err" : ci === "success" ? "ok" : ci === "pending" ? "run" : "neutral";
 }

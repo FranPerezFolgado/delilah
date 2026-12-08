@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { keyOf } from "../shortcuts";
-import type { SessionDot } from "../vocab";
+import { dotLabel, type SessionDot } from "../vocab";
 import { FileIcon } from "./FileIcon";
-import { Count, Icon, Menu } from "./ui";
+import { Count, Icon, Menu, StatusDot } from "./ui";
 import "./TaskTabs.css";
 
 export interface TaskTabItem {
@@ -93,7 +93,13 @@ export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession }: Task
                 title={tab.title ?? tab.label}
                 onClick={() => onSelect(tab.id)}
               >
-                {tab.kind === "session" && <span className={`ttab-dot ${tab.dot ?? "neutral"}`} aria-hidden="true" />}
+                {tab.kind === "session" && (
+                  <StatusDot
+                    tone={tab.dot ?? "neutral"}
+                    className="ttab-dot"
+                    label={tab.ended ? t("Terminada") : tab.dot && dotLabel(tab.dot)}
+                  />
+                )}
                 {tab.kind === "office" && <Icon name="office" className="ttab-icon" />}
                 {tab.kind === "file" && <FileIcon name={tab.label} />}
                 <span className="ttab-label">{tab.label}</span>

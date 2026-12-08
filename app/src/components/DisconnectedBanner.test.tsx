@@ -28,3 +28,7 @@ it("has the shared close button and calls onClose", () => {
   fireEvent.click(x);
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+it("marks the state with the error shape, not only colour", () => {
+  render(<DisconnectedBanner lastOk={null} onRetry={() => {}} onClose={() => {}} />);
+  expect(document.querySelector(".dcb-dot")!.className).toBe("sdot dot dcb-dot err");
+});
