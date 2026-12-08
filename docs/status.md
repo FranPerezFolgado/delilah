@@ -168,11 +168,14 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
   - Keyboard triage (J/K, arrows, Enter, Esc); `A`/`D` only arm, ⌘↵ confirms and a 5 s cancel window runs before anything is sent; "Permitir siempre" shows its rule or is disabled with the reason; "Resuelto" row and focus on the next item.
   - Board: columns of at least 164 px, edge indicators with the waiting count, one banner, "N esperan" chip. Sidebar: attention first and "Ver las N tareas…". Status bar folds at 860 px and keeps Logs and "Ajustes".
 
+- **Parent tasks and subtasks on the new design (spec 026):** the parent task screen with a Subtasks tab and no agent controls, "↳ PARENT" in a subtask's header, hierarchy on board cards, "N commits behind" in a subtask's PR tab, and convert/attach/detach (`delilah detach`).
+
 ## Pending and known problems
+
+- **Parent tasks (spec 026), known limits:** the parent's subtask list does not show "N commits behind" per row; a started subtask cannot be detached.
 
 - **Task screen (spec 023), known limits:**
   - "Detalle" hides only tool rows; the Autopilot chip shows no step times; "Ver logs" is not wired in `TerminalPane`.
-  - Parent and subtask tasks keep the legacy header (Autopilot and saving in the header and panel) until spec I.
   - No e2e for 8 sessions or Dividir at 360 px (needs real sessions); `TaskScreen.tsx` is about 1080 lines and `ContextPanel` hosts the preview hooks.
   - "Eliminar tarea…" has no separator before it (the `ui/Menu` has none); the Dividir disabled reason wording differs from the spec.
 - **Review and merge (spec 025), known limits:**
