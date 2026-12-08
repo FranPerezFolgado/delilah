@@ -1,0 +1,28 @@
+<!DOCTYPE html><meta charset="utf-8"><title>specs/026-rebump-subtasks/plan.md</title><style>body{font:15px/1.6 system-ui;max-width:780px;margin:40px auto;padding:0 20px;color-scheme:light dark}code{font-size:.9em}h2{margin-top:1.8em}</style><h1>Implementation Plan: Rebump subtasks (026)</h1>
+<p><strong>Branch</strong>: <code>026-rebump-subtasks</code> · <strong>Base</strong>: <code>rebump-2026-12</code> · <strong>Spec</strong>: <a href="spec.md">spec.md</a></p>
+<p>Stack: Rust (delilah-core, delilah-daemon, delilah-cli), React + TS (<code>app/</code>). No migration, no new dependency.</p>
+<h2>Daemon and CLI</h2>
+<ul>
+<li><code>delilah-core/src/hierarchy.rs</code>: pure <code>check_detach(task, started)</code>; new <code>Refusal::NotASubtask</code> (reason <code>not-a-subtask</code>) with its messages in both languages wherever <code>Refusal</code> is mapped. Update the "never back" doc comment.</li>
+<li><code>delilah-daemon/src/api_hierarchy.rs</code>: <code>detach</code> handler beside <code>attach</code>, same "started" test (status not Queued, or has a workspace). Detach and attach each write in ONE store transaction (kind, parent_task, project, Jira skip add on detach / remove on attach). Route in <code>api.rs</code>.</li>
+<li>Detaching the last unmerged subtask makes the parent ready: run the same readiness check/notice the merge loop uses (<code>pr_loop/merge.rs</code>) and emit the inbox event.</li>
+<li><code>delilah-cli/src/main.rs</code>: <code>detach &lt;KEY&gt;</code>.</li>
+</ul>
+<h2>UI</h2>
+<ul>
+<li><code>TaskHeader.tsx</code>: delete the legacy branch and its props. Subtask: "↳ PARENT" button before the key. Parent task: progress badge; hide agent, phase indicator, Autopilot chip; remove the ⑂ menu.</li>
+<li><code>TaskMenu.tsx</code>: by <code>taskKind</code>: parent → done/reopen, copy branch, archive, delete; normal → + make parent task (only when not done), attach…; subtask → + detach. Queued tasks never reach this screen (they render <code>BacklogTaskView</code>), so attach/detach here are only disabled items with their reason. One kind-aware reopen helper (parent: plain <code>api.reopen</code>, no phase) used by the menu, the mark-done Undo and the done banner.</li>
+<li><code>BacklogTaskView.tsx</code>: keeps its attach dialog; adds "Detach from KEY" for subtasks.</li>
+<li><code>TaskScreen.tsx</code>: drop <code>legacy</code>. A parent has no session, so "has a workspace" must not depend on <code>sessions.length</code> (PR tab, tree, changes, preview). A parent keeps ended session tabs if it has any (not live-only) and offers no new Claude session. Overview tab labelled "Subtasks": <code>SubtaskList</code>, plus <code>TaskView</code> only when failed/setup-failed.</li>
+<li><code>ContextPanel.tsx</code>: hide the "Agent" section (Autopilot, saving mode) for parent tasks.</li>
+<li><code>SubtaskList.tsx</code>: summary card + actions: New subtask; Open PR (draft) opens the PR tab (its empty state already handles no-commits and gh problems); Mark PR as ready uses the PRs <code>TaskScreen</code> passes in: one draft → <code>api.markReady</code>; several drafts (submodule repos) → opens the PR tab.</li>
+<li><code>BoardView.tsx</code>: crumb and parent pill from <code>task.parent_task</code> / <code>task.subtask_progress</code>.</li>
+<li><code>PrView.tsx</code>: subtask base strip (<code>api.baseStatus</code> / <code>api.updateBranch</code>, reload on <code>prs</code>); parent draft shows "Mark ready" disabled with reason until <code>subtask_progress.ready</code>.</li>
+</ul>
+<h2>Risks</h2>
+<ul>
+<li>Spec J edits the same screens and <code>styles.css</code> in parallel: keep changes narrow; merge <code>origin/rebump-2026-12</code> before the PR and renumber decisions.</li>
+<li>Removing <code>legacy</code> changes subtask behaviour (live-only session tabs, Office in ⋯): covered by TaskScreen tests.</li>
+</ul>
+<h2>Checks</h2>
+<p><code>cargo test -p delilah-core -p delilah-daemon -p delilah-cli</code>; <code>cd app &amp;&amp; npx tsc --noEmit &amp;&amp; npx vitest run</code>; e2e UI tests (<code>crates/delilah-e2e/tests/ui*.rs</code>) because CI only runs on PRs and the header changes.</p>

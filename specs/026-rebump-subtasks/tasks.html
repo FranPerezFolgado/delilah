@@ -1,0 +1,30 @@
+<!DOCTYPE html><meta charset="utf-8"><title>specs/026-rebump-subtasks/tasks.md</title><style>body{font:15px/1.6 system-ui;max-width:780px;margin:40px auto;padding:0 20px;color-scheme:light dark}code{font-size:.9em}h2{margin-top:1.8em}</style><h1>Tasks: 026 rebump subtasks</h1>
+<h2>Phase 1: contract</h2>
+<ul>
+<li>☐ T001 Add <code>detach(key)</code> to <code>app/src/api.ts</code></li>
+</ul>
+<h2>Phase 2: daemon and CLI (US5)</h2>
+<ul>
+<li>☐ T002 [P] <code>check_detach</code> + <code>Refusal::NotASubtask</code> with tests in <code>crates/delilah-core/src/hierarchy.rs</code></li>
+<li>☐ T003 [P] <code>detach</code> handler (one transaction, also for <code>attach</code>), Jira skip add/remove, parent-ready check, route, tests in <code>crates/delilah-daemon/src/api_hierarchy.rs</code>, <code>api.rs</code></li>
+<li>☐ T004 [P] <code>delilah detach &lt;KEY&gt;</code> in <code>crates/delilah-cli/src/main.rs</code></li>
+</ul>
+<h2>Phase 2: task screen (US1, US2, US5)</h2>
+<ul>
+<li>☐ T005 [P] Backlog screen offers detach (<code>BacklogTaskView.tsx</code>)</li>
+<li>☐ T006 [P] <code>TaskMenu.tsx</code> items by kind, one kind-aware reopen helper</li>
+<li>☐ T007 [P] <code>TaskHeader.tsx</code>: remove legacy header; subtask crumb; parent variant</li>
+<li>☐ T008 [P] <code>TaskScreen.tsx</code> + <code>ContextPanel.tsx</code>: remove <code>legacy</code>; Subtasks tab; parent with no sessions keeps PR tab, tree and changes; no agent controls</li>
+<li>☐ T009 [P] <code>SubtaskList.tsx</code>: summary card and actions</li>
+</ul>
+<h2>Phase 2: board and PR (US3, US4)</h2>
+<ul>
+<li>☐ T010 [P] <code>BoardView.tsx</code> crumb and parent pill</li>
+<li>☐ T011 [P] <code>PrView.tsx</code> subtask base strip and disabled "Mark ready"</li>
+</ul>
+<h2>Phase 3: close</h2>
+<ul>
+<li>☐ T012 Full checks and UI e2e</li>
+<li>☐ T013 Preview verification of US1–US5</li>
+<li>☐ T014 <code>docs/status.md</code>, <code>docs/usage.md</code>, <code>docs/decisions.md</code>, <code>docs/architecture.md</code> if needed</li>
+</ul>
