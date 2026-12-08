@@ -3,7 +3,7 @@ import { api, ApiError, taskKind, type BaseStatus, type MergeMethod, type PrAuto
 import { on } from "../live";
 import { openExternal } from "../platform";
 import { PR_CI, REVIEWS } from "./PrBadge";
-import { t } from "../i18n";
+import { t, tn } from "../i18n";
 import { relativeTime } from "../time";
 import { AutofixControl } from "./AutofixControl";
 import { ChecksBlock } from "./ChecksBlock";
@@ -71,7 +71,11 @@ export function PrView({ owner, task, onTaskChanged, onOpenTerminal }: { owner: 
   // A merge the daemon held back because the parent task still has live subtasks.
   const [held, setHeld] = useState<{ pr: PullRequest; method: MergeMethod; names: string[] } | null>(null);
   const isParent = !!task && taskKind(task) === "parent_task";
-  const [base, setBase] = useState<BaseStatus | null>(null);
+  // A started subtask: its tab says how far it is from the parent task's branch.
+  const isSubtask = !!task && taskKind(task) === "subtask" && task.status.type !== "queued";
+  // Kept with its owner, so another task never shows this one's distance.
+  const [baseOf, setBaseOf] = useState<{ owner: string; status: BaseStatus } | null>(null);
+  const base = baseOf?.owner === owner ? baseOf.status : null;
   const none = !!data && data.prs.length === 0;
   // Re-asks whenever the set of PRs changes: a repo may be free even if the task has PRs.
   const prKey = data ? data.prs.map((p) => p.id).join(",") : null;
@@ -105,14 +109,43 @@ export function PrView({ owner, task, onTaskChanged, onOpenTerminal }: { owner: 
     return on("prs", load);
   }, [load]);
 
-  // A parent task's branch may lack the commits of subtasks merged into the integration branch.
+  // A parent task's branch may lack the commits of subtasks merged into the integration branch;
+  // a subtask's may be behind that branch.
   const loadBase = useCallback(() => {
-    if (isParent) api.baseStatus(owner).then(setBase).catch(() => {});
-  }, [owner, isParent]);
+    if (isParent || isSubtask)
+      api
+        .baseStatus(owner)
+        .then((status) => setBaseOf({ owner, status }))
+        .catch(() => {});
+  }, [owner, isParent, isSubtask]);
   useEffect(() => {
     loadBase();
     return on("prs", loadBase);
   }, [loadBase]);
+
+  // Merges the parent task's branch into the subtask's (never a rebase).
+  const updateBranch = async () => {
+    setBusy(true);
+    try {
+      const r = await api.updateBranch(owner);
+      const from = (r.base ?? "main").replace(/^origin\//, "");
+      pushToast({
+        text:
+          r.merged === 0
+            ? t("La rama ya estaba al día")
+            : r.merged === 1
+              ? t("Rama actualizada: 1 commit de {base} integrado", { base: from })
+              : t("Rama actualizada: {n} commits de {base} integrados", { n: r.merged, base: from }),
+      });
+      setBaseOf((b) => b && { ...b, status: { ...b.status, behind_by: 0 } });
+      onTaskChanged?.();
+      load();
+    } catch (e) {
+      pushToast({ text: (e as Error).message, kind: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const merge = async (pr: PullRequest, method: MergeMethod, confirmLive = false) => {
     setBusy(true);
@@ -256,6 +289,21 @@ export function PrView({ owner, task, onTaskChanged, onOpenTerminal }: { owner: 
         </Notice>
       )}
 
+      {isSubtask && base?.base && (
+        <div className="pr-base-strip" role="status" title={base.base}>
+          {base.behind_by > 0 ? (
+            <>
+              <span>{tn(base.behind_by, "{n} commit por detrás", "{n} commits por detrás")}</span>
+              <Button variant="secondary" size={28} icon="merge" disabled={busy} onClick={updateBranch}>
+                {t("Actualizar rama")}
+              </Button>
+            </>
+          ) : (
+            <span>{t("Al día")}</span>
+          )}
+        </div>
+      )}
+
       {none && (
         <div className="empty">
           <div>{t("Aún no hay PR")}</div>
@@ -300,7 +348,7 @@ export function PrView({ owner, task, onTaskChanged, onOpenTerminal }: { owner: 
               onArm={(method) => arm(pr, method)}
               onDisarm={() => run(() => api.disarmMergeWhenGreen(owner, pr.id))}
               onRerun={(name) => api.rerunCheck(owner, pr.id, name).then(load)}
-              readyHint={isParent && !!task?.subtask_progress?.ready}
+              parentReady={isParent ? (task?.subtask_progress?.ready ?? null) : null}
               onReady={() => run(() => api.markReady(owner, pr.id))}
             />
           ))}
@@ -364,7 +412,7 @@ function PrCard({
   onArm,
   onDisarm,
   onRerun,
-  readyHint,
+  parentReady,
   onReady,
 }: {
   pr: PullRequest;
@@ -377,8 +425,8 @@ function PrCard({
   onArm: (method: MergeMethod) => void;
   onDisarm: () => void;
   onRerun: (name: string) => Promise<unknown>;
-  /** A parent task whose subtasks are all merged: a draft PR can go ready. */
-  readyHint: boolean;
+  /** A parent task: whether all its subtasks are merged, so a draft PR can go ready. Null otherwise. */
+  parentReady: boolean | null;
   onReady: () => void;
 }) {
   const s = pr.snapshot;
@@ -386,7 +434,9 @@ function PrCard({
   const method = pr.method ?? s?.merge_methods?.[0];
   // A subtask's PR aimed somewhere other than its parent's branch (no retarget action).
   const misbased = !!pr.base_branch && !!pr.expected_base && pr.base_branch !== pr.expected_base;
-  const showReady = readyHint && !!s?.draft && s.state === "open";
+  const openDraft = !!s?.draft && s.state === "open";
+  const showReady = parentReady === true && openDraft;
+  const notReady = t("Disponible cuando todas las subtareas estén fusionadas");
   const [baseHidden, dismissBase] = useDismissal(misbased ? `${pr.base_branch}→${pr.expected_base}` : null);
   const [readyHidden, dismissReady] = useDismissal(showReady ? `${pr.id}` : null);
   // Why "Fusionar" is unavailable, or null when it can go ahead.
@@ -451,6 +501,14 @@ function PrCard({
             {t("Marcar como lista")}
           </Button>
         </Notice>
+      )}
+      {parentReady === false && openDraft && (
+        <div className="pr-ready-hint">
+          <Button variant="secondary" size={28} disabled title={notReady}>
+            {t("Marcar como lista")}
+          </Button>
+          <span className="muted">{notReady}</span>
+        </div>
       )}
       {(pr.autofix || taskAutofix !== null) && (
         <div className="muted pr-meta pr-autofix">
