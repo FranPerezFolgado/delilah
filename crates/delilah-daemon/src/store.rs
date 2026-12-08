@@ -765,6 +765,31 @@ fn allowed_tools_from_json(json: Option<&str>) -> Vec<String> {
     })
 }
 
+/// [`Store::get_task`] on a pool or inside a transaction.
+pub(crate) async fn task_tx<'e, E: sqlx::Executor<'e, Database = sqlx::Sqlite>>(
+    e: E,
+    key: &TaskKey,
+) -> Result<Option<Task>, StoreError> {
+    let sql = format!("{TASK_SELECT} WHERE t.key = ?");
+    let row = sqlx::query(&sql)
+        .bind(key.as_str())
+        .fetch_optional(e)
+        .await?;
+    row.as_ref().map(task_from_row).transpose()
+}
+
+/// Whether a task has a workspace, on a pool or inside a transaction.
+pub(crate) async fn has_workspace_tx<'e, E: sqlx::Executor<'e, Database = sqlx::Sqlite>>(
+    e: E,
+    key: &TaskKey,
+) -> Result<bool, StoreError> {
+    let row = sqlx::query("SELECT 1 FROM workspaces WHERE task_key = ?")
+        .bind(key.as_str())
+        .fetch_optional(e)
+        .await?;
+    Ok(row.is_some())
+}
+
 /// Updates a task's kind and parent task on a pool or inside a transaction.
 pub(crate) async fn set_kind_tx<'e, E: sqlx::Executor<'e, Database = sqlx::Sqlite>>(
     e: E,

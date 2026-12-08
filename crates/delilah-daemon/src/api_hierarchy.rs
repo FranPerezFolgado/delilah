@@ -107,6 +107,26 @@ async fn known(app: &AppState, key: &str) -> Result<delilah_core::Task, ApiError
         .ok_or_else(|| ApiError::not_found(format!("no task {key}")))
 }
 
+/// [`known`] inside a transaction.
+async fn known_tx(
+    tx: &mut sqlx::SqliteConnection,
+    key: &str,
+) -> Result<delilah_core::Task, ApiError> {
+    let key = TaskKey::new(key);
+    crate::store::task_tx(tx, &key)
+        .await?
+        .ok_or_else(|| ApiError::not_found(format!("no task {key}")))
+}
+
+/// Whether the task left the backlog or has a workspace.
+async fn started_tx(
+    tx: &mut sqlx::SqliteConnection,
+    task: &delilah_core::Task,
+) -> Result<bool, ApiError> {
+    Ok(task.status != delilah_core::TaskStatus::Queued
+        || crate::store::has_workspace_tx(tx, &task.key).await?)
+}
+
 /// `POST /api/v1/tasks/{key}/make-parent-task`: turns a normal task into a parent task.
 /// A running task keeps its workspace; its agent settings are turned off and no agent starts.
 pub async fn make_parent_task(
@@ -148,23 +168,23 @@ pub async fn attach(
     Json(body): Json<AttachBody>,
 ) -> Result<Json<delilah_core::Task>, ApiError> {
     use delilah_core::hierarchy::Refusal;
-    let task = known(&app, &key).await?;
     let parent_key = TaskKey::new(&body.parent_task);
-    let parent = app.store.get_task(&parent_key).await?;
     let refused = |r: Refusal| {
         let detail = serde_json::json!({ "key": parent_key.as_str() });
         ApiError::refused(app.lang(), r, detail)
     };
-    let Some(parent) = parent else {
+    // Checked under the write lock: a start that got there first is seen.
+    let mut tx = app.store.begin_immediate().await?;
+    let task = known_tx(&mut tx, &key).await?;
+    let Some(parent) = crate::store::task_tx(&mut *tx, &parent_key).await? else {
         return Err(refused(Refusal::NotAParentTask));
     };
-    let archived = parent.status.is_terminal() && app.store.workspace(&parent.key).await?.is_none();
-    let started = task.status != delilah_core::TaskStatus::Queued
-        || app.store.workspace(&task.key).await?.is_some();
+    let archived = parent.status.is_terminal()
+        && !crate::store::has_workspace_tx(&mut *tx, &parent.key).await?;
+    let started = started_tx(&mut tx, &task).await?;
     delilah_core::hierarchy::check_attach(&task, &parent, archived, started).map_err(refused)?;
     // A subtask takes its parent task's project; attaching it also forgets that the
     // import was told to skip it.
-    let mut tx = app.store.begin_immediate().await?;
     sqlx::query("UPDATE tasks SET project = ? WHERE key = ?")
         .bind(parent.project.as_deref())
         .bind(task.key.as_str())
@@ -189,14 +209,13 @@ pub async fn detach(
     State(app): State<AppState>,
     Path(key): Path<String>,
 ) -> Result<Json<delilah_core::Task>, ApiError> {
-    let task = known(&app, &key).await?;
-    let started = task.status != delilah_core::TaskStatus::Queued
-        || app.store.workspace(&task.key).await?.is_some();
+    let mut tx = app.store.begin_immediate().await?;
+    let task = known_tx(&mut tx, &key).await?;
+    let started = started_tx(&mut tx, &task).await?;
     delilah_core::hierarchy::check_detach(&task, started).map_err(|r| {
         let detail = serde_json::json!({ "key": task.parent_task.as_ref().map(TaskKey::as_str) });
         ApiError::refused(app.lang(), r, detail)
     })?;
-    let mut tx = app.store.begin_immediate().await?;
     crate::store::set_kind_tx(&mut *tx, &task.key, TaskKind::Normal, None).await?;
     if let Some(parent) = &task.parent_task
         && !is_free(parent)
@@ -833,6 +852,78 @@ mod tests {
         let t = status_of(&app, nk).await;
         assert!(t["parent_task"].is_null(), "{t}");
         assert!(t["project"].is_null(), "{t}");
+    }
+
+    /// An app on a database file: several connections, so a request can read while the
+    /// test holds the write lock.
+    async fn file_app() -> (Router, AppState) {
+        let (_, state) = app().await;
+        std::fs::create_dir_all(&state.config.home).unwrap();
+        let store = Store::open(&state.config.home.join("db.sqlite"))
+            .await
+            .unwrap();
+        let state = AppState::new(store, state.config.as_ref().clone());
+        (router(state.clone()), state)
+    }
+
+    /// Sends `verb` for `key` while a start holds the write lock, so the request's
+    /// transaction runs only after the task stopped being queued.
+    async fn post_during_a_start(
+        app: &Router,
+        state: &AppState,
+        key: &'static str,
+        verb: &'static str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut tx = state.store.begin_immediate().await.unwrap();
+        sqlx::query("UPDATE tasks SET status = '{\"type\":\"running\"}' WHERE key = ?")
+            .bind(key)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let app = app.clone();
+        let request = tokio::spawn(async move { post(&app, key, verb, body).await });
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        tx.commit().await.unwrap();
+        request.await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn detach_and_attach_check_the_task_inside_their_transaction() {
+        let (app, state) = file_app().await;
+        state
+            .store
+            .create_project(&delilah_core::Project {
+                name: "web".into(),
+                path: "/w/web".into(),
+                kind: delilah_core::ProjectKind::Repo,
+                workflow: "prompt".into(),
+                settings: crate::autopilot::feature_settings(),
+                preview_command: None,
+            })
+            .await
+            .unwrap();
+        stored(&state, "PROJ-1", TaskKind::ParentTask, None).await;
+        stored(&state, "PROJ-2", TaskKind::Subtask, Some("PROJ-1")).await;
+        stored(&state, "PROJ-3", TaskKind::Normal, None).await;
+
+        let (s, b) = post_during_a_start(&app, &state, "PROJ-2", "detach", None).await;
+        assert_eq!(
+            (s, b["error"].as_str()),
+            (StatusCode::CONFLICT, Some("already-started")),
+            "{b}"
+        );
+        assert_eq!(status_of(&app, "PROJ-2").await["parent_task"], "PROJ-1");
+        assert!(skips(&state, "PROJ-1").await.is_empty());
+
+        let body = Some(json!({"parent_task": "PROJ-1"}));
+        let (s, b) = post_during_a_start(&app, &state, "PROJ-3", "attach", body).await;
+        assert_eq!(
+            (s, b["error"].as_str()),
+            (StatusCode::CONFLICT, Some("already-started")),
+            "{b}"
+        );
+        assert!(status_of(&app, "PROJ-3").await["parent_task"].is_null());
     }
 
     /// Links a PR of `key` in the given state.
