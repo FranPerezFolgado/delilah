@@ -1,3 +1,11 @@
+.subtasks { flex: 0 1 auto; min-height: 0; overflow: auto; }
+.subtasks-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 12px 16px 4px; padding: 12px 14px; background: var(--card); border: 1px solid var(--bd); border-radius: 7px; }
+.subtasks-branch { max-width: 100%; overflow-wrap: anywhere; color: var(--tx3); font-size: 12px; }
+.subtasks-bar { appearance: none; align-self: stretch; height: 6px; overflow: hidden; border: 0; border-radius: 7px; background: var(--bd); }
+.subtasks-bar::-webkit-progress-bar { background: var(--bd); }
+.subtasks-bar::-webkit-progress-value { background: var(--tx2); }
+.subtasks-bar::-moz-progress-bar { background: var(--tx2); }
+.subtasks-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .subtasks-hd { display: flex; align-items: center; gap: 12px; padding: 8px 16px; }
 .subtasks-hd h2 { margin: 0; }
 .subtasks-grow { flex: 1; }

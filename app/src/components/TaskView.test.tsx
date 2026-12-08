@@ -58,6 +58,20 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe("TaskView of a parent task", () => {
+  const parent: Task = { ...running, kind: "parent_task", phase: "review", status: { type: "failed", reason: "boom" } };
+
+  it("keeps the recovery controls and offers no Claude review", () => {
+    setLanguage("es");
+    const { container } = show({ ...parent, status: { type: "running" } }, { sessions: [session({ live: false })] });
+    expect(container.textContent).not.toContain("Revisar cambios");
+    expect(container.textContent).not.toContain("Revisar con Claude");
+    cleanup();
+    const failed = show(parent);
+    expect(byText(failed.container, "button", "Reanudar")).toBeTruthy();
+  });
+});
+
 describe("TaskView history", () => {
   it("labels a created-from-conversation event with the conversation label", async () => {
     setLanguage("es");

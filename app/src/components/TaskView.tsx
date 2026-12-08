@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { humanError } from "./SessionViewSwitch";
-import { api, ApiError, hhmm, isActive, reviewPrompt, type EventRecord, type InboxItem, type Project, type Session, type SessionKind, type Task } from "../api";
+import { api, ApiError, hhmm, isActive, reviewPrompt, taskKind, type EventRecord, type InboxItem, type Project, type Session, type SessionKind, type Task } from "../api";
 import { SetupBanner } from "./SetupBanner";
 import { isSetupRunning, kindLabel } from "./sessionLabels";
 import { on } from "../live";
@@ -142,7 +142,9 @@ export function TaskView({ task, sessions, asks = [], onOpenSession, onNewSessio
   const pending = asks.filter((a) => a.ask || a.permission);
   const at = Math.min(askAt, Math.max(0, pending.length - 1));
   const current = pending[at];
-  const showReview = task.phase === "review" && isActive(s) && hasWorkspace;
+  // A parent task has no agent to review with; its Changes open from the subtask list.
+  const parent = taskKind(task) === "parent_task";
+  const showReview = !parent && task.phase === "review" && isActive(s) && hasWorkspace;
   const sigs: Record<string, string> = {};
   if (s.type === "paused-by-limit") sigs.limit = `limit:${s.resume_at}`;
   if (s.type === "failed") sigs.failed = `failed:${s.reason}`;
@@ -150,7 +152,7 @@ export function TaskView({ task, sessions, asks = [], onOpenSession, onNewSessio
   if (showReview) sigs.review = `review:${task.phase}`;
   const { hidden, dismiss } = useDismissals(sigs);
   const menu = [
-    { label: t("Abrir cambios"), onSelect: onViewChanges, disabled: !hasWorkspace },
+    { label: t("Abrir cambios"), onSelect: onViewChanges, disabled: !hasWorkspace && !parent },
     { label: t("Archivar workspace"), onSelect: () => archive(false), disabled: !canArchive(s) || busy },
     ...(s.type !== "preparing-workspace" ? [{ label: t("Eliminar tarea…"), onSelect: () => setDeleting(true), danger: true }] : []),
   ];
@@ -272,9 +274,11 @@ export function TaskView({ task, sessions, asks = [], onOpenSession, onNewSessio
         <section className="tv-section">
           <div className="tv-title">
             <h3>{t("Sesiones")}</h3>
-            <Button variant="ghost" size={28} icon="review" disabled={busy} onClick={review}>
-              {t("Revisar cambios")}
-            </Button>
+            {!parent && (
+              <Button variant="ghost" size={28} icon="review" disabled={busy} onClick={review}>
+                {t("Revisar cambios")}
+              </Button>
+            )}
           </div>
           <div className="tv-card tv-sessions">
             {sessions.map((x) => (

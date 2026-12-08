@@ -75,6 +75,16 @@ it("has no Autopilot / Ahorro on a done task nor on a project's panel", () => {
   expect(screen.getByTestId("tree")).not.toBeNull();
 });
 
+it("has no Agent section on a parent task, and keeps it on a subtask", () => {
+  setup({ task: task({ kind: "parent_task" }) });
+  expect(screen.queryByRole("button", { name: "Autopiloto" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ahorro" })).toBeNull();
+  expect(screen.getByTestId("tree")).not.toBeNull();
+  cleanup();
+  setup({ task: task({ kind: "subtask", parent_task: "DEL-0" }) });
+  screen.getByRole("button", { name: "Autopiloto" });
+});
+
 it("the Preview pane offers Abrir and Detener", async () => {
   const stop = vi.spyOn(api, "stopPreview").mockResolvedValue(null);
   const stopped = vi.fn();

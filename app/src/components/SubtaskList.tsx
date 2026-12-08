@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api, type JiraImportPreview, type JiraImportRow, type SubtaskSummary, type Task } from "../api";
+import { useEffect, useId, useState } from "react";
+import { api, type JiraImportPreview, type JiraImportRow, type PullRequest, type SubtaskSummary, type Task } from "../api";
 import { t, tn } from "../i18n";
 import { Button, Notice, StatusBadge, useDismissal } from "./ui";
 import { JiraImportDialog } from "./JiraImportDialog";
@@ -13,6 +13,14 @@ interface Props {
   /** «Nueva subtarea»: opens the new task dialog for this parent task. */
   onNewSubtask?: (parent: Task) => void;
   onError?: (e: unknown) => void;
+  /** The parent task's PRs; undefined until they are loaded. */
+  prs?: PullRequest[];
+  /** Shows the PR tab. */
+  onOpenPr?: () => void;
+  /** Opens the Changes of the integration branch. */
+  onViewChanges?: () => void;
+  /** After a PR is marked ready (the caller refreshes). */
+  onChanged?: () => void;
 }
 
 const prLabel = (state: NonNullable<SubtaskSummary["pr"]>["state"]) =>
@@ -24,8 +32,10 @@ export function progressLabel(task: Pick<Task, "subtask_progress">): string {
   return !p || p.counted === 0 ? t("0 subtareas") : t("{merged} de {counted} subtareas integradas", { merged: p.merged, counted: p.counted });
 }
 
-/** A parent task's subtasks: state, PR state and the ones dropped (archived unmerged). */
-export function SubtaskList({ task, onOpenTask, onNewSubtask, onError }: Props) {
+/** A parent task's own screen: the summary of what it integrates, its actions, and its subtasks
+ *  (state, PR state and the ones dropped, archived unmerged). */
+export function SubtaskList({ task, onOpenTask, onNewSubtask, onError, prs, onOpenPr, onViewChanges, onChanged }: Props) {
+  const whyNotReady = useId();
   const [subtasks, setSubtasks] = useState<SubtaskSummary[] | null>(null);
   // Reload when the parent task changes (its progress moves when a subtask merges or is added).
   const p = task.subtask_progress;
@@ -68,14 +78,51 @@ export function SubtaskList({ task, onOpenTask, onNewSubtask, onError }: Props) 
       .then(() => setCheck((n) => n + 1))
       .catch((e) => onError?.(e));
 
+  const drafts = (prs ?? []).filter((pr) => pr.snapshot?.draft && pr.snapshot.state === "open");
+  const ready = !!p?.ready;
+  // One draft is marked here; with several, the PR tab is where each one is chosen.
+  const markReady = () => {
+    if (drafts.length > 1) onOpenPr?.();
+    else api.markReady(task.key, drafts[0].id).then(() => onChanged?.()).catch((e) => onError?.(e));
+  };
+
   return (
     <section className="subtasks" aria-label={t("Subtareas")}>
+      <div className="subtasks-card">
+        <strong>{progressLabel(task)}</strong>
+        <span className="muted">{t("Sin agente: la tarea padre solo integra")}</span>
+        {task.branch && <span className="mono selectable subtasks-branch">{task.branch}</span>}
+        <progress
+          className="subtasks-bar"
+          aria-label={progressLabel(task)}
+          aria-valuemin={0}
+          aria-valuenow={p?.merged ?? 0}
+          aria-valuemax={p?.counted ?? 0}
+          value={p?.merged ?? 0}
+          max={p?.counted || 1}
+        />
+        <div className="subtasks-actions">
+          <Button variant="secondary" size={28} onClick={() => onNewSubtask?.(task)} disabled={!onNewSubtask}>{t("Nueva subtarea")}</Button>
+          {prs && prs.length === 0 && onOpenPr && (
+            <Button variant="secondary" size={28} onClick={onOpenPr}>{t("Abrir PR (borrador)")}</Button>
+          )}
+          {drafts.length > 0 && (
+            <Button variant="secondary" size={28} disabled={!ready} aria-describedby={ready ? undefined : whyNotReady} onClick={markReady}>
+              {t("Marcar PR como listo")}
+            </Button>
+          )}
+          {onViewChanges && (
+            <Button variant="ghost" size={28} icon="diff" onClick={onViewChanges}>{t("Abrir cambios")}</Button>
+          )}
+        </div>
+        {drafts.length > 0 && !ready && (
+          <span id={whyNotReady} className="muted">{t("Disponible cuando todas las subtareas estén integradas.")}</span>
+        )}
+      </div>
       <header className="subtasks-hd">
         <h2 className="sec">{t("Subtareas")}</h2>
-        <span className="muted">{progressLabel(task)}</span>
         <span className="subtasks-grow" />
         <Button variant="secondary" size={28} onClick={() => setCheck((n) => n + 1)}>{t("Comprobar Jira")}</Button>
-        <Button variant="secondary" size={28} onClick={() => onNewSubtask?.(task)} disabled={!onNewSubtask}>{t("Nueva subtarea")}</Button>
       </header>
       {fresh > 0 && !bannerHidden && (
         <Notice className="subtasks-banner" role="status" onClose={closeBanner}>
