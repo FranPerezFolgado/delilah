@@ -11,7 +11,7 @@
 |---|---|---|
 | Inbox empty | `.ib-empty` "Nada te espera" with a way to the board | none |
 | Board empty | `FirstRun` when there are no projects and no tasks | projects but zero tasks shows only zero columns |
-| Project view empty | "Ninguna tarea activa." | no way to create a task from there |
+| Project view empty | "Ninguna tarea activa." and a "Nueva tarea" button that preselects the project | none: covered (add a test if missing) |
 | Sidebar, project without tasks | a bare header | nothing says it is empty |
 | Office empty | "Ningún agente trabajando" (global, floor) | the global one does not say what will appear |
 | Disconnected | banner (`role="alert"`, "Reintentar ahora"), status bar "reintentando…" (`role="status"`), content inert | status bar says "Conectado" before any answer; no retry once the banner is closed; data is not re-fetched on reconnect |
@@ -40,14 +40,14 @@ A user who cannot tell the colours apart, or uses VoiceOver, knows the state of 
 ### User Story 3 - Empty screens say what to do next (P2)
 
 1. **Given** projects but no tasks at all, **then** the board shows "Aún no hay tareas" with "Nueva tarea" and "Traer de Jira" instead of empty columns.
-2. **Given** a project with no active tasks, **then** its view offers "Nueva tarea" for that project.
+2. **Given** a project with no active tasks, **then** its view offers "Nueva tarea" for that project (already true; kept).
 3. **Given** a project with nothing in it, **then** its sidebar section says "Sin tareas".
 4. **Given** the global Office with nobody working, **then** it says that agents will appear at their desks when they work.
 
 ### User Story 4 - Jira not connected leads to connecting (P3)
 
 1. **Given** Jira was never connected, **then** the Jira view says so above the connect form, and that Delilah only reads and keeps the token in the Keychain.
-2. **Given** the import dialog finds Jira not connected, **then** it offers "Conectar Jira", which closes the dialog and opens the Jira view; if Jira is unreachable it offers "Reintentar".
+2. **Given** the import dialog finds Jira not connected, **then** it offers "Conectar Jira", which closes the dialog and shows the Jira connect form (an unreachable Jira already offers "Reintentar").
 3. **Given** the Jira view fails to load, **then** the error is announced (`role="alert"`) and has "Reintentar".
 
 ### Edge Cases
@@ -59,13 +59,13 @@ A user who cannot tell the colours apart, or uses VoiceOver, knows the state of 
 
 ## Requirements
 
-- **FR-001**: Every status dot MUST encode error as a diamond, paused as a square, done or passed as a ring; other tones stay circles. Colours and sizes stay as today. The pseudo-dot of `StatusBadge` follows the same shapes.
-- **FR-002**: Dots without adjacent text saying the same MUST have an accessible name (and tooltip): sidebar (rows, session rows, folded group summary), task tabs, task session list, PR badge, PR check rows, menu bar popover. A dot beside text that says the state stays hidden from assistive tech.
+- **FR-001**: Every status dot MUST encode error as a diamond, paused as a square, done or passed as a ring; other tones (including a pending check) are filled circles. Colours and sizes stay as today. The pseudo-dot of `StatusBadge` follows the same shapes.
+- **FR-002**: Dots without adjacent text saying the same MUST have an accessible name (and tooltip): sidebar (rows, session rows, folded group summary), task tabs, task session list, PR badge, PR check rows, menu bar popover, the Office floor counter. A control with its own accessible name (sidebar rows and group headers) includes the states in that name. A dot beside text that says the state stays hidden from assistive tech.
 - **FR-003**: The shape rules and the named dot MUST live in one shared place, not be repeated per component.
 - **FR-004**: The status bar MUST show "Conectando…" until the first successful answer, and offer "Reintentar" while disconnected; the connection text stays in a polite live region.
-- **FR-005**: On a disconnected → connected transition the app MUST re-fetch its data.
+- **FR-005**: On a disconnected → connected transition the app MUST re-fetch its shell data (tasks, inbox, projects, PRs); views with their own fetch already refresh when the live feed reconnects.
 - **FR-006**: The board with projects, no tasks and not loading MUST show an empty state with "Nueva tarea" and "Traer de Jira" (opens the Jira view).
-- **FR-007**: The project view MUST offer "Nueva tarea" (preselecting the project) when it has no active tasks.
+- **FR-007**: The project view MUST keep offering "Nueva tarea" (preselecting the project) when it has no active tasks.
 - **FR-008**: A sidebar project section with no tasks, backlog, done tasks or sessions MUST say "Sin tareas".
 - **FR-009**: The global Office empty message MUST add one explanatory line; art, layout and animations do not change.
 - **FR-010**: Jira not connected / unreachable / load error MUST behave as in User Story 4.
