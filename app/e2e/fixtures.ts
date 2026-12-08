@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { ENV_FILE, type E2eEnv } from "./setup";
 
 const E2E_ENV_BIN = path.resolve(import.meta.dirname, "..", "..", "target", "debug", "e2e-env");
@@ -112,6 +112,18 @@ export async function startFreeTask(page: Page, project: Project, title: string,
   await dialog.getByRole("combobox", { name: /^Project/ }).selectOption({ label: `${project.name} · ${kind}` });
   await dialog.getByRole("button", { name: "Start", exact: true }).click();
   await expect(dialog).toBeHidden();
+}
+
+/** Picks a question's option and sends it; the daemon gets it after the 5 s cancel window. */
+export async function answerQuestion(card: Locator, option: string | RegExp) {
+  await card.getByRole("button", { name: option }).click();
+  await card.getByRole("button", { name: /^(Send|Enviar)/ }).click();
+}
+
+/** Arms a permission choice and confirms it; it is sent after the 5 s cancel window. */
+export async function answerPermission(card: Locator, choice: string) {
+  await card.getByRole("button", { name: choice, exact: true }).click();
+  await card.getByRole("button", { name: /^(Confirm|Confirmar)/ }).click();
 }
 
 /**

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { boardCard, expect, test, type Api, type Project } from "./fixtures";
+import { answerPermission, boardCard, expect, test, type Api, type Project } from "./fixtures";
 import type { E2eEnv } from "./setup";
 
 // Chat mode: the fake Claude speaks stream-json when run with `--input-format stream-json`
@@ -174,7 +174,7 @@ test("a permission card shows in the chat and the inbox; allow once runs the too
   const conv = page.locator(".conv");
   const card = conv.locator(".ac-chat", { hasText: "ls -la" });
   await expect(card).toBeVisible();
-  await card.getByRole("button", { name: "Permitir una vez" }).click();
+  await answerPermission(card, "Permitir una vez");
 
   // The answered card stays in the log as history, without buttons.
   await expect(card).toContainText("Permitida una vez");
@@ -190,7 +190,7 @@ test("a permission card shows in the chat and the inbox; allow once runs the too
   await send(page, "Borra build");
   const second = conv.locator(".ac-chat", { hasText: "rm -rf build" });
   await expect(second).toBeVisible();
-  await second.getByRole("button", { name: "Denegar" }).click();
+  await answerPermission(second, "Denegar");
   await expect(conv.locator(".conv-claude", { hasText: "Vale, no lo borro." })).toBeVisible();
   await expect.poll(() => record(env, s.id).permissions[1]?.response).toMatchObject({
     behavior: "deny",
@@ -222,7 +222,7 @@ test("allow always remembers the exact rule and the daemon answers the same requ
 
   const first = conv.locator(".ac-chat", { hasText: "npm --version" });
   await expect(first.locator(".ac-rule")).toHaveText("Bash(npm --version)", { timeout: 30_000 });
-  await first.getByRole("button", { name: "Permitir siempre en esta tarea" }).click();
+  await answerPermission(first, "Permitir siempre en esta tarea");
   await expect(conv.locator(".conv-claude", { hasText: "Versión vista." })).toBeVisible();
   await expect.poll(async () => (await api.get<Task>(`/api/v1/tasks/${key}`)).allowed_tools).toEqual(["Bash(npm --version)"]);
 
@@ -236,7 +236,7 @@ test("allow always remembers the exact rule and the daemon answers the same requ
   await send(page, "Mira el diff");
   const diff = conv.locator(".ac-chat", { hasText: "git diff HEAD" });
   await expect(diff.locator(".ac-rule")).toHaveText("Bash(git diff:*)");
-  await diff.getByRole("button", { name: "Permitir siempre en esta tarea" }).click();
+  await answerPermission(diff, "Permitir siempre en esta tarea");
   await expect(conv.locator(".conv-claude", { hasText: "Diff visto." })).toBeVisible();
   await expect
     .poll(async () => (await api.get<Task>(`/api/v1/tasks/${key}`)).allowed_tools)
@@ -252,7 +252,7 @@ test("allow always remembers the exact rule and the daemon answers the same requ
   await send(page, "Escribe el diff fuera");
   const outside = conv.locator(".ac-chat", { hasText: "git diff --output=../x" });
   await expect(outside).toBeVisible();
-  await outside.getByRole("button", { name: "Denegar" }).click();
+  await answerPermission(outside, "Denegar");
   await expect(conv.locator(".conv-claude", { hasText: "Salida denegada." })).toBeVisible();
   expect(record(env, s.id).permissions[4]?.response).toMatchObject({ behavior: "deny" });
 });
@@ -280,7 +280,7 @@ test("the runtime switch is refused while a card waits, then goes to the termina
   expect((await api.get<Task>(`/api/v1/tasks/${key}`)).chat_mode).toBe(true);
 
   // Answered and idle: the switch goes through, after a confirmation.
-  await card.getByRole("button", { name: "Permitir una vez" }).click();
+  await answerPermission(card, "Permitir una vez");
   await expect(conv.locator(".conv-claude", { hasText: "Listo." })).toBeVisible();
   await expect.poll(() => liveRuntime(api, key)).toBe("stream");
   await expect(terminal).toBeEnabled();

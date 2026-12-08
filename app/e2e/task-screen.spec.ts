@@ -1,4 +1,4 @@
-import { boardCard, clickToastButton, expect, test } from "./fixtures";
+import { answerQuestion, boardCard, clickToastButton, expect, test } from "./fixtures";
 
 test.use({ locale: "en-GB" });
 
@@ -31,7 +31,7 @@ test("a question is answered from the Task tab, without the Inbox", async ({ pag
   const card = page.locator(".ac-inline");
   await expect(card).toContainText("Which flavour?", { timeout: 30_000 });
   await expect(header(page).getByText("Waiting for you", { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: /mint/ }).click();
+  await answerQuestion(card, /mint/);
 
   await expect(header(page).getByText("Working", { exact: true })).toBeVisible();
   await expect(card).toHaveCount(0);
