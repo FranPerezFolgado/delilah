@@ -39,3 +39,7 @@
   .ask-right { flex-direction: column; }
   .ask-right .ask-bar { width: auto; border-left: 0; border-top: 1px solid var(--bd); max-height: 50%; }
 }
+/* Dividir: the chat on the left, the terminal on the right, whatever the DOM order. */
+.split.split-on > .split-left { order: 1; }
+.split.split-on > .split-right { order: 2; }
+.split.split-on > .split-handle { order: 3; }

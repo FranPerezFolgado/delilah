@@ -1,0 +1,2 @@
+.fi { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 16px; border-radius: 7px; background: var(--hov); color: var(--tx2); font-size: 12px; font-weight: 600; line-height: 1; }
+.fi-neutral { background: transparent; border: 1px solid var(--hov); }

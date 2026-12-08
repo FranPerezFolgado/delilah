@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api, type AskQuestion, type PermissionAsk, type PermissionDecision } from "../api";
 import { t } from "../i18n";
 import { useDelayedAction, type PendingAction } from "../useDelayedAction";
@@ -48,6 +48,62 @@ export interface AskCardProps {
   onDone?: () => void;
 }
 
+// One ask state for the whole screen (FR-028): the chat and the terminal's ask bar may both
+// show the same question. The first card mounted for an ask owns it, any other shows nothing,
+// and once it is answered (anywhere) it disappears everywhere and listeners refresh.
+const answered = new Map<string, symbol>();
+const owners = new Map<string, symbol[]>();
+const answerListeners = new Set<(id: string) => void>();
+const storeListeners = new Set<() => void>();
+let storeVersion = 0;
+const bump = () => {
+  storeVersion++;
+  storeListeners.forEach((l) => l());
+};
+
+/** Calls `cb` with the ask id every time an ask is answered (or sent to the terminal) from any card. */
+export function onAskAnswered(cb: (id: string) => void): () => void {
+  answerListeners.add(cb);
+  return () => void answerListeners.delete(cb);
+}
+
+function markAnswered(id: string, by: symbol) {
+  answered.set(id, by);
+  bump();
+  answerListeners.forEach((l) => l(id));
+}
+
+/** Whether this card is the one to show for `askId`: false once answered elsewhere or if another card owns it. */
+function useAskSlot(askId: string | undefined): { visible: boolean; token: symbol } {
+  const token = useRef(Symbol("ask-card")).current;
+  useEffect(() => {
+    if (!askId) return;
+    const list = owners.get(askId) ?? [];
+    owners.set(askId, [...list, token]);
+    bump();
+    return () => {
+      const rest = (owners.get(askId) ?? []).filter((x) => x !== token);
+      if (rest.length) owners.set(askId, rest);
+      else {
+        owners.delete(askId);
+        // No card left for it: the daemon's state decides from here.
+        answered.delete(askId);
+      }
+      bump();
+    };
+  }, [askId, token]);
+  useSyncExternalStore(
+    (l) => (storeListeners.add(l), () => void storeListeners.delete(l)),
+    () => storeVersion,
+  );
+  if (!askId) return { visible: true, token };
+  // The card that answered stays until its parent refreshes; every other one goes.
+  if (answered.has(askId)) return { visible: answered.get(askId) === token, token };
+  const list = owners.get(askId);
+  // Not registered yet (first render): show; the effect registers and the first one wins.
+  return { visible: !list || list[0] === token || !list.includes(token), token };
+}
+
 const isTextTarget = (el: EventTarget | null) => {
   const e = el as HTMLElement | null;
   return !!e && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) || e.isContentEditable);
@@ -86,6 +142,18 @@ function useCardKeys(enabled: boolean | undefined, keys: CardKeys) {
 /** One card for everything that waits on the user, by kind: Pregunta, Permiso, Aviso.
  *  The Bandeja, the Tarea tab and the chat all use it. */
 export function AskCard(props: AskCardProps) {
+  const { visible, token } = useAskSlot(props.ask?.id);
+  if (!visible) return null;
+  const onDone = props.ask
+    ? () => {
+        markAnswered(props.ask!.id, token);
+        props.onDone?.();
+      }
+    : props.onDone;
+  return <AskCardView {...props} onDone={onDone} />;
+}
+
+function AskCardView(props: AskCardProps) {
   const { ask, permission, notice, variant = "inline", nav, keys, onDone, onOpenTask, projectSettings } = props;
   const [localError, setLocalError] = useState<string | null>(null);
   const own = useDelayedAction((m) => setLocalError(m));

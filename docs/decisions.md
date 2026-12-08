@@ -797,7 +797,7 @@ SVG with pan/zoom, and a timeline of buttons beside it. A node never moves once
 placed. Ruled out: d3-force (jitter, dependency), React Flow (heavy), canvas
 (accessibility).
 
-**95. A building of floors, one floor per owner.** The playground is a building:
+**95. A building of floors, one floor per owner.** *(Superseded in part by [#127](decisions.md): the Office is no longer a tab.)* The playground is a building:
 one floor per task or project (owner), newest on top, each with its own desks that keep
 fixed slots. In the app, a floor opens the task's "Oficina" tab (office and Flow
 with a toggle remembered in `localStorage` as `delilah.office.view`); in the separate
@@ -1172,3 +1172,17 @@ task's session through `forward::send` and are never posted to GitHub as a revie
 *Ruled out:* `gh pr merge --auto`; the agent arming a merge; posting comments to GitHub.
 *Known limits:* the `merge-failed` message is only logged; arms made before the pinning
 (no head or login) skip those two checks; nothing merges while Delilah is closed.
+
+**127. The task screen: Office out of the tabs, Dividir, Undo, `ended` tabs (2026-12-04).**
+Spec 023 (Spec B of the rebump); supersedes the "Oficina tab" of #95 (floors stay).
+- *Office:* not in the tab row; reached from ⋯ › "Oficina de la tarea" and from a floor of the
+  global Office. The art and the Office | Flow selector are unchanged.
+- *Dividir:* chat of one session plus terminal of another, offered only with a chat and a terminal
+  and at least 900 px, and UI-only (no daemon state; the proportion is kept in `localStorage` as `delilah.split-ratio`, with the generic Resizer). *Why 900:* each pane keeps at least 360 px; the old proposal left the chat at 402 px.
+- *Undo of "Marcar como hecha":* a reopen that returns the task to its previous phase, not
+  offered if the PR already merged (a merge cannot be undone from here).
+- *`ended` tabs:* only live sessions are tabs; an ended one is reopened read-only from the phase
+  popover and does not get a tab by itself.
+- *Chat detail:* the "Detalle" switch is stored as `delilah.chat-detail`, apart from the other view settings.
+*Known limits:* Detalle hides only tool rows; the Autopilot chip has no step times; "Ver logs" is
+not wired in the terminal pane; parent and subtask tasks keep the legacy header until spec I.

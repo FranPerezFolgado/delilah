@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { api, ApiError } from "../api";
 import { setLanguage } from "../i18n";
-import { AskCard } from "./AskCard";
+import { AskCard, onAskAnswered } from "./AskCard";
 
 beforeEach(() => {
   setLanguage("es");
@@ -309,5 +309,49 @@ describe("AskCard: shared", () => {
     setLanguage("en");
     render(<AskCard permission={{ sessionId: "s1", ask: permission }} />);
     expect(screen.getByText("Allow once")).toBeTruthy();
+  });
+});
+
+describe("AskCard: shared ask state (FR-028)", () => {
+  it("answering in one card clears every other card of the same ask and notifies listeners", async () => {
+    vi.spyOn(api, "answerAsk").mockResolvedValue(null as never);
+    const seen: string[] = [];
+    const off = onAskAnswered((id) => seen.push(id));
+    const first = vi.fn();
+    const second = vi.fn();
+    const { container } = render(
+      <>
+        <div data-testid="a"><AskCard ask={single} onDone={first} /></div>
+        <div data-testid="b"><AskCard ask={single} onDone={second} /></div>
+      </>,
+    );
+    // Only one card shows for the same ask.
+    expect(container.querySelectorAll(".ac").length).toBe(1);
+    fireEvent.click(screen.getByText("Dos"));
+    fireEvent.click(screen.getByRole("button", { name: /Enviar/ }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(first).toHaveBeenCalled();
+    expect(seen).toEqual(["a3"]);
+    // The answering card stays until its parent refreshes; no other one comes back.
+    expect(container.querySelectorAll(".ac").length).toBe(1);
+    expect(second).not.toHaveBeenCalled();
+    off();
+  });
+
+  it("a card of another ask is not affected", async () => {
+    const spy = vi.spyOn(api, "answerAsk").mockResolvedValue(null as never);
+    const other = { id: "a9", questions: [{ question: "¿Otra?", options: [{ label: "Sí" }] }] };
+    const { container } = render(
+      <>
+        <AskCard ask={single} />
+        <AskCard ask={other} />
+      </>,
+    );
+    expect(container.querySelectorAll(".ac").length).toBe(2);
+    fireEvent.click(screen.getByText("Dos"));
+    fireEvent.click(screen.getAllByRole("button", { name: /Enviar/ })[0]);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(spy).toHaveBeenCalled();
+    expect(container.querySelectorAll(".ac").length).toBe(2);
   });
 });

@@ -7,7 +7,7 @@ import { useDesktopAlerts } from "./alerts";
 import { onOpenTask } from "./platform";
 import { getTheme, parseTheme, setTheme, type ThemeSetting } from "./theme";
 import { parseSetting, setLanguage, t, type LangSetting } from "./i18n";
-import { CHANGES, OFFICE, persist, sessionFor, sessionOf, sessionTab } from "./editor/session";
+import { CHANGES, persist, sessionFor, sessionOf, sessionTab } from "./editor/session";
 import { ideaToOpen } from "./components/ideas";
 import { BoardView } from "./components/BoardView";
 import { JiraView } from "./components/JiraView";
@@ -85,6 +85,8 @@ export function App() {
     }
   };
   const [selected, setSelected] = useState<string | null>(null);
+  // The task whose Oficina view the floor asked for (the task screen consumes it).
+  const [officeFor, setOfficeFor] = useState<string | null>(null);
   const [newTask, setNewTask] = useState(false);
   // «Nueva subtarea»: the parent task the dialog creates a subtask of.
   const [parentTask, setParentTask] = useState<Task | null>(null);
@@ -242,7 +244,7 @@ export function App() {
   const openTask = (key: string, target?: string) => {
     if (target) {
       const ts = sessionFor(key);
-      ts.active = target === OFFICE ? OFFICE : sessionTab(target);
+      ts.active = sessionTab(target);
       persist(key, ts);
     }
     setSelected(key);
@@ -434,7 +436,10 @@ export function App() {
           {view === "inbox" && <InboxView items={inbox} projects={projects} loading={!loaded} onOpenTask={openTask} onOpenChanges={openChanges} onChanged={refresh} onOpenBoard={() => setView("board")} />}
           {view === "playground" && (
             <Suspense fallback={<div className="empty">{t("Cargando…")}</div>}>
-              <PlaygroundView onOpenFloor={(owner) => openTask(owner, OFFICE)} online={!offline} />
+              <PlaygroundView onOpenFloor={(owner) => {
+                setOfficeFor(owner);
+                openTask(owner);
+              }} online={!offline} />
             </Suspense>
           )}
           {view === "board" && (
@@ -485,6 +490,8 @@ export function App() {
                   sessions={sessions.filter((s) => s.task === owner)}
                   asks={inbox.filter((i) => i.task === owner && (i.ask || i.permission))}
                   notices={baseStaleNotices(inbox, owner)}
+                  openOffice={officeFor === owner}
+                  onOfficeShown={() => setOfficeFor(null)}
                   askPosition={askPosition}
                   onChanged={refresh}
                   onNewTask={() => setNewTask(true)}
