@@ -119,11 +119,11 @@ export async function startFreeTask(page: Page, project: Project, title: string,
  * cards than it shows: expand the «N more» buttons first.
  */
 export async function boardCard(page: Page, title: string | RegExp) {
-  const link = page.getByRole("link", { name: typeof title === "string" ? new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) : title });
+  const card = page.getByRole("article", { name: typeof title === "string" ? new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) : title });
   const more = page.getByRole("button", { name: /^\d+ (more|más)$/ });
   await expect(page.getByRole("region").first()).toBeVisible();
-  for (let i = 0; i < 20 && (await link.count()) === 0 && (await more.count()) > 0; i++) await more.first().click();
-  return link;
+  for (let i = 0; i < 20 && (await card.count()) === 0 && (await more.count()) > 0; i++) await more.first().click();
+  return card;
 }
 
 /**

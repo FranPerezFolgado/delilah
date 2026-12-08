@@ -155,6 +155,9 @@ test("a permission card shows in the chat and the inbox; allow once runs the too
   ]);
   const s = await primarySession(api, key);
 
+  // This test reads the tool rows, which the default "summary" detail hides.
+  await page.addInitScript(() => localStorage.setItem("delilah.chat-detail", "full"));
+
   // The ask waits in the inbox ("Bandeja") with its own card.
   await page.goto("/");
   await page.getByRole("button", { name: /^Bandeja/ }).click();
