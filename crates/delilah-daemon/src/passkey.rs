@@ -35,7 +35,10 @@ fn put<T>(map: &Mutex<HashMap<String, (Instant, T)>>, device: &str, value: T) {
     let mut map = map.lock().unwrap_or_else(PoisonError::into_inner);
     map.retain(|_, (at, _)| at.elapsed() < CEREMONY_TTL);
     if map.len() >= MAX_OPEN
-        && let Some(oldest) = map.iter().min_by_key(|(_, (at, _))| *at).map(|(k, _)| k.clone())
+        && let Some(oldest) = map
+            .iter()
+            .min_by_key(|(_, (at, _))| *at)
+            .map(|(k, _)| k.clone())
     {
         map.remove(&oldest);
     }
@@ -56,7 +59,11 @@ fn relying_party(state: &AppState) -> Result<Webauthn, ApiError> {
     let config = state.mobile_config();
     let host = match config.tailnet_host.as_deref() {
         Some(h) if config.enabled && !h.is_empty() => h.to_ascii_lowercase(),
-        _ => return Err(ApiError::conflict("mobile access is off or has no tailnet name")),
+        _ => {
+            return Err(ApiError::conflict(
+                "mobile access is off or has no tailnet name",
+            ));
+        }
     };
     let origin = Url::parse(&format!("https://{host}"))
         .map_err(|_| ApiError::conflict("the tailnet name is not a valid host"))?;
@@ -243,7 +250,10 @@ mod tests {
         let res = app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
         let status = res.status();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     #[tokio::test]
@@ -259,9 +269,15 @@ mod tests {
     async fn no_relying_party_while_mobile_access_is_off_or_unnamed() {
         let (state, _, _) = setup(true).await;
         assert!(super::relying_party(&state).is_ok());
-        state.set_mobile_config(MobileConfig { enabled: false, tailnet_host: Some(TAILNET.into()) });
+        state.set_mobile_config(MobileConfig {
+            enabled: false,
+            tailnet_host: Some(TAILNET.into()),
+        });
         assert!(super::relying_party(&state).is_err());
-        state.set_mobile_config(MobileConfig { enabled: true, tailnet_host: None });
+        state.set_mobile_config(MobileConfig {
+            enabled: true,
+            tailnet_host: None,
+        });
         assert!(super::relying_party(&state).is_err());
     }
 
@@ -277,15 +293,39 @@ mod tests {
         let (_, app, token) = setup(true).await;
         let junk = json!({"id": "x", "rawId": "eA", "type": "public-key",
             "response": {"attestationObject": "eA", "clientDataJSON": "eA"}});
-        let (s, _) = call(&app, Some(&token), "/api/v1/passkey/register/finish", Some(junk.clone())).await;
+        let (s, _) = call(
+            &app,
+            Some(&token),
+            "/api/v1/passkey/register/finish",
+            Some(junk.clone()),
+        )
+        .await;
         assert_eq!(s, StatusCode::CONFLICT, "no ceremony open");
         call(&app, Some(&token), "/api/v1/passkey/register/start", None).await;
-        let (s, _) = call(&app, Some(&token), "/api/v1/passkey/register/finish", Some(junk.clone())).await;
+        let (s, _) = call(
+            &app,
+            Some(&token),
+            "/api/v1/passkey/register/finish",
+            Some(junk.clone()),
+        )
+        .await;
         assert_eq!(s, StatusCode::BAD_REQUEST);
         // The failed finish spent the ceremony.
-        let (s, _) = call(&app, Some(&token), "/api/v1/passkey/register/finish", Some(junk)).await;
+        let (s, _) = call(
+            &app,
+            Some(&token),
+            "/api/v1/passkey/register/finish",
+            Some(junk),
+        )
+        .await;
         assert_eq!(s, StatusCode::CONFLICT);
-        let (s, _) = call(&app, Some(&token), "/api/v1/passkey/register/finish", Some(json!({"nope": 1}))).await;
+        let (s, _) = call(
+            &app,
+            Some(&token),
+            "/api/v1/passkey/register/finish",
+            Some(json!({"nope": 1})),
+        )
+        .await;
         assert!(s.is_client_error());
     }
 

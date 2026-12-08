@@ -434,7 +434,11 @@ pub(crate) fn list_branches(dir: &std::path::Path) -> Result<BranchList, String>
         .ok()
         .and_then(|r| r.strip_prefix("origin/").map(String::from))
         .filter(|d| names.contains(d))
-        .or_else(|| git(&["branch", "--show-current"]).ok().filter(|b| !b.is_empty()))
+        .or_else(|| {
+            git(&["branch", "--show-current"])
+                .ok()
+                .filter(|b| !b.is_empty())
+        })
         .or_else(|| names.first().cloned())
         .unwrap_or_default();
     names.retain(|n| *n != default);
@@ -784,7 +788,10 @@ mod tests {
         settings["templates"] = json!([{"name": "Bug", "text": "Fix it"}]);
         let (status, body) = put(&env, "svc-orders", settings.clone()).await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(project(&env, "svc-orders").await["settings"]["templates"][0]["name"], "Bug");
+        assert_eq!(
+            project(&env, "svc-orders").await["settings"]["templates"][0]["name"],
+            "Bug"
+        );
         settings["templates"] = json!([{"name": "", "text": "x"}]);
         let (status, body) = put(&env, "svc-orders", settings).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
@@ -818,11 +825,26 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("delilah-br-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let g = |args: &[&str]| {
-            let o = Command::new("git").arg("-C").arg(&dir).args(args).output().unwrap();
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(&dir)
+                .args(args)
+                .output()
+                .unwrap();
             assert!(o.status.success(), "{args:?}");
         };
         g(&["init", "-q", "-b", "trunk"]);
-        g(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]);
+        g(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ]);
         g(&["branch", "alpha"]);
         g(&["update-ref", "refs/remotes/origin/zeta", "HEAD"]);
         let list = crate::projects::list_branches(&dir).unwrap();

@@ -168,10 +168,10 @@ mod tests {
 
     #[test]
     fn a_message_for_a_subscription_is_built_encrypted_and_signed() {
-        let phone = keys::load_or_create(&crate::secrets::Secrets::Memory(Default::default()))
-            .unwrap();
-        let server = keys::load_or_create(&crate::secrets::Secrets::Memory(Default::default()))
-            .unwrap();
+        let phone =
+            keys::load_or_create(&crate::secrets::Secrets::Memory(Default::default())).unwrap();
+        let server =
+            keys::load_or_create(&crate::secrets::Secrets::Memory(Default::default())).unwrap();
         let sub = Subscription {
             device_id: "d".into(),
             lang: "en".into(),
@@ -192,7 +192,11 @@ mod tests {
         assert_eq!(m.endpoint.to_string(), sub.endpoint);
         let p = m.payload.unwrap();
         assert!(!p.content.windows(5).any(|w| w == b"T-1 n"), "not in clear");
-        assert!(p.crypto_headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("authorization")));
+        assert!(
+            p.crypto_headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+        );
     }
 
     mod routes {
@@ -204,7 +208,7 @@ mod tests {
         use tower::ServiceExt;
 
         use super::super::send::tests::Fake;
-        use super::super::{Delivery, Deliver};
+        use super::super::{Deliver, Delivery};
         use crate::api::router;
         use crate::auth::caller::MobileConfig;
         use crate::state::AppState;
@@ -249,7 +253,10 @@ mod tests {
             let res = app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
             let status = res.status();
             let bytes = res.into_body().collect().await.unwrap().to_bytes();
-            (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+            (
+                status,
+                serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            )
         }
 
         fn sub() -> Value {
@@ -276,19 +283,47 @@ mod tests {
         #[tokio::test]
         async fn a_device_puts_and_deletes_its_subscription() {
             let (state, app, token) = setup().await;
-            let (s, _) = call(&app, Some(&token), "PUT", "/api/v1/push/subscription", Some(sub())).await;
+            let (s, _) = call(
+                &app,
+                Some(&token),
+                "PUT",
+                "/api/v1/push/subscription",
+                Some(sub()),
+            )
+            .await;
             assert_eq!(s, StatusCode::NO_CONTENT);
             let rows = state.push_subscriptions().active().await.unwrap();
             assert_eq!(rows.len(), 1);
             assert!(!rows[0].kinds.done && rows[0].kinds.failed);
 
             let bad = json!({"endpoint": "http://fcm.googleapis.com/a", "keys": {"p256dh": "a", "auth": "b"}});
-            let (s, _) = call(&app, Some(&token), "PUT", "/api/v1/push/subscription", Some(bad)).await;
+            let (s, _) = call(
+                &app,
+                Some(&token),
+                "PUT",
+                "/api/v1/push/subscription",
+                Some(bad),
+            )
+            .await;
             assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 
-            let (s, _) = call(&app, Some(&token), "DELETE", "/api/v1/push/subscription", None).await;
+            let (s, _) = call(
+                &app,
+                Some(&token),
+                "DELETE",
+                "/api/v1/push/subscription",
+                None,
+            )
+            .await;
             assert_eq!(s, StatusCode::NO_CONTENT);
-            assert!(state.push_subscriptions().active().await.unwrap().is_empty());
+            assert!(
+                state
+                    .push_subscriptions()
+                    .active()
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
         }
 
         #[tokio::test]
@@ -304,12 +339,21 @@ mod tests {
         async fn the_test_push_is_409_without_a_subscription_and_204_with_one() {
             let (state, app, token) = setup().await;
             let fake = Fake::new(Delivery::Sent);
-            state.push.set_deliverer(fake.clone() as std::sync::Arc<dyn Deliver>);
+            state
+                .push
+                .set_deliverer(fake.clone() as std::sync::Arc<dyn Deliver>);
             let (s, _) = call(&app, Some(&token), "POST", "/api/v1/push/test", None).await;
             assert_eq!(s, StatusCode::CONFLICT);
             assert!(fake.sent.lock().unwrap().is_empty());
 
-            let _ = call(&app, Some(&token), "PUT", "/api/v1/push/subscription", Some(sub())).await;
+            let _ = call(
+                &app,
+                Some(&token),
+                "PUT",
+                "/api/v1/push/subscription",
+                Some(sub()),
+            )
+            .await;
             let (s, _) = call(&app, Some(&token), "POST", "/api/v1/push/test", None).await;
             assert_eq!(s, StatusCode::NO_CONTENT);
             let sent = fake.sent.lock().unwrap().clone();
@@ -324,10 +368,24 @@ mod tests {
             state
                 .push
                 .set_deliverer(Fake::new(Delivery::Gone) as std::sync::Arc<dyn Deliver>);
-            let _ = call(&app, Some(&token), "PUT", "/api/v1/push/subscription", Some(sub())).await;
+            let _ = call(
+                &app,
+                Some(&token),
+                "PUT",
+                "/api/v1/push/subscription",
+                Some(sub()),
+            )
+            .await;
             let (s, _) = call(&app, Some(&token), "POST", "/api/v1/push/test", None).await;
             assert_eq!(s, StatusCode::CONFLICT);
-            assert!(state.push_subscriptions().active().await.unwrap().is_empty());
+            assert!(
+                state
+                    .push_subscriptions()
+                    .active()
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
         }
     }
 }

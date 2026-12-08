@@ -48,7 +48,10 @@ pub struct DeviceStore {
 
 impl DeviceStore {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool, touched: Mutex::new(HashMap::new()) }
+        Self {
+            pool,
+            touched: Mutex::new(HashMap::new()),
+        }
     }
 
     /// Creates a device and returns it with its plaintext token (shown only this once).
@@ -120,11 +123,11 @@ impl DeviceStore {
 
     pub async fn touch_at(&self, id: &str, now: DateTime<Utc>) -> sqlx::Result<bool> {
         {
-            let mut map = self.touched.lock().unwrap();
-            if let Some(last) = map.get(id) {
-                if now.signed_duration_since(*last) < Duration::seconds(TOUCH_EVERY_SECS) {
-                    return Ok(false);
-                }
+            let map = self.touched.lock().unwrap();
+            if let Some(last) = map.get(id)
+                && now.signed_duration_since(*last) < Duration::seconds(TOUCH_EVERY_SECS)
+            {
+                return Ok(false);
             }
         }
         let r = sqlx::query(
@@ -145,11 +148,12 @@ impl DeviceStore {
     /// Soft delete. Returns whether a live device was revoked.
     pub async fn revoke(&self, id: &str) -> sqlx::Result<bool> {
         self.touched.lock().unwrap().remove(id);
-        let r = sqlx::query("UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
-            .bind(Utc::now().to_rfc3339())
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
+        let r =
+            sqlx::query("UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+                .bind(Utc::now().to_rfc3339())
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
         Ok(r.rows_affected() > 0)
     }
 
@@ -173,7 +177,11 @@ mod tests {
         let options = SqliteConnectOptions::from_str("sqlite::memory:")
             .unwrap()
             .foreign_keys(true);
-        let pool = SqlitePoolOptions::new().max_connections(1).connect_with(options).await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
@@ -186,8 +194,15 @@ mod tests {
             .await
             .unwrap();
         for c in [
-            "id", "name", "token_hash", "lang", "created_at", "last_seen_at", "expires_at",
-            "revoked_at", "digest_seen_at",
+            "id",
+            "name",
+            "token_hash",
+            "lang",
+            "created_at",
+            "last_seen_at",
+            "expires_at",
+            "revoked_at",
+            "digest_seen_at",
         ] {
             assert!(cols.contains(&c.to_string()), "missing column {c}");
         }
@@ -216,10 +231,30 @@ mod tests {
         let store = DeviceStore::new(pool().await);
         let now = Utc::now();
         let (d, token) = store.create_at("Phone", "es", now).await.unwrap();
-        assert_eq!(store.find_by_token_at(&token, now).await.unwrap().unwrap().id, d.id);
-        assert!(store.find_by_token_at("dlh_nope", now).await.unwrap().is_none());
+        assert_eq!(
+            store
+                .find_by_token_at(&token, now)
+                .await
+                .unwrap()
+                .unwrap()
+                .id,
+            d.id
+        );
+        assert!(
+            store
+                .find_by_token_at("dlh_nope", now)
+                .await
+                .unwrap()
+                .is_none()
+        );
         let later = now + Duration::days(31);
-        assert!(store.find_by_token_at(&token, later).await.unwrap().is_none());
+        assert!(
+            store
+                .find_by_token_at(&token, later)
+                .await
+                .unwrap()
+                .is_none()
+        );
         assert!(store.revoke(&d.id).await.unwrap());
         assert!(store.find_by_token_at(&token, now).await.unwrap().is_none());
         assert!(!store.revoke(&d.id).await.unwrap());
@@ -234,9 +269,21 @@ mod tests {
         assert!(store.touch_at(&d.id, day20).await.unwrap());
         // 31 days after creation, but only 11 after last use.
         let day31 = now + Duration::days(31);
-        assert!(store.find_by_token_at(&token, day31).await.unwrap().is_some());
+        assert!(
+            store
+                .find_by_token_at(&token, day31)
+                .await
+                .unwrap()
+                .is_some()
+        );
         let day51 = now + Duration::days(51);
-        assert!(store.find_by_token_at(&token, day51).await.unwrap().is_none());
+        assert!(
+            store
+                .find_by_token_at(&token, day51)
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -245,10 +292,26 @@ mod tests {
         let now = Utc::now();
         let (d, _) = store.create_at("Phone", "es", now).await.unwrap();
         assert!(store.touch_at(&d.id, now).await.unwrap());
-        assert!(!store.touch_at(&d.id, now + Duration::seconds(30)).await.unwrap());
-        let seen = store.get(&d.id).await.unwrap().unwrap().last_seen_at.unwrap();
+        assert!(
+            !store
+                .touch_at(&d.id, now + Duration::seconds(30))
+                .await
+                .unwrap()
+        );
+        let seen = store
+            .get(&d.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .last_seen_at
+            .unwrap();
         assert_eq!(seen, now.to_rfc3339());
-        assert!(store.touch_at(&d.id, now + Duration::seconds(61)).await.unwrap());
+        assert!(
+            store
+                .touch_at(&d.id, now + Duration::seconds(61))
+                .await
+                .unwrap()
+        );
     }
 
     #[tokio::test]
@@ -258,7 +321,12 @@ mod tests {
         let (d, _) = store.create_at("Phone", "es", now).await.unwrap();
         let before = store.get(&d.id).await.unwrap().unwrap().expires_at;
         store.revoke(&d.id).await.unwrap();
-        assert!(!store.touch_at(&d.id, now + Duration::days(5)).await.unwrap());
+        assert!(
+            !store
+                .touch_at(&d.id, now + Duration::days(5))
+                .await
+                .unwrap()
+        );
         let after = store.get(&d.id).await.unwrap().unwrap();
         assert_eq!(after.expires_at, before);
         assert!(after.last_seen_at.is_none());
@@ -274,6 +342,14 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, b.id);
         // Revoked rows stay for history.
-        assert!(store.get(&a.id).await.unwrap().unwrap().revoked_at.is_some());
+        assert!(
+            store
+                .get(&a.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .revoked_at
+                .is_some()
+        );
     }
 }

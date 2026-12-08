@@ -306,12 +306,9 @@ pub(crate) async fn start_run_with(
         ));
     }
     let project = app.store.project(&req.project).await?;
-    let requested_base = crate::branching::checked_base(
-        &app,
-        Some(&project.name),
-        req.base_branch.as_deref(),
-    )
-    .await?;
+    let requested_base =
+        crate::branching::checked_base(&app, Some(&project.name), req.base_branch.as_deref())
+            .await?;
     // The request wins, then what the backlog task chose, then the project's setting;
     // with none of them, the checkout (decision 57 reversed).
     // A parent task or a subtask follows its kind's rules, whatever the request, the
@@ -2093,11 +2090,18 @@ mod tests {
                 id: "d1".into(),
                 name: "Fran's phone".into(),
             };
-            (log_device_launch(Some(&device), &req), log_device_launch(Some(&Caller::Local), &req))
+            (
+                log_device_launch(Some(&device), &req),
+                log_device_launch(Some(&Caller::Local), &req),
+            )
         });
         assert!(device && !local);
         let out = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
-        assert_eq!(out.matches("run launched from a device").count(), 1, "{out}");
+        assert_eq!(
+            out.matches("run launched from a device").count(),
+            1,
+            "{out}"
+        );
         assert!(out.contains("Fran's phone"), "{out}");
         assert!(!log_device_launch(None, &req));
     }
@@ -2572,20 +2576,38 @@ mod tests {
             panic!("an unknown base must be refused");
         };
         assert_eq!(e.status, StatusCode::BAD_REQUEST);
-        assert!(app.store.get_task(&TaskKey::new("PROJ-20")).await.unwrap().is_none());
+        assert!(
+            app.store
+                .get_task(&TaskKey::new("PROJ-20"))
+                .await
+                .unwrap()
+                .is_none()
+        );
 
         let mut req = run("PROJ-21");
         req.project = "stale".into();
         req.title = "On dev".into();
         req.in_checkout = Some(false);
         req.base_branch = Some("dev".into());
-        start_run(State(app.clone()), Json(req)).await.unwrap_or_else(|e| panic!("{}", e.message));
-        let (_, ws) = app.store.workspace(&TaskKey::new("PROJ-21")).await.unwrap().unwrap();
+        let _ = start_run(State(app.clone()), Json(req))
+            .await
+            .unwrap_or_else(|e| panic!("{}", e.message));
+        let (_, ws) = app
+            .store
+            .workspace(&TaskKey::new("PROJ-21"))
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(git_out(&ws.path, &["rev-parse", "HEAD"]), dev_sha);
 
         // Without one it starts at the default, as before.
         start_stale(&app, "PROJ-22", false).await;
-        let (_, ws) = app.store.workspace(&TaskKey::new("PROJ-22")).await.unwrap().unwrap();
+        let (_, ws) = app
+            .store
+            .workspace(&TaskKey::new("PROJ-22"))
+            .await
+            .unwrap()
+            .unwrap();
         assert_ne!(git_out(&ws.path, &["rev-parse", "HEAD"]), dev_sha);
     }
 

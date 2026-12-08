@@ -915,14 +915,25 @@ mod project_tests {
             read_only: None,
             conversation: None,
         };
-        let Err(err) =
-            open_in_project(State(app.clone()), Path("platform".into()), device(), Json(req())).await
+        let Err(err) = open_in_project(
+            State(app.clone()),
+            Path("platform".into()),
+            device(),
+            Json(req()),
+        )
+        .await
         else {
             panic!("a device opened a shell")
         };
         assert_eq!(err.status, StatusCode::FORBIDDEN);
         // The refusal comes before the task is looked up.
-        let Err(err) = open(State(app.clone()), Path("NOPE-1".into()), device(), Json(req())).await
+        let Err(err) = open(
+            State(app.clone()),
+            Path("NOPE-1".into()),
+            device(),
+            Json(req()),
+        )
+        .await
         else {
             panic!("a device opened a shell")
         };

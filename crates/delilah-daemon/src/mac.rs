@@ -114,7 +114,10 @@ mod tests {
         let path = dir.join("caffeinate");
         std::fs::write(
             &path,
-            format!("#!/bin/sh\necho \"$@\" > '{}'\nexec sleep 30\n", dir.join("args").display()),
+            format!(
+                "#!/bin/sh\necho \"$@\" > '{}'\nexec sleep 30\n",
+                dir.join("args").display()
+            ),
         )
         .unwrap();
         use std::os::unix::fs::PermissionsExt;
@@ -123,10 +126,7 @@ mod tests {
     }
 
     async fn setup(program: PathBuf) -> axum::Router {
-        let mut app = AppState::new(
-            Store::in_memory().await.unwrap(),
-            Config::test_defaults(),
-        );
+        let mut app = AppState::new(Store::in_memory().await.unwrap(), Config::test_defaults());
         app.mac = std::sync::Arc::new(Mac::new(program));
         crate::api::router(app)
     }
@@ -138,7 +138,10 @@ mod tests {
             .await
             .unwrap()
             .to_bytes();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     fn post(on: bool) -> Request<Body> {
@@ -158,8 +161,15 @@ mod tests {
     async fn keep_awake_runs_caffeinate_for_this_daemon_and_turns_off() {
         let dir = tmp();
         let app = setup(fake(&dir)).await;
-        let (s, b) = call(&app, Request::get("/api/v1/mac").body(Body::empty()).unwrap()).await;
-        assert_eq!((s, b["keep_awake"].clone(), b["since"].clone()), (StatusCode::OK, json!(false), Value::Null));
+        let (s, b) = call(
+            &app,
+            Request::get("/api/v1/mac").body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(
+            (s, b["keep_awake"].clone(), b["since"].clone()),
+            (StatusCode::OK, json!(false), Value::Null)
+        );
 
         let (s, b) = call(&app, post(true)).await;
         assert_eq!(s, StatusCode::OK);
@@ -177,7 +187,11 @@ mod tests {
         // On again is a no-op that keeps the first start.
         let (_, again) = call(&app, post(true)).await;
         assert_eq!(again["since"], b["since"]);
-        let (_, got) = call(&app, Request::get("/api/v1/mac").body(Body::empty()).unwrap()).await;
+        let (_, got) = call(
+            &app,
+            Request::get("/api/v1/mac").body(Body::empty()).unwrap(),
+        )
+        .await;
         assert_eq!(got["keep_awake"], json!(true));
 
         let (s, b) = call(&app, post(false)).await;
@@ -190,7 +204,11 @@ mod tests {
         let app = setup(PathBuf::from("/nonexistent/caffeinate")).await;
         let (s, _) = call(&app, post(true)).await;
         assert_eq!(s, StatusCode::INTERNAL_SERVER_ERROR);
-        let (_, b) = call(&app, Request::get("/api/v1/mac").body(Body::empty()).unwrap()).await;
+        let (_, b) = call(
+            &app,
+            Request::get("/api/v1/mac").body(Body::empty()).unwrap(),
+        )
+        .await;
         assert_eq!(b["keep_awake"], json!(false));
     }
 

@@ -819,7 +819,10 @@ mod tests {
         let (app, _) = setup().await;
         let Json(none) = usage(State(app.clone())).await;
         let v = serde_json::to_value(none).unwrap();
-        assert_eq!(v["agents"], serde_json::json!([{"agent":"claude","label":"Claude","windows":null}]));
+        assert_eq!(
+            v["agents"],
+            serde_json::json!([{"agent":"claude","label":"Claude","windows":null}])
+        );
         assert!(v.get("rate_limits").is_none());
 
         let limits = serde_json::json!({"five_hour": {"used_percentage": 82}});

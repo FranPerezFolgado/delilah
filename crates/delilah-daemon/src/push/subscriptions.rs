@@ -137,10 +137,22 @@ impl PushHost {
 /// The only hosts a subscription endpoint may point at (https, port 443). Extend here to
 /// support another browser's push service.
 pub const PUSH_HOSTS: &[PushHost] = &[
-    PushHost { host: "fcm.googleapis.com", subdomains: false },
-    PushHost { host: "push.services.mozilla.com", subdomains: true },
-    PushHost { host: "push.apple.com", subdomains: true },
-    PushHost { host: "notify.windows.com", subdomains: true },
+    PushHost {
+        host: "fcm.googleapis.com",
+        subdomains: false,
+    },
+    PushHost {
+        host: "push.services.mozilla.com",
+        subdomains: true,
+    },
+    PushHost {
+        host: "push.apple.com",
+        subdomains: true,
+    },
+    PushHost {
+        host: "notify.windows.com",
+        subdomains: true,
+    },
 ];
 
 /// Why a body is refused, if it is. The endpoint is a URL the daemon will POST to, so it
@@ -235,7 +247,8 @@ impl Subscriptions {
         Ok(rows
             .into_iter()
             .filter(|r| {
-                DateTime::parse_from_rfc3339(&r.expires_at).is_ok_and(|t| t.with_timezone(&Utc) > now)
+                DateTime::parse_from_rfc3339(&r.expires_at)
+                    .is_ok_and(|t| t.with_timezone(&Utc) > now)
             })
             .map(Row::into_subscription)
             .collect())
@@ -317,7 +330,9 @@ pub(crate) mod tests {
     async fn put_replaces_and_get_reads_it_back_with_the_device_language() {
         let (_s, subs, id) = setup().await;
         assert!(subs.get(&id).await.unwrap().is_none());
-        subs.put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+        subs.put(&id, &body("https://fcm.googleapis.com/a"))
+            .await
+            .unwrap();
         let mut b = body("https://fcm.googleapis.com/b");
         b.kinds.done = false;
         b.quiet_from = Some("22:00".into());
@@ -335,11 +350,15 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn delete_removes_it_and_a_revoked_device_has_none_active() {
         let (store, subs, id) = setup().await;
-        subs.put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+        subs.put(&id, &body("https://fcm.googleapis.com/a"))
+            .await
+            .unwrap();
         assert!(subs.delete(&id).await.unwrap());
         assert!(!subs.delete(&id).await.unwrap());
 
-        subs.put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+        subs.put(&id, &body("https://fcm.googleapis.com/a"))
+            .await
+            .unwrap();
         crate::auth::devices::DeviceStore::new(store.pool.clone())
             .revoke(&id)
             .await

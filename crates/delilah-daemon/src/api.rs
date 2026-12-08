@@ -1598,7 +1598,9 @@ mod tests {
         let (app, root) = app_with_branches().await;
         let post = |extra: Value| {
             let mut body = json!({"free": true, "title": "a", "project": "repo"});
-            body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            body.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
             call(&app, "POST", "/api/v1/tasks", Some(body))
         };
         let (status, task) = post(json!({"base_branch": "dev"})).await;

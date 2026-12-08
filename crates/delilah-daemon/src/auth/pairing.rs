@@ -80,7 +80,10 @@ fn ct_eq(a: &str, b: &str) -> bool {
 }
 
 fn prune(q: &mut VecDeque<Instant>, now: Instant) {
-    while q.front().is_some_and(|t| now.saturating_duration_since(*t) >= RATE_WINDOW) {
+    while q
+        .front()
+        .is_some_and(|t| now.saturating_duration_since(*t) >= RATE_WINDOW)
+    {
         q.pop_front();
     }
 }
@@ -106,7 +109,11 @@ impl Pairings {
             expires_at: now + PAIRING_TTL,
             wrong: 0,
         });
-        StartedPairing { code, secret, expires_in: PAIRING_TTL }
+        StartedPairing {
+            code,
+            secret,
+            expires_in: PAIRING_TTL,
+        }
     }
 
     /// Counts the attempt against the limits, then checks the credential.
@@ -153,7 +160,11 @@ mod tests {
     use super::*;
 
     fn wrong(p: &StartedPairing) -> String {
-        if p.code == "000000" { "000001".into() } else { "000000".into() }
+        if p.code == "000000" {
+            "000001".into()
+        } else {
+            "000000".into()
+        }
     }
 
     #[test]
@@ -171,11 +182,23 @@ mod tests {
         let t = Instant::now();
         let mut p = Pairings::new();
         let s = p.start(t);
-        assert_eq!(p.redeem(t, "a", Credential::Code(&s.code)), RedeemOutcome::Paired);
-        assert_eq!(p.redeem(t, "a", Credential::Code(&s.code)), RedeemOutcome::Invalid);
+        assert_eq!(
+            p.redeem(t, "a", Credential::Code(&s.code)),
+            RedeemOutcome::Paired
+        );
+        assert_eq!(
+            p.redeem(t, "a", Credential::Code(&s.code)),
+            RedeemOutcome::Invalid
+        );
         let s = p.start(t);
-        assert_eq!(p.redeem(t, "a", Credential::Secret(&s.secret)), RedeemOutcome::Paired);
-        assert_eq!(p.redeem(t, "a", Credential::Secret(&s.secret)), RedeemOutcome::Invalid);
+        assert_eq!(
+            p.redeem(t, "a", Credential::Secret(&s.secret)),
+            RedeemOutcome::Paired
+        );
+        assert_eq!(
+            p.redeem(t, "a", Credential::Secret(&s.secret)),
+            RedeemOutcome::Invalid
+        );
     }
 
     #[test]
@@ -184,17 +207,26 @@ mod tests {
         let mut p = Pairings::new();
         let s = p.start(t);
         let late = t + PAIRING_TTL;
-        assert_eq!(p.redeem(late, "a", Credential::Code(&s.code)), RedeemOutcome::Invalid);
+        assert_eq!(
+            p.redeem(late, "a", Credential::Code(&s.code)),
+            RedeemOutcome::Invalid
+        );
         // Still valid just before.
         let s = p.start(t);
         let ok = t + PAIRING_TTL - Duration::from_secs(1);
-        assert_eq!(p.redeem(ok, "a", Credential::Code(&s.code)), RedeemOutcome::Paired);
+        assert_eq!(
+            p.redeem(ok, "a", Credential::Code(&s.code)),
+            RedeemOutcome::Paired
+        );
     }
 
     #[test]
     fn no_open_pairing_is_invalid() {
         let mut p = Pairings::new();
-        assert_eq!(p.redeem(Instant::now(), "a", Credential::Code("123456")), RedeemOutcome::Invalid);
+        assert_eq!(
+            p.redeem(Instant::now(), "a", Credential::Code("123456")),
+            RedeemOutcome::Invalid
+        );
     }
 
     #[test]
@@ -206,9 +238,15 @@ mod tests {
         // Spread over sources and minutes so the rate limit is not what stops us.
         for i in 0..5 {
             let src = format!("s{i}");
-            assert_eq!(p.redeem(t, &src, Credential::Code(&bad)), RedeemOutcome::Invalid);
+            assert_eq!(
+                p.redeem(t, &src, Credential::Code(&bad)),
+                RedeemOutcome::Invalid
+            );
         }
-        assert_eq!(p.redeem(t, "s9", Credential::Code(&s.code)), RedeemOutcome::Invalid);
+        assert_eq!(
+            p.redeem(t, "s9", Credential::Code(&s.code)),
+            RedeemOutcome::Invalid
+        );
     }
 
     #[test]
@@ -220,7 +258,10 @@ mod tests {
         for i in 0..4 {
             p.redeem(t, &format!("s{i}"), Credential::Code(&bad));
         }
-        assert_eq!(p.redeem(t, "s9", Credential::Code(&s.code)), RedeemOutcome::Paired);
+        assert_eq!(
+            p.redeem(t, "s9", Credential::Code(&s.code)),
+            RedeemOutcome::Paired
+        );
     }
 
     #[test]
@@ -230,10 +271,19 @@ mod tests {
         let first = p.start(t);
         let second = p.start(t);
         if first.code != second.code {
-            assert_eq!(p.redeem(t, "a", Credential::Code(&first.code)), RedeemOutcome::Invalid);
+            assert_eq!(
+                p.redeem(t, "a", Credential::Code(&first.code)),
+                RedeemOutcome::Invalid
+            );
         }
-        assert_eq!(p.redeem(t, "b", Credential::Secret(&first.secret)), RedeemOutcome::Invalid);
-        assert_eq!(p.redeem(t, "c", Credential::Secret(&second.secret)), RedeemOutcome::Paired);
+        assert_eq!(
+            p.redeem(t, "b", Credential::Secret(&first.secret)),
+            RedeemOutcome::Invalid
+        );
+        assert_eq!(
+            p.redeem(t, "c", Credential::Secret(&second.secret)),
+            RedeemOutcome::Paired
+        );
     }
 
     #[test]
@@ -243,18 +293,33 @@ mod tests {
         let s = p.start(t);
         let bad = wrong(&s);
         for _ in 0..4 {
-            assert_eq!(p.redeem(t, "a", Credential::Code(&bad)), RedeemOutcome::Invalid);
+            assert_eq!(
+                p.redeem(t, "a", Credential::Code(&bad)),
+                RedeemOutcome::Invalid
+            );
         }
         // 5th is still processed (and is wrong), the 6th is limited, even with the right code.
         let _ = p.start(t);
-        assert_eq!(p.redeem(t, "a", Credential::Code(&bad)), RedeemOutcome::Invalid);
+        assert_eq!(
+            p.redeem(t, "a", Credential::Code(&bad)),
+            RedeemOutcome::Invalid
+        );
         let s2 = p.start(t);
-        assert_eq!(p.redeem(t, "a", Credential::Code(&s2.code)), RedeemOutcome::RateLimited);
+        assert_eq!(
+            p.redeem(t, "a", Credential::Code(&s2.code)),
+            RedeemOutcome::RateLimited
+        );
         // Another source is unaffected; after the window the first is free again.
-        assert_eq!(p.redeem(t, "b", Credential::Code(&s2.code)), RedeemOutcome::Paired);
+        assert_eq!(
+            p.redeem(t, "b", Credential::Code(&s2.code)),
+            RedeemOutcome::Paired
+        );
         let s3 = p.start(t);
         let later = t + Duration::from_secs(61);
-        assert_eq!(p.redeem(later, "a", Credential::Code(&s3.code)), RedeemOutcome::Paired);
+        assert_eq!(
+            p.redeem(later, "a", Credential::Code(&s3.code)),
+            RedeemOutcome::Paired
+        );
     }
 
     #[test]
@@ -264,12 +329,21 @@ mod tests {
         for i in 0..20 {
             let s = p.start(t);
             let src = format!("s{i}");
-            assert_eq!(p.redeem(t, &src, Credential::Code(&wrong(&s))), RedeemOutcome::Invalid);
+            assert_eq!(
+                p.redeem(t, &src, Credential::Code(&wrong(&s))),
+                RedeemOutcome::Invalid
+            );
         }
         let s = p.start(t);
-        assert_eq!(p.redeem(t, "fresh", Credential::Code(&s.code)), RedeemOutcome::RateLimited);
+        assert_eq!(
+            p.redeem(t, "fresh", Credential::Code(&s.code)),
+            RedeemOutcome::RateLimited
+        );
         let later = t + Duration::from_secs(61);
-        assert_eq!(p.redeem(later, "fresh", Credential::Code(&s.code)), RedeemOutcome::Paired);
+        assert_eq!(
+            p.redeem(later, "fresh", Credential::Code(&s.code)),
+            RedeemOutcome::Paired
+        );
     }
 
     #[test]

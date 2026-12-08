@@ -92,11 +92,10 @@ pub async fn upload(
     }
     let ext = sniff(&body)
         .ok_or_else(|| ApiError::unsupported_type("only png, jpeg, heic and webp images"))?;
-    let (_, ws) = app
-        .store
-        .workspace(&key)
-        .await?
-        .ok_or_else(|| ApiError::conflict(format!("{key} has no workspace to keep the file in")))?;
+    let (_, ws) =
+        app.store.workspace(&key).await?.ok_or_else(|| {
+            ApiError::conflict(format!("{key} has no workspace to keep the file in"))
+        })?;
     let dir = ws.path.join(DIR);
     let file = dir.join(format!("{}.{ext}", uuid::Uuid::new_v4()));
     let path = file.clone();
@@ -153,7 +152,10 @@ mod tests {
         assert!(init.success());
         let store = Store::in_memory().await.unwrap();
         let key = TaskKey::new("LIBRE-1");
-        store.create_task(&Task::new(key.clone(), "t", "project")).await.unwrap();
+        store
+            .create_task(&Task::new(key.clone(), "t", "project"))
+            .await
+            .unwrap();
         let workspace = Workspace {
             path: ws,
             branch: String::new(),
@@ -179,7 +181,10 @@ mod tests {
             .await
             .unwrap()
             .to_bytes();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     #[tokio::test]

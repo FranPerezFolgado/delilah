@@ -118,7 +118,10 @@ mod tests {
             .unwrap();
         let status = res.status();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     async fn setup(events: usize) -> axum::Router {
@@ -135,7 +138,9 @@ mod tests {
             store
                 .apply_event(
                     &key,
-                    Event::PhaseReached { phase: format!("p{i}") },
+                    Event::PhaseReached {
+                        phase: format!("p{i}"),
+                    },
                     Utc::now(),
                 )
                 .await
@@ -161,9 +166,17 @@ mod tests {
         let next = page["next"].as_i64().unwrap();
         assert_eq!(next, ev[1]["id"].as_i64().unwrap());
 
-        let (_, p2) = get(&app, &format!("/api/v1/tasks/PROJ-1/history?limit=2&before={next}")).await;
+        let (_, p2) = get(
+            &app,
+            &format!("/api/v1/tasks/PROJ-1/history?limit=2&before={next}"),
+        )
+        .await;
         assert_eq!(p2["events"][0]["summary"], "phase-reached: p2");
-        let (_, p3) = get(&app, "/api/v1/tasks/PROJ-1/history?limit=100&before=1000000").await;
+        let (_, p3) = get(
+            &app,
+            "/api/v1/tasks/PROJ-1/history?limit=100&before=1000000",
+        )
+        .await;
         assert_eq!(p3["events"].as_array().unwrap().len(), 7);
         assert!(p3["next"].is_null());
     }

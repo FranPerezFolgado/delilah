@@ -241,9 +241,16 @@ pub async fn test(
         .map_err(|e| ApiError::internal(format!("push subscriptions: {e}")))?
         .ok_or_else(|| ApiError::conflict("this device has no push subscription"))?;
     {
-        let mut last = app.push.last_test.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut last = app
+            .push
+            .last_test
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let now = std::time::Instant::now();
-        if last.get(&device.id).is_some_and(|t| now.duration_since(*t) < TEST_EVERY) {
+        if last
+            .get(&device.id)
+            .is_some_and(|t| now.duration_since(*t) < TEST_EVERY)
+        {
             return Err(ApiError::new(
                 StatusCode::TOO_MANY_REQUESTS,
                 "wait a few seconds before testing again",
@@ -327,11 +334,20 @@ pub(crate) mod tests {
     }
 
     impl Deliver for Slow {
-        fn deliver<'a>(&'a self, sub: &'a Subscription, _: &'a Payload, _: &'a Vapid) -> DeliverFuture<'a> {
+        fn deliver<'a>(
+            &'a self,
+            sub: &'a Subscription,
+            _: &'a Payload,
+            _: &'a Vapid,
+        ) -> DeliverFuture<'a> {
             Box::pin(async move {
                 let n = self.running.fetch_add(1, Ordering::SeqCst) + 1;
                 self.peak.fetch_max(n, Ordering::SeqCst);
-                let ms = if sub.endpoint.contains("slow") { 300 } else { 10 };
+                let ms = if sub.endpoint.contains("slow") {
+                    300
+                } else {
+                    10
+                };
                 tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
                 self.running.fetch_sub(1, Ordering::SeqCst);
                 Delivery::Sent
@@ -354,13 +370,21 @@ pub(crate) mod tests {
 
     async fn fail_task(app: &AppState, key: &str) {
         let k = TaskKey::new(key);
-        app.store.create_task(&Task::new(k.clone(), "t", "project")).await.unwrap();
+        app.store
+            .create_task(&Task::new(k.clone(), "t", "project"))
+            .await
+            .unwrap();
         for ev in [
             Event::Start,
             Event::WorkspaceReady,
-            Event::Fail { reason: "boom secret detail".into() },
+            Event::Fail {
+                reason: "boom secret detail".into(),
+            },
         ] {
-            app.store.apply_event(&k, ev, chrono::Utc::now()).await.unwrap();
+            app.store
+                .apply_event(&k, ev, chrono::Utc::now())
+                .await
+                .unwrap();
         }
     }
 
@@ -379,16 +403,28 @@ pub(crate) mod tests {
 
     #[test]
     fn titles_follow_the_device_language_and_carry_only_the_key() {
-        assert_eq!(title("es", PushKind::Permission, "T-1"), "T-1 necesita un permiso");
+        assert_eq!(
+            title("es", PushKind::Permission, "T-1"),
+            "T-1 necesita un permiso"
+        );
         assert_eq!(title("en", PushKind::Failed, "T-1"), "T-1 failed");
-        assert_eq!(title("xx", PushKind::Done, "T-1"), "T-1 está lista para revisar");
+        assert_eq!(
+            title("xx", PushKind::Done, "T-1"),
+            "T-1 está lista para revisar"
+        );
     }
 
     #[tokio::test]
     async fn only_the_five_kinds_push_and_a_plan_is_a_question_with_a_proposal() {
         let item = |k| InboxItem::new(k, "T-1".into(), "t".into());
-        assert_eq!(push_kind(&item(ItemKind::Permission)), Some(PushKind::Permission));
-        assert_eq!(push_kind(&item(ItemKind::Question)), Some(PushKind::Question));
+        assert_eq!(
+            push_kind(&item(ItemKind::Permission)),
+            Some(PushKind::Permission)
+        );
+        assert_eq!(
+            push_kind(&item(ItemKind::Question)),
+            Some(PushKind::Question)
+        );
         assert_eq!(push_kind(&item(ItemKind::Error)), Some(PushKind::Failed));
         assert_eq!(push_kind(&item(ItemKind::Failed)), Some(PushKind::Failed));
         assert_eq!(push_kind(&item(ItemKind::Review)), Some(PushKind::Done));
@@ -460,15 +496,24 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_revoked_device_gets_nothing_and_a_dead_subscription_is_deleted() {
         let (app, id, fake) = app_with_phone().await;
-        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+        app.push_subscriptions()
+            .put(&id, &body("https://fcm.googleapis.com/a"))
+            .await
+            .unwrap();
         prime(&app).await;
         *fake.outcome.lock().unwrap() = Delivery::Gone;
         fail_task(&app, "T-1").await;
         scan(&app, t(12, 0)).await;
         assert_eq!(fake.sent.lock().unwrap().len(), 1);
-        assert!(app.push_subscriptions().get(&id).await.unwrap().is_none(), "404/410 deletes the row");
+        assert!(
+            app.push_subscriptions().get(&id).await.unwrap().is_none(),
+            "404/410 deletes the row"
+        );
 
-        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+        app.push_subscriptions()
+            .put(&id, &body("https://fcm.googleapis.com/a"))
+            .await
+            .unwrap();
         app.devices.revoke(&id).await.unwrap();
         fail_task(&app, "T-2").await;
         scan(&app, t(12, 0)).await;
@@ -478,7 +523,10 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_failed_push_keeps_the_subscription() {
         let (app, id, fake) = app_with_phone().await;
-        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+        app.push_subscriptions()
+            .put(&id, &body("https://fcm.googleapis.com/a"))
+            .await
+            .unwrap();
         prime(&app).await;
         *fake.outcome.lock().unwrap() = Delivery::Failed("503".into());
         fail_task(&app, "T-1").await;
@@ -489,13 +537,22 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn devices_are_pushed_in_parallel_so_a_slow_one_does_not_hold_the_rest() {
         let (app, id, _) = app_with_phone().await;
-        let slow = Arc::new(Slow { running: Default::default(), peak: Default::default() });
+        let slow = Arc::new(Slow {
+            running: Default::default(),
+            peak: Default::default(),
+        });
         app.push.set_deliverer(slow.clone());
-        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/slow")).await.unwrap();
+        app.push_subscriptions()
+            .put(&id, &body("https://fcm.googleapis.com/slow"))
+            .await
+            .unwrap();
         let mut ids = vec![id];
         for i in 0..3 {
             let (d, _) = app.devices.create(&format!("d{i}"), "en").await.unwrap();
-            app.push_subscriptions().put(&d.id, &body("https://fcm.googleapis.com/a")).await.unwrap();
+            app.push_subscriptions()
+                .put(&d.id, &body("https://fcm.googleapis.com/a"))
+                .await
+                .unwrap();
             ids.push(d.id);
         }
         fail_task(&app, "T-9").await;
@@ -504,17 +561,31 @@ pub(crate) mod tests {
         let new: Vec<&InboxItem> = items.iter().collect();
         let started = std::time::Instant::now();
         notify_new(&app, &new, 1, &subs, t(12, 0)).await;
-        assert!(slow.peak.load(Ordering::SeqCst) >= 4, "all four run together");
+        assert!(
+            slow.peak.load(Ordering::SeqCst) >= 4,
+            "all four run together"
+        );
         assert!(started.elapsed() < std::time::Duration::from_millis(600));
     }
 
     #[tokio::test]
     async fn a_second_test_push_within_ten_seconds_is_429() {
         let (app, id, fake) = app_with_phone().await;
-        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
-        let dev = || DeviceCaller { id: id.clone(), name: "phone".into() };
-        assert!(matches!(test(dev(), State(app.clone())).await, Ok(StatusCode::NO_CONTENT)));
-        let Err(err) = test(dev(), State(app.clone())).await else { panic!("not limited") };
+        app.push_subscriptions()
+            .put(&id, &body("https://fcm.googleapis.com/a"))
+            .await
+            .unwrap();
+        let dev = || DeviceCaller {
+            id: id.clone(),
+            name: "phone".into(),
+        };
+        assert!(matches!(
+            test(dev(), State(app.clone())).await,
+            Ok(StatusCode::NO_CONTENT)
+        ));
+        let Err(err) = test(dev(), State(app.clone())).await else {
+            panic!("not limited")
+        };
         assert_eq!(err.status, StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(fake.sent.lock().unwrap().len(), 1);
     }
@@ -522,9 +593,23 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_failed_test_push_does_not_leak_the_push_service_text() {
         let (app, id, _) = app_with_phone().await;
-        app.push.set_deliverer(Fake::new(Delivery::Failed("secret internal detail".into())));
-        app.push_subscriptions().put(&id, &body("https://fcm.googleapis.com/a")).await.unwrap();
-        let Err(err) = test(DeviceCaller { id, name: "phone".into() }, State(app)).await else { panic!("sent") };
+        app.push
+            .set_deliverer(Fake::new(Delivery::Failed("secret internal detail".into())));
+        app.push_subscriptions()
+            .put(&id, &body("https://fcm.googleapis.com/a"))
+            .await
+            .unwrap();
+        let Err(err) = test(
+            DeviceCaller {
+                id,
+                name: "phone".into(),
+            },
+            State(app),
+        )
+        .await
+        else {
+            panic!("sent")
+        };
         assert_eq!(err.status, StatusCode::BAD_GATEWAY);
         assert!(!err.message.contains("secret"));
     }

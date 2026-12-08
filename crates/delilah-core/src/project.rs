@@ -392,14 +392,33 @@ mod tests {
             name: name.into(),
             text: text.into(),
         };
-        let mut s = ProjectSettings::default();
-        s.templates = vec![t("Bug", "Fix it")];
+        let mut s = ProjectSettings {
+            templates: vec![t("Bug", "Fix it")],
+            ..Default::default()
+        };
         assert!(validate(&s, ProjectKind::Repo).is_empty());
-        s.templates = vec![t(" ", "x"), t(&"n".repeat(41), "x"), t("ok", &"x".repeat(4001))];
-        let fields: Vec<_> = validate(&s, ProjectKind::Repo).into_iter().map(|e| e.field).collect();
-        assert_eq!(fields, ["templates[0].name", "templates[1].name", "templates[2].text"]);
+        s.templates = vec![
+            t(" ", "x"),
+            t(&"n".repeat(41), "x"),
+            t("ok", &"x".repeat(4001)),
+        ];
+        let fields: Vec<_> = validate(&s, ProjectKind::Repo)
+            .into_iter()
+            .map(|e| e.field)
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                "templates[0].name",
+                "templates[1].name",
+                "templates[2].text"
+            ]
+        );
         s.templates = (0..21).map(|i| t(&format!("n{i}"), "x")).collect();
-        assert_eq!(validate(&s, ProjectKind::Repo)[0].code, "templates.too_many");
+        assert_eq!(
+            validate(&s, ProjectKind::Repo)[0].code,
+            "templates.too_many"
+        );
     }
 
     #[test]

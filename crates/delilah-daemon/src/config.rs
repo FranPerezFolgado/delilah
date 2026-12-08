@@ -231,7 +231,10 @@ mod mobile_dir_tests {
     #[test]
     fn the_mobile_dir_comes_from_its_variable() {
         let vars = |v: &'static str| move |k: &str| (k == "DELILAH_MOBILE_DIR").then(|| v.into());
-        assert_eq!(mobile_dir_from(vars("/x/dist")), Some(PathBuf::from("/x/dist")));
+        assert_eq!(
+            mobile_dir_from(vars("/x/dist")),
+            Some(PathBuf::from("/x/dist"))
+        );
         assert_eq!(mobile_dir_from(vars("")), None);
         assert_eq!(mobile_dir_from(|_| None), None);
     }

@@ -57,7 +57,10 @@ mod tests {
         let secrets = Secrets::Memory(Default::default());
         let first = load_or_create(&secrets).unwrap();
         assert_eq!(load_or_create(&secrets).unwrap(), first);
-        assert_eq!(secrets.get(ACCOUNT).as_deref(), Some(first.private.as_str()));
+        assert_eq!(
+            secrets.get(ACCOUNT).as_deref(),
+            Some(first.private.as_str())
+        );
     }
 
     #[test]

@@ -17,8 +17,8 @@ use serde_json::Value;
 
 use crate::actions::type_prompt;
 use crate::api::ApiError;
-use crate::auth::caller::DeviceCaller;
 use crate::archive::{KIND_BLOCKED, KIND_PARTIAL};
+use crate::auth::caller::DeviceCaller;
 use crate::state::AppState;
 use crate::store_prs::{KIND_BASE_STALE, KIND_PR_OPENED, KIND_TURN_DONE, NoticeRow};
 use crate::store_sessions::SessionKind;
@@ -1182,7 +1182,9 @@ mod tests {
         let Err(err) = reply(
             State(app),
             Path("sh".into()),
-            Json(Reply { text: "rm -rf ~".into() }),
+            Json(Reply {
+                text: "rm -rf ~".into(),
+            }),
         )
         .await
         else {
@@ -2397,20 +2399,37 @@ mod tests {
             (app, router, d.id, token)
         }
 
-        async fn call(router: &Router, token: Option<&str>, method: &str, uri: &str) -> (StatusCode, Value) {
+        async fn call(
+            router: &Router,
+            token: Option<&str>,
+            method: &str,
+            uri: &str,
+        ) -> (StatusCode, Value) {
             let mut req = Request::builder().method(method).uri(uri);
             if let Some(t) = token {
-                req = req.header("host", TAILNET).header("authorization", format!("Bearer {t}"));
+                req = req
+                    .header("host", TAILNET)
+                    .header("authorization", format!("Bearer {t}"));
             }
-            let res = router.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+            let res = router
+                .clone()
+                .oneshot(req.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
             let status = res.status();
             let bytes = res.into_body().collect().await.unwrap().to_bytes();
-            (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+            (
+                status,
+                serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            )
         }
 
         async fn task_with(app: &AppState, key: &str, events: Vec<Event>) {
             let k = TaskKey::new(key);
-            app.store.create_task(&Task::new(k.clone(), format!("title {key}"), "project")).await.unwrap();
+            app.store
+                .create_task(&Task::new(k.clone(), format!("title {key}"), "project"))
+                .await
+                .unwrap();
             for e in events {
                 app.store.apply_event(&k, e, Utc::now()).await.unwrap();
             }
@@ -2419,12 +2438,22 @@ mod tests {
         #[tokio::test]
         async fn the_digest_names_each_task_once_with_its_latest_news() {
             let (app, router, _, token) = setup().await;
-            task_with(&app, "A-1", vec![Event::Start, Event::WorkspaceReady, Event::MarkDone]).await;
-            task_with(&app, "B-2", vec![
-                Event::Start,
-                Event::WorkspaceReady,
-                Event::Fail { reason: "x".into() },
-            ]).await;
+            task_with(
+                &app,
+                "A-1",
+                vec![Event::Start, Event::WorkspaceReady, Event::MarkDone],
+            )
+            .await;
+            task_with(
+                &app,
+                "B-2",
+                vec![
+                    Event::Start,
+                    Event::WorkspaceReady,
+                    Event::Fail { reason: "x".into() },
+                ],
+            )
+            .await;
             task_with(&app, "C-3", vec![Event::Start]).await;
             let (s, d) = call(&router, Some(&token), "GET", "/api/v1/inbox/digest").await;
             assert_eq!(s, StatusCode::OK);
@@ -2442,13 +2471,31 @@ mod tests {
         #[tokio::test]
         async fn seen_moves_the_mark_and_the_digest_starts_empty() {
             let (app, router, id, token) = setup().await;
-            task_with(&app, "A-1", vec![Event::Start, Event::WorkspaceReady, Event::MarkDone]).await;
+            task_with(
+                &app,
+                "A-1",
+                vec![Event::Start, Event::WorkspaceReady, Event::MarkDone],
+            )
+            .await;
             let (s, _) = call(&router, Some(&token), "POST", "/api/v1/inbox/digest/seen").await;
             assert_eq!(s, StatusCode::NO_CONTENT);
-            assert!(app.devices.get(&id).await.unwrap().unwrap().digest_seen_at.is_some());
+            assert!(
+                app.devices
+                    .get(&id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .digest_seen_at
+                    .is_some()
+            );
             let (_, d) = call(&router, Some(&token), "GET", "/api/v1/inbox/digest").await;
             assert!(d["items"].as_array().unwrap().is_empty());
-            task_with(&app, "B-2", vec![Event::Start, Event::WorkspaceReady, Event::MarkDone]).await;
+            task_with(
+                &app,
+                "B-2",
+                vec![Event::Start, Event::WorkspaceReady, Event::MarkDone],
+            )
+            .await;
             let (_, d) = call(&router, Some(&token), "GET", "/api/v1/inbox/digest").await;
             assert_eq!(d["items"].as_array().unwrap().len(), 1);
         }

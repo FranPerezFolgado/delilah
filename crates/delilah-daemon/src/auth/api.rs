@@ -26,7 +26,11 @@ pub async fn start_pairing(State(app): State<AppState>) -> Result<Json<PairingOf
     let mobile = app.mobile_config();
     let host = match (mobile.enabled, mobile.tailnet_host) {
         (true, Some(host)) => host,
-        _ => return Err(ApiError::bad_request("turn on mobile access and set the tailnet name first")),
+        _ => {
+            return Err(ApiError::bad_request(
+                "turn on mobile access and set the tailnet name first",
+            ));
+        }
     };
     let started = app
         .pairings
@@ -88,7 +92,10 @@ pub async fn pair(
         RedeemOutcome::Paired => {}
         RedeemOutcome::Invalid => {
             tracing::warn!(source, "pairing refused: wrong or expired");
-            return Err(ApiError::new(StatusCode::UNAUTHORIZED, "wrong or expired pairing code"));
+            return Err(ApiError::new(
+                StatusCode::UNAUTHORIZED,
+                "wrong or expired pairing code",
+            ));
         }
         RedeemOutcome::RateLimited => {
             tracing::warn!(source, "pairing refused: rate limit");
@@ -104,7 +111,10 @@ pub async fn pair(
         .await
         .map_err(|e| ApiError::internal(format!("could not save the device: {e}")))?;
     tracing::info!(device = %device.id, "device paired");
-    Ok(Json(Paired { device_id: device.id, token }))
+    Ok(Json(Paired {
+        device_id: device.id,
+        token,
+    }))
 }
 
 #[derive(Serialize)]
@@ -145,7 +155,9 @@ pub async fn revoke(
     match app.devices.revoke(&id).await {
         Ok(true) => Ok(StatusCode::NO_CONTENT),
         Ok(false) => Err(ApiError::not_found("no such device")),
-        Err(e) => Err(ApiError::internal(format!("could not revoke the device: {e}"))),
+        Err(e) => Err(ApiError::internal(format!(
+            "could not revoke the device: {e}"
+        ))),
     }
 }
 
@@ -215,7 +227,10 @@ mod tests {
         let v = offer(&app).await;
         assert_eq!(v["code"].as_str().unwrap().len(), 6);
         let qr = v["qr_url"].as_str().unwrap();
-        assert!(qr.starts_with(&format!("https://{TAILNET}/m/#pair=")), "{qr}");
+        assert!(
+            qr.starts_with(&format!("https://{TAILNET}/m/#pair=")),
+            "{qr}"
+        );
         let exp: DateTime<Utc> = v["expires_at"].as_str().unwrap().parse().unwrap();
         let left = (exp - Utc::now()).num_seconds();
         assert!((290..=300).contains(&left), "{left}");
@@ -328,11 +343,25 @@ mod tests {
         let dh = [("host", TAILNET), ("authorization", auth.as_str())];
         let (s, _) = call(&app, "GET", "/api/v1/health", &dh, None).await;
         assert_eq!(s, StatusCode::OK);
-        let (s, _) = call(&app, "DELETE", &format!("/api/v1/devices/{}", d.id), &[], None).await;
+        let (s, _) = call(
+            &app,
+            "DELETE",
+            &format!("/api/v1/devices/{}", d.id),
+            &[],
+            None,
+        )
+        .await;
         assert_eq!(s, StatusCode::NO_CONTENT);
         let (s, _) = call(&app, "GET", "/api/v1/health", &dh, None).await;
         assert_eq!(s, StatusCode::UNAUTHORIZED);
-        let (s, _) = call(&app, "DELETE", &format!("/api/v1/devices/{}", d.id), &[], None).await;
+        let (s, _) = call(
+            &app,
+            "DELETE",
+            &format!("/api/v1/devices/{}", d.id),
+            &[],
+            None,
+        )
+        .await;
         assert_eq!(s, StatusCode::NOT_FOUND);
     }
 

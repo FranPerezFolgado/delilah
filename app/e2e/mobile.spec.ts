@@ -64,11 +64,13 @@ test("pair a phone, answer a fake ask, the card leaves Waiting", async ({ page, 
 
     const card = page.locator("article.m-card", { hasText: "Which colour?" });
     await expect(card).toBeVisible({ timeout: 30_000 });
-    await expect(waiting).toContainText("(1)");
+    // The e2e daemon is shared: other specs leave their own items in Waiting.
+    const before = Number(/\((\d+)\)/.exec((await waiting.textContent()) ?? "")?.[1]);
+    expect(before).toBeGreaterThan(0);
     await card.getByRole("button", { name: "blue" }).click();
 
     await expect(card).toHaveCount(0);
-    await expect(waiting).toContainText("(0)");
+    await expect(waiting).toContainText(`(${before - 1})`);
   } finally {
     await putMobile({ enabled: false, tailnet_host: null }).catch(() => {});
   }
