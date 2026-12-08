@@ -46,6 +46,15 @@ fn claude_bin_from(value: Option<std::ffi::OsString>) -> PathBuf {
     }
 }
 
+/// The built mobile app (`DELILAH_MOBILE_DIR`), served at `/m` while mobile access is on;
+/// unset or empty means `/m` answers 503. Not a `Config` field: the integration tests that
+/// build a `Config` by hand would all need the new line.
+pub fn mobile_dir_from(var_os: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    var_os("DELILAH_MOBILE_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
 impl Config {
     /// Reads `DELILAH_HOME` (default `~/.delilah`), `DELILAH_ADDR` (default
     /// 127.0.0.1:7420), `DELILAH_ALLOW_FILE_PROTOCOL=1`, `DELILAH_NOTIFY`,
@@ -213,6 +222,22 @@ fn program(
 fn is_executable(path: &std::path::Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(test)]
+mod mobile_dir_tests {
+    use super::*;
+
+    #[test]
+    fn the_mobile_dir_comes_from_its_variable() {
+        let vars = |v: &'static str| move |k: &str| (k == "DELILAH_MOBILE_DIR").then(|| v.into());
+        assert_eq!(
+            mobile_dir_from(vars("/x/dist")),
+            Some(PathBuf::from("/x/dist"))
+        );
+        assert_eq!(mobile_dir_from(vars("")), None);
+        assert_eq!(mobile_dir_from(|_| None), None);
+    }
 }
 
 #[cfg(test)]

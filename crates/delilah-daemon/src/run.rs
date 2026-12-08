@@ -190,6 +190,31 @@ pub struct RunRequest {
     /// phase's (`agent-models`).
     #[serde(default, deserialize_with = "crate::models::present")]
     pub model: Option<Option<delilah_core::AgentModel>>,
+    /// The branch its work starts from, one of the project's branches. Left out: the
+    /// project's default, as always.
+    #[serde(default)]
+    pub base_branch: Option<String>,
+}
+
+/// Logs a launch that came from a paired device, with the device's name (FR-021).
+/// A local caller logs nothing. Returns whether it logged.
+fn log_device_launch(caller: Option<&crate::auth::caller::Caller>, req: &RunRequest) -> bool {
+    if let Some(crate::auth::caller::Caller::Device { name, .. }) = caller {
+        tracing::info!(device = %name, key = %req.key, project = %req.project, "run launched from a device");
+        true
+    } else {
+        false
+    }
+}
+
+/// `POST /runs`: logs a device's launch, then [`start_run`].
+pub async fn start_run_http(
+    State(app): State<AppState>,
+    caller: Option<axum::Extension<crate::auth::caller::Caller>>,
+    Json(req): Json<RunRequest>,
+) -> Result<(StatusCode, Json<Task>), ApiError> {
+    log_device_launch(caller.as_ref().map(|c| &c.0), &req);
+    start_run(State(app), Json(req)).await
 }
 
 pub async fn start_run(
@@ -281,6 +306,9 @@ pub(crate) async fn start_run_with(
         ));
     }
     let project = app.store.project(&req.project).await?;
+    let requested_base =
+        crate::branching::checked_base(&app, Some(&project.name), req.base_branch.as_deref())
+            .await?;
     // The request wins, then what the backlog task chose, then the project's setting;
     // with none of them, the checkout (decision 57 reversed).
     // A parent task or a subtask follows its kind's rules, whatever the request, the
@@ -511,7 +539,11 @@ pub(crate) async fn start_run_with(
     };
     app.transition(&key, Event::Start).await?;
 
-    let base = plan.as_ref().and_then(|p| p.base.clone());
+    // A subtask starts from its parent task's branch, whatever the request says.
+    let base = plan
+        .as_ref()
+        .and_then(|p| p.base.clone())
+        .or(requested_base);
     let spec = WorkspaceSpec {
         base: base.clone(),
         path: app.config.workspaces_dir().join(&req.key),
@@ -2026,6 +2058,54 @@ mod tests {
     use super::*;
     use crate::state::AgentPermissions::Auto;
 
+    #[derive(Clone, Default)]
+    struct Buf(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Buf {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Buf {
+        type Writer = Buf;
+        fn make_writer(&'a self) -> Buf {
+            self.clone()
+        }
+    }
+
+    #[test]
+    fn a_run_from_a_device_is_logged_with_its_name_and_a_local_one_is_not() {
+        use crate::auth::caller::Caller;
+        let req: RunRequest = serde_json::from_str(r#"{"key":"LIBRE-9","project":"p"}"#).unwrap();
+        let buf = Buf::default();
+        let sub = tracing_subscriber::fmt()
+            .with_writer(buf.clone())
+            .with_ansi(false)
+            .finish();
+        let (device, local) = tracing::subscriber::with_default(sub, || {
+            let device = Caller::Device {
+                id: "d1".into(),
+                name: "Fran's phone".into(),
+            };
+            (
+                log_device_launch(Some(&device), &req),
+                log_device_launch(Some(&Caller::Local), &req),
+            )
+        });
+        assert!(device && !local);
+        let out = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
+        assert_eq!(
+            out.matches("run launched from a device").count(),
+            1,
+            "{out}"
+        );
+        assert!(out.contains("Fran's phone"), "{out}");
+        assert!(!log_device_launch(None, &req));
+    }
+
     #[test]
     fn only_a_message_the_user_wrote_goes_without_the_ticket_pointer() {
         use delilah_core::{ProjectSettings, ProjectWorkflow, Start};
@@ -2461,6 +2541,74 @@ mod tests {
             "{}",
             n.text
         );
+    }
+
+    fn git_out(dir: &std::path::Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=T", "-c", "user.email=t@d.invalid"])
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[tokio::test]
+    async fn a_base_branch_starts_the_worktree_there_and_an_unknown_one_is_refused() {
+        let app = repo_project(Some("/nonexistent")).await;
+        let repo = app.store.project("stale").await.unwrap().path;
+        git_out(&repo, &["checkout", "-q", "-b", "dev"]);
+        std::fs::write(repo.join("b.txt"), "b\n").unwrap();
+        git_out(&repo, &["add", "."]);
+        git_out(&repo, &["commit", "-qm", "dev work"]);
+        git_out(&repo, &["update-ref", "refs/remotes/origin/dev", "HEAD"]);
+        git_out(&repo, &["checkout", "-q", "main"]);
+        let dev_sha = git_out(&repo, &["rev-parse", "dev"]);
+
+        let mut bad = run("PROJ-20");
+        bad.project = "stale".into();
+        bad.title = "Bad".into();
+        bad.in_checkout = Some(false);
+        bad.base_branch = Some("nope".into());
+        let Err(e) = start_run(State(app.clone()), Json(bad)).await else {
+            panic!("an unknown base must be refused");
+        };
+        assert_eq!(e.status, StatusCode::BAD_REQUEST);
+        assert!(
+            app.store
+                .get_task(&TaskKey::new("PROJ-20"))
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        let mut req = run("PROJ-21");
+        req.project = "stale".into();
+        req.title = "On dev".into();
+        req.in_checkout = Some(false);
+        req.base_branch = Some("dev".into());
+        let _ = start_run(State(app.clone()), Json(req))
+            .await
+            .unwrap_or_else(|e| panic!("{}", e.message));
+        let (_, ws) = app
+            .store
+            .workspace(&TaskKey::new("PROJ-21"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(git_out(&ws.path, &["rev-parse", "HEAD"]), dev_sha);
+
+        // Without one it starts at the default, as before.
+        start_stale(&app, "PROJ-22", false).await;
+        let (_, ws) = app
+            .store
+            .workspace(&TaskKey::new("PROJ-22"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(git_out(&ws.path, &["rev-parse", "HEAD"]), dev_sha);
     }
 
     #[tokio::test]
@@ -4810,6 +4958,7 @@ mod tests {
             chat_mode: None,
             ci_autofix: None,
             model: None,
+            base_branch: None,
         }
     }
 

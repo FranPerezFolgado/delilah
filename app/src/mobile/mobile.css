@@ -1,0 +1,135 @@
+/* The phone UI. Tokens, resets and light/dark (by system) come from the desktop's styles.css. */
+@import "../styles.css";
+
+body { overscroll-behavior: none; }
+button { min-height: 44px; }
+input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px solid var(--bd2); border-radius: 10px; }
+
+.m-shell { display: flex; flex-direction: column; height: 100%; padding-top: env(safe-area-inset-top); }
+.m-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 16px; background: var(--side); border-bottom: 1px solid var(--bd);
+}
+.m-conn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ok-tx); }
+.m-conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.m-conn.stale { color: var(--wait-tx); }
+.m-conn.stale i { background: var(--wait); }
+.m-screen { flex: 1; overflow-y: auto; padding: 16px; }
+.m-empty, .m-muted { color: var(--tx2); }
+.m-empty { text-align: center; margin-top: 48px; }
+.m-tabs {
+  display: grid; grid-template-columns: repeat(4, 1fr); background: var(--side); border-top: 1px solid var(--bd);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.m-tabs button { border: 0; background: none; color: var(--tx2); font-size: 12px; }
+.m-tabs button.on { color: var(--tx-strong); font-weight: 600; }
+
+.m-pair { max-width: 420px; margin: 0 auto; padding: 32px 16px; }
+.m-pair h1 { font-size: 19px; color: var(--tx-strong); }
+.m-pair form { display: flex; flex-direction: column; gap: 14px; }
+.m-pair label { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--tx2); }
+.m-pair button[type="submit"] { background: var(--primary); color: var(--primary-tx); border: 0; border-radius: 10px; font-weight: 600; }
+.m-pair button[type="submit"]:disabled { opacity: 0.5; }
+.m-error { color: var(--err-tx); background: var(--err-bg); padding: 8px 12px; border-radius: 7px; margin: 0; }
+
+/* Bandeja: cards, filter, questions, stop-all and the confirm sheet. */
+.btn { height: auto; min-height: 44px; padding: 0 16px; border-radius: 10px; font-size: 13.5px; white-space: normal; }
+.m-inbox { display: flex; flex-direction: column; gap: 12px; }
+.m-inbox h2, .m-inbox h3 { margin: 0; font-size: 15px; color: var(--tx-strong); }
+.m-inbox p { margin: 0; }
+.m-filter { display: flex; gap: 8px; overflow-x: auto; }
+.m-filter button { flex: none; padding: 0 14px; border: 1px solid var(--bd2); border-radius: 10px; background: var(--card); color: var(--tx2); font-size: 13.5px; }
+.m-filter button.on, .m-filter button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-tx); font-weight: 600; }
+.m-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--card); border: 1px solid var(--bd); border-radius: 14px; }
+.m-card h2, .m-card h3 { margin: 0; font-size: 15px; color: var(--tx-strong); }
+.m-card p { margin: 0; font-size: 13.5px; color: var(--tx); overflow-wrap: anywhere; }
+.m-card[data-kind="permission"] { border-left: 3px solid var(--wait); }
+.m-card[data-kind="question"] { border-left: 3px solid var(--run); }
+.m-card[data-kind="plan"] { border-left: 3px solid var(--pause); }
+.m-card[data-kind="done"] { border-left: 3px solid var(--ok); }
+.m-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.m-actions .btn { flex: 1 1 120px; justify-content: center; }
+.m-question { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.m-question legend { padding: 0; margin-bottom: 8px; font-size: 13.5px; font-weight: 600; color: var(--tx-strong); }
+.m-question .btn { justify-content: flex-start; text-align: left; }
+.m-question input[type="text"], .m-question textarea { width: 100%; box-sizing: border-box; color: var(--tx); font: inherit; font-size: 13.5px; }
+.m-stop-all { width: 100%; justify-content: center; color: var(--err); border-color: var(--err); margin-bottom: 8px; }
+.m-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; max-height: 85%; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--dialog); border-top: 1px solid var(--bd2); border-radius: 14px 14px 0 0; box-shadow: var(--shadow);
+}
+.m-sheet h2 { margin: 0; font-size: 15px; color: var(--tx-strong); }
+.m-sheet p { margin: 0; font-size: 13.5px; color: var(--tx); }
+.m-sheet .m-actions .btn { flex: 1 1 0; }
+
+/* Tareas and Tarea: lists, tabs, conversation, diff, details. */
+.m-tasks, .m-task-screen, .m-details, .m-history, .m-changes { display: flex; flex-direction: column; gap: 12px; }
+.m-task-screen h2, .m-details h3 { margin: 0; font-size: 15px; color: var(--tx-strong); }
+.m-list { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.m-list li { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; overflow-wrap: anywhere; }
+.m-task { padding: 12px; background: var(--card); border: 1px solid var(--bd); border-radius: 14px; gap: 8px; }
+.m-task.sub { background: var(--panel); border-radius: 10px; }
+.m-task-open { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0; border: 0; background: none; color: var(--tx); text-align: left; font-size: 13.5px; }
+.m-task-open strong { color: var(--tx-strong); font-size: 15px; }
+.m-status { color: var(--tx-strong); font-weight: 600; }
+.m-choices { display: flex; flex-direction: column; gap: 8px; }
+.m-choices label, .m-switch { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13.5px; }
+.m-tabstrip { display: flex; gap: 8px; overflow-x: auto; }
+.m-tabstrip button { flex: none; padding: 0 14px; border: 1px solid var(--bd2); border-radius: 10px; background: var(--card); color: var(--tx2); font-size: 13.5px; }
+.m-tabstrip button[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-tx); font-weight: 600; }
+.m-conversation { display: flex; flex-direction: column; gap: 10px; }
+.m-log { display: flex; flex-direction: column; gap: 8px; }
+.m-msg { margin: 0; padding: 10px 12px; border-radius: 14px; font-size: 13.5px; overflow-wrap: anywhere; }
+.m-msg.user { align-self: flex-end; max-width: 85%; background: var(--primary); color: var(--primary-tx); white-space: pre-wrap; }
+.m-msg.claude { background: var(--card); border: 1px solid var(--bd); color: var(--tx); }
+.m-msg.note { padding: 0 4px; font-size: 12px; }
+.m-md > :first-child { margin-top: 0; }
+.m-md > :last-child { margin-bottom: 0; }
+.m-md pre { overflow-x: auto; }
+.m-md a { color: var(--primary); text-decoration: underline; }
+.m-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.m-composer { display: flex; gap: 8px; align-items: flex-end; }
+.m-composer textarea { flex: 1; box-sizing: border-box; padding: 10px 12px; background: var(--panel); border: 1px solid var(--bd2); border-radius: 10px; color: var(--tx); font: inherit; font-size: 13.5px; }
+.m-toast { margin: 0; padding: 8px 12px; border-radius: 7px; background: var(--ok-bg); color: var(--ok-tx); font-size: 13.5px; }
+.m-term { min-height: 320px; overflow: auto; background: var(--term-bg); border-radius: 10px; padding: 8px; }
+.m-file { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 12px; border: 1px solid var(--bd); border-radius: 10px; background: var(--card); color: var(--tx); text-align: left; font-size: 13.5px; }
+.m-diff { overflow-x: auto; font-size: 12px; }
+.m-danger { color: var(--err); border-color: var(--err); }
+
+/* Nueva: the launch form and its review sheet. */
+.m-new { display: flex; flex-direction: column; gap: 12px; }
+.m-new h2 { margin: 0; font-size: 15px; color: var(--tx-strong); }
+.m-new label { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--tx2); }
+.m-new input[type="text"], .m-new textarea, .m-new select, .m-sheet input[type="text"], .m-sheet select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--bd2); border-radius: 10px; color: var(--tx); font: inherit; font-size: 13.5px; }
+.m-attach { display: flex; gap: 8px; flex-wrap: wrap; }
+.m-review { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; font-size: 13.5px; }
+.m-review dt { color: var(--tx2); }
+.m-review dd { margin: 0; color: var(--tx-strong); overflow-wrap: anywhere; }
+
+/* Más: Mac, usage bars with the 80 % mark, desktop-only list, links. */
+.m-more { display: flex; flex-direction: column; gap: 12px; }
+.m-switch { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13.5px; color: var(--tx); }
+.m-switch input { width: 22px; height: 22px; }
+.m-usage { display: flex; flex-direction: column; gap: 6px; }
+.m-meter { display: grid; grid-template-columns: 56px 1fr 48px; align-items: center; gap: 8px; font-size: 12px; color: var(--tx2); }
+.m-bar { position: relative; display: block; height: 10px; }
+.m-bar progress { width: 100%; height: 10px; appearance: none; border: 0; border-radius: 7px; overflow: hidden; background: var(--panel); accent-color: var(--run); }
+.m-bar progress::-webkit-progress-bar { background: var(--panel); }
+.m-bar progress::-webkit-progress-value { background: var(--run); }
+.m-meter.hot .m-bar progress::-webkit-progress-value { background: var(--err); }
+.m-meter.hot .m-bar progress { accent-color: var(--err); }
+.m-bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: 80%; width: 2px; background: var(--tx2); }
+.m-desktop-only { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--tx2); }
+.m-links { display: flex; flex-direction: column; gap: 4px; }
+.m-links a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; background: var(--card); border: 1px solid var(--bd); border-radius: 10px; color: var(--tx-strong); text-decoration: none; }
+.m-notices { display: flex; flex-direction: column; gap: 12px; }
+.m-notices label, .m-digest ul { font-size: 13.5px; color: var(--tx); }
+.m-check { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.m-notices input[type="time"] { margin-left: 10px; }
+.m-digest ul { margin: 0; padding-left: 18px; }
+
+/* Face ID: the settings card and the lock screen over the hidden app. */
+.m-faceid { display: flex; flex-direction: column; gap: 12px; }
+.m-gate[hidden] { display: none; }
+.m-lock { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--bg); color: var(--tx-strong); }

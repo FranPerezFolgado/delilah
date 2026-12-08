@@ -129,6 +129,20 @@ export interface SubtaskSummary {
 
 export type TaskView = "chat" | "terminal";
 
+/** One line of a task's history (`GET …/history`), newest first. */
+export interface HistoryEvent {
+  id: number;
+  at: string;
+  kind: string;
+  summary: string;
+}
+
+/** A page of history; `next` is the `before` of the following page, null at the end. */
+export interface HistoryPage {
+  events: HistoryEvent[];
+  next: number | null;
+}
+
 export interface EventRecord {
   at: string;
   event: { type: string; [field: string]: unknown };
@@ -162,6 +176,8 @@ export interface ProjectSettings {
   ci_autofix?: CiAutofixMode;
   /** How a parent task's PR into the base is merged. Absent (older daemon) reads as "merge". */
   parent_task_merge?: MergeMethod;
+  /** Starting texts (at most 20). Absent (older daemon): none. */
+  templates?: Template[];
 }
 
 /** What a single-session task sends first. */
@@ -228,6 +244,21 @@ export interface UsageReport {
   rate_limits: Record<string, UsageWindow>;
 }
 
+/** One provider's usage on the phone's Más; `windows` is null when nothing was reported. */
+export interface AgentUsage {
+  agent: string;
+  label: string;
+  windows: Record<string, UsageWindow> | null;
+}
+
+/** `GET /usage`: the old report (absent before the first reading) plus one entry per provider. */
+export type UsageAnswer = Partial<UsageReport> & { agents?: AgentUsage[] };
+
+export interface MacState {
+  keep_awake: boolean;
+  since: string | null;
+}
+
 /** A task saved to a project's backlog, not started. */
 export interface NewBacklogTask {
   key?: string;
@@ -254,6 +285,8 @@ export interface NewBacklogTask {
   /** How it starts: `project` (default), `prompt` (with `prompt`, stored as its start message) or `none`. */
   workflow?: string;
   prompt?: string;
+  /** The branch it will start from, one of `api.branches`; absent: the project's default. */
+  base_branch?: string;
 }
 
 /** What can change in a backlog task before it starts. */
@@ -305,6 +338,28 @@ export interface RunRequest {
   from_session?: string;
   /** Full branch name (`feature/...`); empty or absent lets the daemon choose. */
   branch?: string;
+  /** The branch it starts from, one of `api.branches`; absent: the project's default. */
+  base_branch?: string;
+  /** The agent (`api.agents`); absent: Claude. */
+  agent?: string;
+}
+
+/** Where a task of a project can start from (`GET /projects/{name}/branches`). */
+export interface BranchList {
+  default: string;
+  branches: string[];
+}
+
+/** An agent a task can run on (`GET /agents`). */
+export interface AgentProvider {
+  id: string;
+  name: string;
+}
+
+/** A saved starting text of a project, shown as a chip on the phone. */
+export interface Template {
+  name: string;
+  text: string;
 }
 
 export interface BranchProposal {
@@ -864,6 +919,8 @@ export function isCheckoutDirty(e: unknown): boolean {
   return /uncommitted|must be clean|not clean/i.test(message) || (/checkout/i.test(message) && /(cambios|changes|dirty)/i.test(message));
 }
 
+const CLAUDE_ONLY: AgentProvider[] = [{ id: "claude", name: "Claude" }];
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -893,10 +950,59 @@ export function onRequestResult(cb: RequestObserver): () => void {
 }
 const notify = (ok: boolean) => observers.forEach((cb) => cb(ok, Date.now()));
 
+/** Where `request` goes and how it authenticates. The desktop keeps the defaults; the phone UI
+ *  sets a same-origin base, the bearer header and what to do on a 401 (see `src/mobile/auth.ts`). */
+export interface ApiConfig {
+  baseUrl: string;
+  authHeaders: () => Record<string, string>;
+  onUnauthorized: (() => void) | null;
+}
+const defaultApiConfig = (): ApiConfig => ({ baseUrl: DAEMON_URL, authHeaders: () => ({}), onUnauthorized: null });
+const apiConfig: ApiConfig = defaultApiConfig();
+
+export function configureApi(c: Partial<ApiConfig>) {
+  Object.assign(apiConfig, c);
+}
+
+/** Back to the desktop defaults (tests). */
+export function resetApi() {
+  Object.assign(apiConfig, defaultApiConfig());
+}
+
+/** The one place that turns an API path into a URL: every call site goes through it. */
+const apiUrl = (path: string) => apiConfig.baseUrl + path;
+
+/** `fetch` against the configured base with the auth header; a 401 runs the hook (except the
+ *  pairing call, whose 401 is just a wrong code). */
+async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const headers = { ...(init?.headers as Record<string, string> | undefined), ...apiConfig.authHeaders() };
+  const res = await fetch(apiUrl(path), { ...init, headers: Object.keys(headers).length ? headers : undefined });
+  if (res.status === 401 && !path.startsWith("/api/v1/devices/pair")) apiConfig.onUnauthorized?.();
+  return res;
+}
+
+/** WebSocket URL of an API path: the base's host, or this page's when the base is empty. */
+function wsUrl(path: string): string {
+  if (apiConfig.baseUrl) return apiConfig.baseUrl.replace(/^http/, "ws") + path;
+  return `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${path}`;
+}
+
+/** Subprotocols for a socket: `delilah.v1, <token>` when a bearer token is configured (browsers
+ *  can't set headers on a socket); none on the desktop. */
+export function wsProtocols(): string[] | undefined {
+  const m = /^Bearer (.+)$/.exec(apiConfig.authHeaders().Authorization ?? "");
+  return m ? ["delilah.v1", m[1]] : undefined;
+}
+
+const openSocket = (path: string) => {
+  const protocols = wsProtocols();
+  return protocols ? new WebSocket(wsUrl(path), protocols) : new WebSocket(wsUrl(path));
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(DAEMON_URL + path, {
+    res = await apiFetch(path, {
       ...init,
       headers: init?.body ? { "content-type": "application/json" } : undefined,
     });
@@ -919,10 +1025,92 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+/** A paired phone (`/api/v1/devices`). `last_seen_at` is null until its first call. */
+export interface Device {
+  id: string;
+  name: string;
+  created_at: string;
+  last_seen_at: string | null;
+  expires_at: string;
+}
+
+/** The phone-access switch (`/api/v1/mobile`). */
+export interface MobileSettings {
+  enabled: boolean;
+  tailnet_host: string | null;
+  serve_command: string;
+  last_remote_at: string | null;
+}
+
+/** A one-time pairing offer: the 6-digit `code`, the `qr_url` for the QR, and when both lapse. */
+export interface Pairing {
+  code: string;
+  qr_url: string;
+  expires_at: string;
+}
+
+/** What may push: the five kinds of event (`PUT /api/v1/push/subscription`). */
+export interface PushKinds {
+  permission: boolean;
+  question: boolean;
+  plan: boolean;
+  done: boolean;
+  failed: boolean;
+}
+
+/** A browser's Web Push subscription plus what to push and when not to. */
+export interface PushSubscriptionBody {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  kinds: PushKinds;
+  /** `HH:MM`; both null: no quiet hours. */
+  quiet_from: string | null;
+  quiet_to: string | null;
+}
+
+/** One task that moved while this phone was away (`GET /api/v1/inbox/digest`). */
+export interface DigestItem {
+  task: string;
+  title: string;
+  kind: string;
+  outcome: string;
+  at: string;
+}
+
+export interface Digest {
+  since: string;
+  items: DigestItem[];
+}
+
 const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
 
+/** Redeems a pairing (`code` typed or `secret` from the QR) for this phone's token. No token yet. */
+export interface PairResult {
+  device_id: string;
+  token: string;
+}
+
+/** A WebAuthn ceremony as JSON (`/api/v1/passkey/*`): options out, credential in. Binary fields are base64url. */
+export type PasskeyOptions = { publicKey: Record<string, unknown> };
+export type PasskeyCredential = Record<string, unknown>;
+
 export const api = {
+  pair: (body: { code?: string; secret?: string; name: string; lang: string }) =>
+    post<PairResult>("/api/v1/devices/pair", body),
   health: () => request<Health>("/api/v1/health"),
+  pushVapid: () => request<{ public_key: string }>("/api/v1/push/vapid"),
+  putPushSubscription: (b: PushSubscriptionBody) =>
+    request<null>("/api/v1/push/subscription", { method: "PUT", body: JSON.stringify(b) }),
+  deletePushSubscription: () => request<null>("/api/v1/push/subscription", { method: "DELETE" }),
+  /** 409 when this device has no subscription. */
+  pushTest: () => post<null>("/api/v1/push/test"),
+  digest: () => request<Digest>("/api/v1/inbox/digest"),
+  digestSeen: () => post<null>("/api/v1/inbox/digest/seen"),
+  passkeyRegisterStart: () => post<PasskeyOptions>("/api/v1/passkey/register/start"),
+  passkeyRegisterFinish: (c: PasskeyCredential) => post<{ ok: boolean }>("/api/v1/passkey/register/finish", c),
+  /** 409 when this device has no passkey. */
+  passkeyVerifyStart: () => post<PasskeyOptions>("/api/v1/passkey/verify/start"),
+  passkeyVerifyFinish: (c: PasskeyCredential) => post<{ ok: boolean }>("/api/v1/passkey/verify/finish", c),
   reopen: (key: string) => post<Task>(`/api/v1/tasks/${key}/reopen`),
   /** Merges a task's PR; `method` omitted: the daemon picks. */
   mergePr: (key: string, id: number, method?: MergeMethod, confirmLiveSubtasks?: boolean) =>
@@ -944,7 +1132,7 @@ export const api = {
   updateBranch: (key: string) => post<BranchUpdate>(`/api/v1/tasks/${key}/update-branch`),
   setupInfo: (key: string) => request<SetupInfo>(`/api/v1/tasks/${key}/setup`),
   /** The whole setup log as text/plain, to open in a new tab or window. */
-  setupLogUrl: (key: string) => `${DAEMON_URL}/api/v1/tasks/${encodeURIComponent(key)}/setup/log`,
+  setupLogUrl: (key: string) => apiUrl(`/api/v1/tasks/${encodeURIComponent(key)}/setup/log`),
   dismissInbox: (id: string) => post<null>(`/api/v1/inbox/${encodeURIComponent(id)}/dismiss`),
   /** Dismisses every non-blocking item; returns their ids (for undo). */
   clearInbox: () => post<{ ids: string[] }>("/api/v1/inbox/clear"),
@@ -959,7 +1147,40 @@ export const api = {
   projectSkills: (name: string) =>
     request<Skill[]>(`/api/v1/projects/${encodeURIComponent(name)}/skills`),
   events: (key: string) => request<EventRecord[]>(`/api/v1/tasks/${key}/events`),
+  history: (key: string, before?: number, limit = 30) =>
+    request<HistoryPage>(
+      `/api/v1/tasks/${key}/history?${new URLSearchParams({ limit: String(limit), ...(before === undefined ? {} : { before: String(before) }) })}`,
+    ),
   projects: () => request<Project[]>("/api/v1/projects"),
+  branches: (project: string) => request<BranchList>(`/api/v1/projects/${encodeURIComponent(project)}/branches`),
+  /** The agents a task can run on; a daemon without the route (404) offers Claude only. */
+  agents: async (): Promise<AgentProvider[]> => {
+    try {
+      const data = await request<AgentProvider[] | { agents: AgentProvider[] }>("/api/v1/agents");
+      const list = Array.isArray(data) ? data : data?.agents;
+      return list?.length ? list : CLAUDE_ONLY;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return CLAUDE_ONLY;
+      throw e;
+    }
+  },
+  /** Stores an image (png, jpeg, heic, webp; up to 10 MB) in the task's workspace; resolves to its path. */
+  attachFile: async (key: string, file: Blob): Promise<{ path: string }> => {
+    let res: Response;
+    try {
+      res = await apiFetch(`/api/v1/tasks/${encodeURIComponent(key)}/attachments`, {
+        method: "POST",
+        body: file,
+        headers: { "content-type": file.type || "application/octet-stream" },
+      });
+    } catch {
+      throw new ApiError(t("No se puede conectar con delilahd. ¿Está arrancado?"));
+    }
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!res.ok) throw new ApiError(data?.error ?? t("delilahd respondió {status}", { status: res.status }), res.status);
+    return data as { path: string };
+  },
   /** `all` includes the `never` submodules (the settings screen edits the rules). */
   submodules: (project: string, opts: { all?: boolean } = {}) =>
     request<Submodule[]>(`/api/v1/projects/${project}/submodules${opts.all ? "?all=true" : ""}`),
@@ -1012,12 +1233,28 @@ export const api = {
   /** Answers the offer to continue in a fresh session, or retries a failed one. */
   handoff: (key: string, action: "confirm" | "decline" | "retry") => post<Task>(`/api/v1/tasks/${key}/handoff`, { action }),
   dismissReviewHint: (key: string) => post<null>(`/api/v1/tasks/${key}/review-hint/dismiss`),
-  usage: () => request<UsageReport | null>("/api/v1/usage"),
+  // The desktop reads `null` before the first reading; the answer always has `agents`.
+  usage: async () => {
+    const r = await request<UsageAnswer | null>("/api/v1/usage");
+    return r?.rate_limits ? (r as UsageReport) : null;
+  },
+  usageAgents: async () => (await request<UsageAnswer | null>("/api/v1/usage"))?.agents ?? [],
+  mac: () => request<MacState>("/api/v1/mac"),
+  setKeepAwake: (on: boolean) => post<MacState>("/api/v1/mac/keep-awake", { on }),
   jira: () => request<{ settings: JiraSettings | null }>("/api/v1/jira"),
   connectJira: (c: JiraConnect) =>
     request<{ account: string; settings: JiraSettings }>("/api/v1/jira", { method: "PUT", body: JSON.stringify(c) }),
   jiraIssues: (who: JiraWho, progress: JiraProgress, sprint: JiraSprintFilter) =>
     request<JiraIssue[]>(`/api/v1/jira/issues?who=${who}&progress=${progress}&sprint=${sprint}`),
+  /** Opens a pairing window for one phone (desktop only: a device gets 403). */
+  startPairing: () => post<Pairing>("/api/v1/devices/pairing"),
+  listDevices: () => request<Device[]>("/api/v1/devices"),
+  mobile: () => request<MobileSettings>("/api/v1/mobile"),
+  /** 400 when the tailnet name is not a `*.ts.net` host. */
+  setMobile: (s: { enabled: boolean; tailnet_host: string }) =>
+    request<MobileSettings>("/api/v1/mobile", { method: "PUT", body: JSON.stringify(s) }),
+  /** Revokes the device: its next call is a 401. */
+  revokeDevice: (id: string) => request<null>(`/api/v1/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
   sessions: () => request<Session[]>("/api/v1/sessions"),
   preference: <T>(key: string) => request<T | null>(`/api/v1/preferences/${key}`),
   // Rejects (400) a bad key, a value over 64 KiB, and for `agent-permissions` anything
@@ -1067,13 +1304,15 @@ export const api = {
   removeMessage: (id: string, entry: string) =>
     request<null>(`/api/v1/sessions/${id}/messages/${entry}`, { method: "DELETE" }),
   stopSession: (id: string) => post<null>(`/api/v1/sessions/${id}/stop`),
+  /** Stops the turn of every working Claude session; `stopped` is how many it stopped. */
+  stopAll: () => post<{ stopped: number }>("/api/v1/sessions/stop-all"),
   releaseAsk: (id: string) => post<null>(`/api/v1/asks/${id}/release`),
   changes: (key: string) => request<RepoChanges[]>(`/api/v1/tasks/${key}/changes`),
   files: (key: string) => request<string[]>(`/api/v1/tasks/${key}/files`),
   tree: (key: string, path: string) => request<TreeEntry[]>(`/api/v1/tasks/${key}/tree?${new URLSearchParams({ path })}`),
   file: (key: string, path: string) => request<FileContent>(`/api/v1/tasks/${key}/file?${new URLSearchParams({ path })}`),
   saveFile: async (key: string, path: string, text: string, version: string) => {
-    const res = await fetch(`${DAEMON_URL}/api/v1/tasks/${key}/file?${new URLSearchParams({ path })}`, {
+    const res = await apiFetch(`/api/v1/tasks/${key}/file?${new URLSearchParams({ path })}`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text, version }),
@@ -1086,7 +1325,7 @@ export const api = {
   /** A workspace image for a Markdown preview, as a `data:` URL (the only kind the CSP
    *  lets an `<img>` load from the app, besides `https:`). */
   image: async (key: string, path: string): Promise<string> => {
-    const res = await fetch(`${DAEMON_URL}/api/v1/tasks/${key}/image?${new URLSearchParams({ path })}`);
+    const res = await apiFetch(`/api/v1/tasks/${key}/image?${new URLSearchParams({ path })}`);
     if (!res.ok) {
       const data = await res.json().catch(() => null);
       throw new ApiError(data?.error ?? t("delilahd respondió {status}", { status: res.status }));
@@ -1101,19 +1340,19 @@ export const api = {
   },
   diff: async (key: string, repo: string, path: string) => {
     const q = new URLSearchParams({ repo, path });
-    const res = await fetch(`${DAEMON_URL}/api/v1/tasks/${key}/changes/diff?${q}`);
+    const res = await apiFetch(`/api/v1/tasks/${key}/changes/diff?${q}`);
     if (!res.ok) throw new ApiError(t("No se pudo leer el diff de {path}", { path }));
     return res.text();
   },
   spec: (key: string) => request<SpecProgress | null>(`/api/v1/tasks/${key}/spec`),
   specFile: async (key: string, name: string) => {
-    const res = await fetch(`${DAEMON_URL}/api/v1/tasks/${key}/spec/files/${encodeURIComponent(name)}`);
+    const res = await apiFetch(`/api/v1/tasks/${key}/spec/files/${encodeURIComponent(name)}`);
     if (!res.ok) throw new ApiError(t("No se pudo leer {name}", { name }));
     return res.text();
   },
 };
 
-export const terminalUrl = (sessionId: string) => `${DAEMON_URL.replace(/^http/, "ws")}/api/v1/sessions/${sessionId}/terminal`;
+export const terminalUrl = (sessionId: string) => wsUrl(`/api/v1/sessions/${sessionId}/terminal`);
 
 /** What the "Revisar cambios" session is asked first. */
 export const reviewPrompt = () =>
@@ -1149,7 +1388,7 @@ export const statusLabel = (s: TaskStatus): string => {
 export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 
 /** The live text of a chat-mode session: deltas of the message being written, then `done`. */
-export const liveSocket = (sessionId: string) => new WebSocket(`${DAEMON_URL.replace(/^http/, "ws")}/api/v1/sessions/${sessionId}/live`);
+export const liveSocket = (sessionId: string) => openSocket(`/api/v1/sessions/${sessionId}/live`);
 
 export type ActionKind = "edit" | "read" | "run" | "delegate" | "other";
 

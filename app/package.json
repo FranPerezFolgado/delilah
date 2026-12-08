@@ -1,12 +1,14 @@
 {
   "name": "delilah-app",
   "private": true,
-  "version": "1.7.1",
+  "version": "1.8.0",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && tsc --noEmit -p e2e && vite build",
+    "build": "tsc --noEmit && tsc --noEmit -p e2e && vite build && npm run build:mobile",
+    "build:mobile": "vite build -c vite.mobile.config.ts && npm run check:mobile-size",
+    "check:mobile-size": "node scripts/check-mobile-size.mjs",
     "test": "vitest run",
     "e2e": "playwright test",
     "sidecar": "bash ../scripts/build-sidecar.sh release",
