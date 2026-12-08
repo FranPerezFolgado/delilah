@@ -328,7 +328,9 @@ describe("AskCard: shared ask state (FR-028)", () => {
     // Only one card shows for the same ask.
     expect(container.querySelectorAll(".ac").length).toBe(1);
     fireEvent.click(screen.getByText("Dos"));
-    await waitFor(() => expect(first).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: /Enviar/ }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(first).toHaveBeenCalled();
     expect(seen).toEqual(["a3"]);
     // The answering card stays until its parent refreshes; no other one comes back.
     expect(container.querySelectorAll(".ac").length).toBe(1);
@@ -347,7 +349,9 @@ describe("AskCard: shared ask state (FR-028)", () => {
     );
     expect(container.querySelectorAll(".ac").length).toBe(2);
     fireEvent.click(screen.getByText("Dos"));
-    await waitFor(() => expect(spy).toHaveBeenCalled());
+    fireEvent.click(screen.getAllByRole("button", { name: /Enviar/ })[0]);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(spy).toHaveBeenCalled();
     expect(container.querySelectorAll(".ac").length).toBe(2);
   });
 });
