@@ -156,6 +156,10 @@ pub fn router(state: AppState) -> Router {
             post(crate::api_hierarchy::attach),
         )
         .route(
+            "/api/v1/tasks/{key}/detach",
+            post(crate::api_hierarchy::detach),
+        )
+        .route(
             "/api/v1/tasks/{key}/push-branch",
             post(crate::api_hierarchy::push_branch),
         )

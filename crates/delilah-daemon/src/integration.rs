@@ -1,14 +1,18 @@
 //! Integration of subtask work into the parent branch.
 //!
 //! Which base a task's branch starts from, how far a parent task is, which subtasks are
-//! live and how its PR is merged. Only store queries here: no `gh`, no git.
+//! live, how its PR is merged and when it is told to be ready. No `gh`, no git reads.
 
 use delilah_core::hierarchy::{self, ChildFacts, Progress, Refusal, TaskKind};
 use delilah_core::{MergePreference, ProjectSettings, Task, TaskKey};
 use sqlx::Row;
 
+use crate::events::Topic;
+use crate::inbox::KIND_PARENT_TASK_READY;
 use crate::pr_types::{MergeMethod, PrState, Snapshot};
+use crate::state::AppState;
 use crate::store::{Store, StoreError};
+use crate::store_prs::NewNotice;
 
 /// What a task's branch starts from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -238,6 +242,56 @@ pub fn preferred_method(
     wanted
         .filter(|m| allowed.contains(m))
         .or_else(|| allowed.first().copied())
+}
+
+/// Tells once that every subtask of the parent task merged while its PR is still a
+/// draft: the PR can go. Deduplicated by the parent task and the PR.
+pub(crate) async fn parent_ready(app: &AppState, parent: &TaskKey) {
+    let ready = match progress(&app.store, parent).await {
+        Ok(p) => p.ready,
+        Err(e) => {
+            tracing::warn!(task = %parent, "parent task progress: {e}");
+            return;
+        }
+    };
+    if !ready {
+        return;
+    }
+    let rows = app.store.prs_of(parent).await.unwrap_or_default();
+    for row in rows.iter().filter(|r| {
+        r.snapshot
+            .as_ref()
+            .is_some_and(|s| s.state == PrState::Open && s.draft)
+    }) {
+        let text = app.lang().pick(
+            "Todas las subtareas están mergeadas: la PR de la tarea madre puede salir",
+            "Every subtask is merged: the parent task's PR can go",
+        );
+        let new = notice_for(app, parent, format!("pr {}", row.url), text.to_string()).await;
+        if matches!(new, Ok(true)) {
+            app.emit(Topic::Inbox);
+        }
+    }
+}
+
+async fn notice_for(
+    app: &AppState,
+    key: &TaskKey,
+    cause: String,
+    text: String,
+) -> Result<bool, StoreError> {
+    app.store
+        .insert_task_notice(
+            key,
+            &NewNotice {
+                repo: ".".into(),
+                kind: KIND_PARENT_TASK_READY.into(),
+                cause,
+                text,
+                detail: None,
+            },
+        )
+        .await
 }
 
 #[cfg(test)]
