@@ -193,6 +193,17 @@ describe("More menu", () => {
     expect(deleteTask).toHaveBeenCalledWith("PROJ-1");
   });
 
+  it("says nothing about an agent when confirming a parent task's deletion", async () => {
+    const failed: Task = { ...running, kind: "parent_task", status: { type: "failed", reason: "boom" } };
+    const { container, findAllByRole, findByRole } = show(failed);
+    fireEvent.click(byText(container, "button", "More")!);
+    const items = await findAllByRole("menuitem");
+    fireEvent.click(items.find((i) => i.textContent === "Delete task…")!);
+    const dialog = await findByRole("dialog");
+    expect(dialog.textContent).toContain("is deleted for good");
+    expect(dialog.textContent).not.toContain("agent");
+  });
+
   it("shows a live-subtasks refusal naming them, with no force offer", async () => {
     const refusal = () => new ApiError("The parent task has live subtasks: C-1.", 409, false, "live-subtasks", undefined, [], { subtasks: ["C-1"] });
     archive.mockRejectedValue(refusal());

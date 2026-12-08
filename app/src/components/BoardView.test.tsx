@@ -337,9 +337,9 @@ it("a parent card shows merged/counted instead of the plain status", () => {
     task("A-2", { kind: "parent_task", subtask_progress: progress(1, 1) }),
     task("A-3", { kind: "parent_task", subtask_progress: progress(0, 0) }),
   ]);
-  expect(within(cardOf("A-1")).getByText("Tarea padre · 1/3 fusionadas")).not.toBeNull();
+  expect(within(cardOf("A-1")).getByText("Tarea padre · 1/3 integradas")).not.toBeNull();
   expect(within(cardOf("A-1")).queryByText("Trabajando")).toBeNull();
-  expect(within(cardOf("A-2")).getByText("Tarea padre · 1/1 fusionada")).not.toBeNull();
+  expect(within(cardOf("A-2")).getByText("Tarea padre · 1/1 integrada")).not.toBeNull();
   expect(within(cardOf("A-3")).getByText("Tarea padre · 0 subtareas")).not.toBeNull();
 });
 
@@ -349,9 +349,9 @@ it("a failed parent card keeps its status next to the pill", () => {
     task("A-2", { kind: "parent_task", subtask_progress: progress(0, 2), status: { type: "setup-failed", reason: "x" } as Task["status"] }),
   ]);
   for (const key of ["A-1", "A-2"]) {
-    expect(within(cardOf(key)).getByText("Tarea padre · 0/2 fusionadas")).not.toBeNull();
+    expect(within(cardOf(key)).getByText("Tarea padre · 0/2 integradas")).not.toBeNull();
     expect(cardOf(key).querySelector(".kcard-foot")!.children.length).toBeGreaterThan(1);
-    expect(cardOf(key).querySelector(".kcard-foot")!.textContent).not.toBe("Tarea padre · 0/2 fusionadas");
+    expect(cardOf(key).querySelector(".kcard-foot")!.textContent).not.toBe("Tarea padre · 0/2 integradas");
   }
 });
 

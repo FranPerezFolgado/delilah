@@ -207,7 +207,7 @@ function AutopilotIcon({ autopilot }: { autopilot?: Autopilot | null }) {
 function parentText({ merged, counted }: SubtaskProgress): string {
   if (counted === 0) return t("Tarea padre · 0 subtareas");
   const vars = { merged, n: counted };
-  return counted === 1 ? t("Tarea padre · {merged}/{n} fusionada", vars) : t("Tarea padre · {merged}/{n} fusionadas", vars);
+  return counted === 1 ? t("Tarea padre · {merged}/{n} integrada", vars) : t("Tarea padre · {merged}/{n} integradas", vars);
 }
 
 function Card({

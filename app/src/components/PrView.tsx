@@ -59,7 +59,9 @@ export function PrView({ owner, task, onTaskChanged, onOpenTerminal }: { owner: 
   // The task's own switch: the answer to our last change until the task prop catches up.
   const [override, setOverride] = useState<boolean | null>(null);
   useEffect(() => setOverride(null), [task?.ci_autofix]);
-  const autofix = task ? (override ?? !!task.ci_autofix) : null;
+  const isParent = !!task && taskKind(task) === "parent_task";
+  // A parent task has no agent to hand a red CI to: null, as without a task.
+  const autofix = task && !isParent ? (override ?? !!task.ci_autofix) : null;
   // The daemon refuses autofix changes (409 `terminal`) on a done or a failed task.
   const finished = task?.status.type === "done" || task?.status.type === "failed";
 
@@ -70,7 +72,6 @@ export function PrView({ owner, task, onTaskChanged, onOpenTerminal }: { owner: 
   const [cannotReason, setCannotReason] = useState<string | null>(null);
   // A merge the daemon held back because the parent task still has live subtasks.
   const [held, setHeld] = useState<{ pr: PullRequest; method: MergeMethod; names: string[] } | null>(null);
-  const isParent = !!task && taskKind(task) === "parent_task";
   // A started subtask: its tab says how far it is from the parent task's branch.
   const isSubtask = !!task && taskKind(task) === "subtask" && task.status.type !== "queued";
   // Kept with its owner, so another task never shows this one's distance.
@@ -342,6 +343,7 @@ export function PrView({ owner, task, onTaskChanged, onOpenTerminal }: { owner: 
               disabled={busy || finished}
               grouped={grouped}
               taskAutofix={autofix}
+              noAgent={isParent}
               onRetryAutofix={() => setAutofixMode(() => api.setAutofix(owner, "retry", undefined, pr.id))}
               onUnlink={() => run(() => api.unlinkPr(owner, pr.id))}
               onMerge={(method) => merge(pr, method)}
@@ -406,6 +408,7 @@ function PrCard({
   disabled,
   grouped,
   taskAutofix,
+  noAgent,
   onRetryAutofix,
   onUnlink,
   onMerge,
@@ -419,6 +422,7 @@ function PrCard({
   disabled: boolean;
   grouped: boolean;
   taskAutofix: boolean | null;
+  noAgent: boolean;
   onRetryAutofix: () => void;
   onUnlink: () => void;
   onMerge: (method: MergeMethod) => void;
@@ -436,7 +440,7 @@ function PrCard({
   const misbased = !!pr.base_branch && !!pr.expected_base && pr.base_branch !== pr.expected_base;
   const openDraft = !!s?.draft && s.state === "open";
   const showReady = parentReady === true && openDraft;
-  const notReady = t("Disponible cuando todas las subtareas estén fusionadas");
+  const notReady = t("Disponible cuando todas las subtareas estén integradas");
   const [baseHidden, dismissBase] = useDismissal(misbased ? `${pr.base_branch}→${pr.expected_base}` : null);
   const [readyHidden, dismissReady] = useDismissal(showReady ? `${pr.id}` : null);
   // Why "Fusionar" is unavailable, or null when it can go ahead.
@@ -510,7 +514,7 @@ function PrCard({
           <span className="muted">{notReady}</span>
         </div>
       )}
-      {(pr.autofix || taskAutofix !== null) && (
+      {!noAgent && (pr.autofix || taskAutofix !== null) && (
         <div className="muted pr-meta pr-autofix">
           <span>{autofixText(pr.autofix, !!taskAutofix)}</span>
           {pr.autofix?.state === "fixing" && failedChecks.length > 0 && (
@@ -548,6 +552,12 @@ function PrCard({
         <Button variant="secondary" size={28} icon="external" onClick={() => openExternal(pr.url)}>
           {t("Abrir en GitHub")}
         </Button>
+        {/* The notice can be closed; the action it carried stays here. */}
+        {showReady && readyHidden && (
+          <Button variant="secondary" size={28} disabled={disabled} onClick={onReady}>
+            {t("Marcar como lista")}
+          </Button>
+        )}
         {s?.state === "open" && (
           <>
             <Button

@@ -108,7 +108,7 @@ export function SubtaskList({ task, onOpenTask, onNewSubtask, onError, prs, onOp
           )}
           {drafts.length > 0 && (
             <Button variant="secondary" size={28} disabled={!ready} aria-describedby={ready ? undefined : whyNotReady} onClick={markReady}>
-              {t("Marcar PR como listo")}
+              {t("Marcar PR como lista")}
             </Button>
           )}
           {onViewChanges && (

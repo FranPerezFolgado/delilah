@@ -326,7 +326,11 @@ export function TaskView({ task, sessions, asks = [], onOpenSession, onNewSessio
       {deleting && (
         <ConfirmDialog
           title={t("Eliminar tarea")}
-          body={t("«{title}» se elimina para siempre: se detiene su agente y se libera su workspace (la rama se queda).", { title: task.title })}
+          body={
+            taskKind(task) === "parent_task"
+              ? t("«{title}» se elimina para siempre y se libera su workspace (la rama se queda).", { title: task.title })
+              : t("«{title}» se elimina para siempre: se detiene su agente y se libera su workspace (la rama se queda).", { title: task.title })
+          }
           action={t("Eliminar tarea")}
           danger
           onConfirm={remove}

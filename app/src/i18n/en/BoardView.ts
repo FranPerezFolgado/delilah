@@ -17,6 +17,6 @@ export const EN: Record<string, string> = {
   "Cargando las tareas": "Loading tasks",
   "Subtarea de {key}": "Subtask of {key}",
   "Tarea padre · 0 subtareas": "Parent task · 0 subtasks",
-  "Tarea padre · {merged}/{n} fusionada": "Parent task · {merged}/{n} merged",
-  "Tarea padre · {merged}/{n} fusionadas": "Parent task · {merged}/{n} merged",
+  "Tarea padre · {merged}/{n} integrada": "Parent task · {merged}/{n} merged",
+  "Tarea padre · {merged}/{n} integradas": "Parent task · {merged}/{n} merged",
 };

@@ -498,8 +498,9 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
   // The sessions that have a tab: the live ones of a task, all of a project's.
   const tabSessions = liveOnly ? sessions.filter((s) => s.live) : sessions;
   // Finished sessions open read-only: the ones asked for, and the one on screen. A parent task
-  // has no phase popover to ask from, so it lists them all.
-  const endedAsked = parent ? sessions.map((s) => s.id) : [...endedOpen, ...(shownEnded ? [shownEnded] : [])];
+  // has no phase popover to ask from, so it also lists all of them but the plain terminals.
+  const kept = parent ? sessions.filter((s) => s.kind !== "shell").map((s) => s.id) : [];
+  const endedAsked = [...kept, ...endedOpen, ...(shownEnded ? [shownEnded] : [])];
   const endedIds = [...new Set(endedAsked)].filter((id) => sessions.some((s) => s.id === id && !s.live));
 
   // Tabs in strip order: the task, its sessions, the changes, the files, the preview.
@@ -758,7 +759,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
     ...(starting && !sessionById(starting) ? [{ id: sessionTab(starting), kind: "session" as const, label: t("Iniciando…") }] : []),
     ...endedIds.map((id): TaskTabItem => {
       const s = sessionById(id)!;
-      return { id: endedTab(id), kind: "session", label: sessionName(s), title: s.label, dot: "neutral", closable: !parent, ended: true };
+      return { id: endedTab(id), kind: "session", label: sessionName(s), title: s.label, dot: "neutral", closable: !parent || s.kind === "shell", ended: true };
     }),
     ...session.tabs.map((f): TaskTabItem => ({ id: f.path, kind: "file", label: name(f.path), title: f.path, dirty: f.dirty, closable: true })),
     ...(session.changesOpen ? [{ id: CHANGES, kind: "changes" as const, label: t("Cambios"), count: changed.size, closable: true }] : []),
@@ -1012,7 +1013,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
                         onOpenTerminal={() => chooseView(s, "terminal")}
                         onOpenFile={(path) => void openFile(path)}
                         onOpenTask={(key) => onOpenTask?.(key)}
-                        onReopen={reopen}
+                        onReopen={parent ? undefined : reopen}
                       />
                     ) : (
                       <TerminalPane

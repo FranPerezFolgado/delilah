@@ -663,6 +663,31 @@ describe("PrView: subtask and parent (spec 026)", () => {
     expect(base).not.toHaveBeenCalled();
   });
 
+  it("offers a parent task nothing that hands work to an agent", async () => {
+    const stopped = { state: "stopped" as const, attempts: 3, limit: 3, sha: "abc", sent_at: null, reason: "limit" as const };
+    stub([{ ...pr, autofix: stopped }]);
+    vi.spyOn(api, "baseStatus").mockResolvedValue({ base: "origin/main", behind_by: 0 });
+    const { findByText, queryByRole, queryByText, container } = render(<PrView owner="PROJ-1" task={{ ...parent(false), ci_autofix: true }} />);
+    await findByText("Reintentos");
+    expect(queryByRole("button", { name: /Fix CI/ })).toBeNull();
+    expect(queryByText("Retry autofix")).toBeNull();
+    expect(container.querySelector(".pr-autofix")).toBeNull();
+  });
+
+  it("keeps Mark ready on the card after the ready notice is closed", async () => {
+    stub([draft]);
+    vi.spyOn(api, "baseStatus").mockResolvedValue({ base: "origin/main", behind_by: 0 });
+    const ready = vi.spyOn(api, "markReady").mockResolvedValue(draft);
+    const { findByText, getAllByText, container } = render(<PrView owner="PROJ-1" task={parent(true)} />);
+    await findByText("Mark ready");
+    expect(getAllByText("Mark ready")).toHaveLength(1);
+    fireEvent.click(within(container.querySelector(".pr-ready-hint") as HTMLElement).getByRole("button", { name: /Close|Cerrar/ }));
+    expect(container.querySelector(".pr-ready-hint")).toBeNull();
+    expect(getAllByText("Mark ready")).toHaveLength(1);
+    fireEvent.click(getAllByText("Mark ready")[0]);
+    await waitFor(() => expect(ready).toHaveBeenCalledWith("PROJ-1", 7));
+  });
+
   it("shows Mark ready disabled with the reason while subtasks are unmerged", async () => {
     stub([draft]);
     vi.spyOn(api, "baseStatus").mockResolvedValue({ base: "origin/main", behind_by: 2 });

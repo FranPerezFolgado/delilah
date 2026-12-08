@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiError, DEFAULT_PROJECT_SETTINGS, type InboxItem, type Project, type Session, type SpecSummary, type Task, type TaskStatus } from "../api";
-import { OFFICE, sessionFor, sessionTab } from "../editor/session";
+import { endedTab, OFFICE, sessionFor, sessionTab } from "../editor/session";
 import { resetCommands, useCommands } from "../commands";
 import { setLanguage } from "../i18n";
 import { TaskScreen } from "./TaskScreen";
@@ -37,9 +37,10 @@ vi.mock("./ConversationView", async () => {
   return {
     DetailSwitch: () => null,
     // A tool entry as the daemon serves it: its path relative to the workspace.
-    ConversationView: (p: { onOpenFile: (path: string) => void; onOpenTerminal?: () => void }) => (
+    ConversationView: (p: { onOpenFile: (path: string) => void; onOpenTerminal?: () => void; onReopen?: () => void }) => (
       <div data-testid="conversation">
         <button onClick={p.onOpenTerminal}>open-terminal-hook</button>
+        {p.onReopen && <button onClick={p.onReopen}>reopen-hook</button>}
         <ToolCard
           sessionId="s1"
           onOpenFile={p.onOpenFile}
@@ -1006,6 +1007,32 @@ describe("TaskScreen parent task and subtask layout", () => {
     screen.getByText("Sesión terminada: solo lectura");
     expect(screen.queryByRole("button", { name: "Reabrir fase" })).toBeNull();
     expect(document.querySelector(".svs")).toBeNull();
+  });
+
+  it("offers no reopen in the chat view of a parent task's ended session", () => {
+    open(parent(), [sess("old", { label: "Old", live: false, effective_runtime: "stream" })]);
+    fireEvent.click(screen.getByRole("tab", { name: /^Old/ }));
+    screen.getByTestId("conversation");
+    expect(screen.queryByRole("button", { name: "reopen-hook" })).toBeNull();
+  });
+
+  it("still offers reopen in the chat view of a normal task's ended session", () => {
+    sessionFor("PROJ-1").active = endedTab("old");
+    open(task({ type: "running" }), [sess("old", { label: "Old", live: false, effective_runtime: "stream" })]);
+    screen.getByRole("button", { name: "reopen-hook" });
+  });
+
+  it("gives the ended terminals of a parent task no permanent tab", () => {
+    open(parent(), [sess("sh", { label: "Sh", kind: "shell", live: false }), sess("old", { label: "Old", live: false })]);
+    expect(labels()).toEqual(["Subtareas", "Old", "PR"]);
+  });
+
+  it("closes the tab of a parent task's terminal that ended on screen", () => {
+    sessionFor("PROJ-1").active = endedTab("sh");
+    open(parent(), [sess("sh", { label: "Sh", kind: "shell", live: false })]);
+    expect(labels()).toEqual(["Subtareas", "Sh", "PR"]);
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar.*Sh|Sh.*Cerrar/ }));
+    expect(labels()).toEqual(["Subtareas", "PR"]);
   });
 
   it("starts a terminal on a parent task but never a Claude", async () => {

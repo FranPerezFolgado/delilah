@@ -23,7 +23,8 @@ interface Props {
   session: Session;
   onOpenTerminal: () => void;
   onOpenTask: (key: string) => void;
-  onReopen: () => void;
+  /** Absent when the session cannot be reopened (a parent task has no agent). */
+  onReopen?: () => void;
   /** Opens a file in the editor (the path of an edit card). */
   onOpenFile?: (path: string) => void;
 }
@@ -481,7 +482,7 @@ export function ConversationView({
           </button>
         </div>
       )}
-      {!session.live && (
+      {!session.live && onReopen && (
         <div className="conv-notice">
           <button className="btn" onClick={onReopen}>
             {t("Reabrir")}
