@@ -22,6 +22,8 @@ export { ToastHost, useToast, pushToast, dismissToast, dismissToastByKey, clearT
 export type { ToastInput, ToastItem } from "./Toast";
 export { StatusBadge } from "./StatusBadge";
 export type { StatusBadgeProps } from "./StatusBadge";
+export { StatusDot } from "./StatusDot";
+export type { StatusDotProps } from "./StatusDot";
 export { InboxKind } from "./InboxKind";
 export { PrChip } from "./PrChip";
 export type { PrChipProps } from "./PrChip";

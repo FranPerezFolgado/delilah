@@ -54,10 +54,17 @@ export function prStateOf(pr: Pick<PullRequest, "snapshot">): { state: PrState; 
   return { state, label };
 }
 
-export type SessionDot = "wait" | "run" | "neutral";
+export type SessionDot = "wait" | "run" | "pause" | "neutral";
 
 export function sessionDot(s: Pick<Session, "state" | "live">): SessionDot {
   if (!s.live) return "neutral";
   if (s.state === "waiting") return "wait";
+  if (s.state === "paused") return "pause";
   return s.state === "working" || s.state === "starting" ? "run" : "neutral";
+}
+
+export function sessionDotLabel(s: Pick<Session, "state" | "live">): string {
+  if (!s.live) return t("Terminada");
+  const dot = sessionDot(s);
+  return dot === "wait" ? t("Te espera") : dot === "run" ? t("Trabajando") : dot === "pause" ? t("En pausa") : t("Inactiva");
 }
