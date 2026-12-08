@@ -449,6 +449,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
                 {chevron}
                 <Row
                   className="sb-main sb-muted"
+                  aria-label={headName}
                   title={<span className="sb-title" title={name}>{name}</span>}
                   onClick={() => toggle(id)}
                   trailing={countBadge || undefined}

@@ -215,7 +215,7 @@ async function openTask(page: Page, key: string) {
 }
 
 async function chatTab(page: Page) {
-  await page.getByRole("tab", { name: /^(Claude principal|Principal|Main)$/ }).click();
+  await page.getByRole("tab", { name: /(Claude principal|Principal|Main)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Mensaje" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Permitir una vez" }).first()).toBeVisible();
 }
@@ -648,6 +648,43 @@ for (const theme of THEMES) {
     const { ctx, page } = await open(browser, env, theme);
     await playgroundScene(page, env);
     await shot(page, "Playground", theme);
+    await ctx.close();
+  });
+}
+
+// ---------- spec 027: empty board and lost daemon (routed, the daemon's data stays as it is) ----------
+
+/** Also run without the seed (`--grep`): the board needs a project, or it shows the first run. */
+async function someProject(env: E2eEnv) {
+  const projects = await call<unknown[]>(env, "GET", "/api/v1/projects");
+  if (!projects.length) await call(env, "POST", "/api/v1/projects", { path: env.fixtures.repo, kind: "repo", name: "signal" });
+}
+
+for (const theme of THEMES) {
+  test(`TableroVacio (${theme.suffix})`, async ({ browser, env }) => {
+    test.skip(ONLY.length > 0 && !ONLY.includes("TableroVacio"), "not in DELILAH_SCREENS_ONLY");
+    await someProject(env);
+    const { ctx, page } = await open(browser, env, theme);
+    await page.route("**/api/v1/tasks", (route) => route.fulfill({ json: [] }));
+    await page.reload();
+    await nav(page).getByRole("button", { name: /^(Bandeja|Inbox)/ }).waitFor();
+    await board(page);
+    await expect(page.getByText(tr("Aún no hay tareas", "No tasks yet"))).toBeVisible();
+    await shot(page, "TableroVacio", theme);
+    await ctx.close();
+  });
+
+  test(`SinConexion (${theme.suffix})`, async ({ browser, env }) => {
+    test.skip(ONLY.length > 0 && !ONLY.includes("SinConexion"), "not in DELILAH_SCREENS_ONLY");
+    await someProject(env);
+    const { ctx, page } = await open(browser, env, theme);
+    await board(page);
+    await page.route("**/api/**", (route) => route.abort());
+    // Any request notices the loss; the Jira view asks for its settings.
+    await nav(page).getByRole("button", { name: /^Jira/ }).click();
+    await expect(page.getByRole("button", { name: /^(Reintentar ahora|Retry now)$/ })).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+1");
+    await shot(page, "SinConexion", theme);
     await ctx.close();
   });
 }

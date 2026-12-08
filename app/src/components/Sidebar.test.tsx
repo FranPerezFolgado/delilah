@@ -182,6 +182,13 @@ describe("Sidebar project and task rows", () => {
     expect(getByRole("button", { name: "Sin proyecto" })).toBeTruthy();
   });
 
+  it("says the states of the folded «Sin proyecto» group in its name", () => {
+    const orphan = { ...task("PROJ-5", { type: "running" }), project: null };
+    const { getByRole } = setup([orphan]);
+    fireEvent.click(getByRole("button", { name: "Sin proyecto" }));
+    expect(getByRole("button", { name: /^Sin proyecto · / })).toBeTruthy();
+  });
+
   it("asks Claude about the project from its hover action", () => {
     const onAsk = vi.fn();
     const { getByLabelText } = setup([], [], { onAsk });

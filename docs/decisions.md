@@ -1186,3 +1186,11 @@ Spec 023 (Spec B of the rebump); supersedes the "Oficina tab" of #95 (floors sta
 - *Chat detail:* the "Detalle" switch is stored as `delilah.chat-detail`, apart from the other view settings.
 *Known limits:* Detalle hides only tool rows; the Autopilot chip has no step times; "Ver logs" is
 not wired in the terminal pane; parent and subtask tasks keep the legacy header until spec I.
+
+**128. A state is a shape and a name, not only a colour (2026-12-08, spec 027).**
+Spec J of the rebump. One `StatusDot` (`components/ui/`) holds the shapes: diamond for error,
+square for paused, ring for done or passed, a filled circle otherwise; colours and sizes stay.
+A dot that is the only carrier of a state has an accessible name; a control with its own name
+(sidebar rows) includes the state in it. "Connecting" is derived from "no answer yet", so the
+connection keeps two states and nothing is disabled while connecting.
+*Ruled out:* icons or text next to every dot (changes the current look); a third connection state.

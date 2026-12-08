@@ -59,7 +59,7 @@ A user who cannot tell the colours apart, or uses VoiceOver, knows the state of 
 
 ## Requirements
 
-- **FR-001**: Every status dot MUST encode error as a diamond, paused as a square, done or passed as a ring; other tones (including a pending check) are filled circles. Colours and sizes stay as today. The pseudo-dot of `StatusBadge` follows the same shapes.
+- **FR-001**: Every status dot MUST encode error as a diamond, paused as a square, done or passed as a ring; other tones (including a pending check) are filled circles. Colours and sizes stay as today. The Jira "in progress" dot keeps its half fill, which is already a shape of its own. The pseudo-dot of `StatusBadge` follows the same shapes.
 - **FR-002**: Dots without adjacent text saying the same MUST have an accessible name (and tooltip): sidebar (rows, session rows, folded group summary), task tabs, task session list, PR badge, PR check rows, menu bar popover, the Office floor counter. A control with its own accessible name (sidebar rows and group headers) includes the states in that name. A dot beside text that says the state stays hidden from assistive tech.
 - **FR-003**: The shape rules and the named dot MUST live in one shared place, not be repeated per component.
 - **FR-004**: The status bar MUST show "Conectando…" until the first successful answer, and offer "Reintentar" while disconnected; the connection text stays in a polite live region.

@@ -88,7 +88,7 @@ test("the PR tab shows the PR state, the failing check and the review comment", 
   await expect(card).toContainText("Cambios pedidos");
   await expect(card).toContainText("1 comentarios");
   const check = card.getByRole("list", { name: "Checks" }).getByRole("listitem").filter({ hasText: "build" });
-  await expect(check.locator("[data-ci=failure]")).toBeVisible();
+  await expect(check.locator(".pr-ci-failure")).toBeVisible();
   await expect(check).toContainText("falló");
 });
 
@@ -222,8 +222,8 @@ test("a failed check with a job URL can be retried; one without has no button", 
   const checks = page.getByRole("list", { name: "Checks" });
   const unit = checks.getByRole("listitem").filter({ hasText: "unit" });
   const external = checks.getByRole("listitem").filter({ hasText: "external" });
-  await expect(unit.locator("[data-ci=failure]")).toBeVisible({ timeout: 30_000 });
-  await expect(external.locator("[data-ci=failure]")).toBeVisible();
+  await expect(unit.locator(".pr-ci-failure")).toBeVisible({ timeout: 30_000 });
+  await expect(external.locator(".pr-ci-failure")).toBeVisible();
   await expect(external.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
 
   // The fake gh has no `run rerun`: the rerun call is answered here, and the fake PR moves on as
@@ -238,7 +238,7 @@ test("a failed check with a job URL can be retried; one without has no button", 
     await route.fulfill({ status: 200, json: {} });
   });
   await unit.getByRole("button", { name: "Reintentar" }).click();
-  await expect(unit.locator("[data-ci=pending]")).toBeVisible({ timeout: 30_000 });
+  await expect(unit.locator(".pr-ci-pending")).toBeVisible({ timeout: 30_000 });
   await expect(unit).toContainText("en curso");
   expect(reruns).toEqual([{ name: "unit" }]);
 });

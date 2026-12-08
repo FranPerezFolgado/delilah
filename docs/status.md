@@ -6,6 +6,8 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 
 ## Built
 
+**Empty states, errors and accessibility** (spec `027-rebump-states-a11y`, Spec J of the 2026-12 rebump; decision [#128](decisions.md)): status dots say the state by shape too (diamond error, square paused, ring done) and have an accessible name; "Conectando…" until the daemon first answers, "Reintentar" in the status bar and a re-fetch on reconnect; empty states for a board without tasks and a project without anything in the sidebar; Jira not connected says so and the import dialog leads to connecting. Usage: [usage.md](usage.md).
+
 **Review and merge (spec 025, decision [#126](decisions.md)):** line comments on the diff with a review bar that sends them to the agent (`pr_api/review.rs`); a checks block with summary, omitted count and per-check "Reintentar" (`pr_api/checks.rs`); "Merge when green", a Delilah watcher armed by a person (`pr_api/armed.rs`, column `merge_when_green`, migration 0028), pinned to the head and account at arm time; `merge_now` shared with the manual merge.
 
 **Task screen: sessions and terminal** (spec `023-rebump-task-sessions`, Spec B of the 2026-12 rebump; decision [#127](decisions.md), supersedes the Office tab of #95): two-row header with a phase indicator and popover, only live sessions as tabs and read-only reopened ones, Chat | Terminal | Dividir (two sessions, chat plus terminal, at least 900 px), the ⋯ menu (Office of the task, mark as done with Undo), the Autopilot chip with its trail and Pause, file icons, a Preview tab and ⌘K command, the Detalle switch and the ask card in the chat. Usage: [usage.md](usage.md).

@@ -351,7 +351,7 @@ export function JiraView({ onAnalyze, onOpenTask }: Props) {
       {error && (
         <div className="jv-error" role="alert">
           <span className="error selectable">{error}</span>
-          <Button variant="secondary" size={28} onClick={load}>{t("Reintentar")}</Button>
+          <Button variant="secondary" size={28} onClick={() => { loadSettings(); void load(); }}>{t("Reintentar")}</Button>
         </div>
       )}
       <div className={`jv-body ${expired ? "stale" : ""}`}>
