@@ -59,6 +59,12 @@ it("+ Sesión offers Claude and Terminal with their shortcuts", () => {
   expect(f.onNewSession).toHaveBeenCalledWith("terminal");
 });
 
+it("+ Sesión offers only Terminal when there is no agent", () => {
+  render(<TaskTabs tabs={tabs} active="task" claude={false} onSelect={vi.fn()} onClose={vi.fn()} onNewSession={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "+ Sesión" }));
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([expect.stringContaining("Terminal")]);
+});
+
 it("hiddenTabs lists the tabs outside the scroll box", () => {
   const box = document.createElement("div");
   Object.defineProperty(box, "clientWidth", { value: 100 });

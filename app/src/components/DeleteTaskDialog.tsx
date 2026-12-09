@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { api, ApiError, isActive, type Task } from "../api";
+import { api, ApiError, isActive, taskKind, type Task } from "../api";
 import { t } from "../i18n";
 import { ConfirmDialog } from "./ui";
 
@@ -39,7 +39,7 @@ export function DeleteTaskDialog({ task, onClose, onDeleted, startForced = false
       : t("Se borra con su historial y sus sesiones, y se libera su workspace; la rama se queda. No se puede deshacer.");
   const body = [
     task.title,
-    consequences + (isActive(task.status) ? ` ${t("Se parará el agente.")}` : ""),
+    consequences + (isActive(task.status) && taskKind(task) !== "parent_task" ? ` ${t("Se parará el agente.")}` : ""),
     error,
     unpushed ? t("Hay trabajo sin subir en su workspace: se perdería.") : null,
   ]

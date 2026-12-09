@@ -45,4 +45,8 @@ export const EN: Record<string, string> = {
   "agente": "agent",
   "reemplazada": "replaced",
   "Marcar como lista": "Mark ready",
+  "Disponible cuando todas las subtareas estén integradas": "Available once every subtask is merged",
+  "{n} commit por detrás": "{n} commit behind",
+  "{n} commits por detrás": "{n} commits behind",
+  "Al día": "Up to date",
 };

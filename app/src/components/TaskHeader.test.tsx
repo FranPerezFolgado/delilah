@@ -169,17 +169,48 @@ it("is compact at 960 or less, and full above", () => {
   expect(wide.container.querySelector(".th.compact")).toBeNull();
 });
 
-it("a parent task shows its subtask progress instead of the status", () => {
-  const { container } = setup({}, { kind: "parent_task", subtask_progress: { merged: 2, counted: 3, dropped: 0, ready: false } });
-  expect(container.querySelector(".th-progress")!.textContent).toBe("2 de 3 subtareas integradas");
+it("a parent task has the two-row header with its progress badge and no agent controls", () => {
+  const { container } = setup(
+    { sessionSwitch: <span>SWITCH</span>, tabs: <div role="tablist">TABS</div> },
+    { kind: "parent_task", subtask_progress: { merged: 2, counted: 3, dropped: 0, ready: false }, autopilot: { state: "running", since: "2026-10-21T10:00:00Z" } },
+  );
+  expect(container.querySelector(".th-progress")!.textContent).toBe("Tarea padre · 2/3");
   expect(container.textContent).not.toContain("Trabajando");
+  expect(container.querySelector(".th-r2 .th-tabs")!.textContent).toBe("TABS");
+  expect(container.textContent).not.toContain("SWITCH");
+  expect(container.querySelector(".th-agent")).toBeNull();
+  expect(container.querySelector(".phase-btn")).toBeNull();
+  expect(container.querySelector(".apchip")).toBeNull();
+  expect(container.querySelector('[aria-label="Más acciones"]')).not.toBeNull();
 });
 
-it("a subtask links to its parent task", () => {
+it("a parent task with no counted subtask says so", () => {
+  const { container } = setup({}, { kind: "parent_task" });
+  expect(container.querySelector(".th-progress")!.textContent).toBe("Tarea padre · 0 subtareas");
+});
+
+it("a done parent task reopens from the banner with no phase", async () => {
+  const reopen = vi.spyOn(api, "reopen").mockResolvedValue(task());
+  const setPhase = vi.spyOn(api, "setPhase").mockResolvedValue(task());
+  const { props } = setup({}, { kind: "parent_task", status: { type: "done" } });
+  fireEvent.click(screen.getByRole("button", { name: "Reabrir tarea" }));
+  await waitFor(() => expect(props.onChanged).toHaveBeenCalled());
+  expect(reopen).toHaveBeenCalledWith("DEL-12");
+  expect(setPhase).not.toHaveBeenCalled();
+});
+
+it("a subtask has the normal header with «↳ PARENT» before the key", () => {
   const { container, props } = setup({ onOpenTask: vi.fn() }, { kind: "subtask", parent_task: "DEL-1" });
-  fireEvent.click(container.querySelector(".th-parent button")!);
+  const crumb = container.querySelector<HTMLButtonElement>(".th-parent button")!;
+  expect(crumb.textContent).toBe("↳ DEL-1");
+  expect(crumb.getAttribute("aria-label")).toBe("Subtarea de DEL-1");
+  expect(crumb.compareDocumentPosition(container.querySelector(".th-key")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(crumb);
   expect(props.onOpenTask).toHaveBeenCalledWith("DEL-1");
   expect(container.textContent).toContain("Trabajando");
+  expect(container.querySelector(".th-r2")).not.toBeNull();
+  expect(container.querySelector(".th-agent")).not.toBeNull();
+  expect(container.querySelector(".phase-btn")).not.toBeNull();
 });
 
 it("offers to push the parent task's branch again only when it is missing", async () => {
@@ -193,22 +224,9 @@ it("offers to push the parent task's branch again only when it is missing", asyn
   await waitFor(() => expect(props.onChanged).toHaveBeenCalled());
 });
 
-it("offers «Convertir en tarea padre» on a started normal task and shows the refusal", async () => {
-  const make = vi.spyOn(api, "makeParentTask").mockResolvedValueOnce(task({ kind: "parent_task" })).mockRejectedValueOnce(new Error("Tiene un PR abierto"));
-  const { props } = setup({}, { kind: "normal" });
-  fireEvent.click(screen.getByRole("button", { name: "Tarea padre" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Convertir en tarea padre" }));
-  expect(make).toHaveBeenCalledWith("DEL-12");
-  await waitFor(() => expect(props.onChanged).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole("button", { name: "Tarea padre" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Convertir en tarea padre" }));
-  await waitFor(() => expect(props.onError).toHaveBeenCalledWith("Tiene un PR abierto"));
-});
-
-it("has no parent task menu on a parent task or a subtask", () => {
-  setup({}, { kind: "parent_task" });
+it("has no ⑂ button: making a parent task lives in the ⋯ menu", () => {
+  setup({}, { kind: "normal" });
   expect(screen.queryByRole("button", { name: "Tarea padre" })).toBeNull();
-  cleanup();
-  setup({}, { kind: "subtask", parent_task: "DEL-1" });
-  expect(screen.queryByRole("button", { name: "Tarea padre" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Más acciones" }));
+  screen.getByRole("menuitem", { name: "Convertir en tarea padre" });
 });

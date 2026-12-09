@@ -282,6 +282,26 @@ describe("BacklogTaskView subtask of a parent task without branch", () => {
       await waitFor(() => expect(onChanged).toHaveBeenCalled());
     });
 
+    it("a subtask offers «Separar de PARENT», which detaches it and refreshes", async () => {
+      const detach = vi.spyOn(api, "detach").mockResolvedValue({ ...task, kind: "normal" });
+      const onChanged = vi.fn();
+      const { container } = mount({ ...task, kind: "subtask", parent_task: "P-1" }, { onChanged });
+      expect(btn(container, "Adjuntar a tarea padre…")).toBeUndefined();
+      expect(btn(container, "Hacer tarea padre")).toBeUndefined();
+      fireEvent.click(btn(container, "Separar de P-1"));
+      await waitFor(() => expect(detach).toHaveBeenCalledWith("LIBRE-9"));
+      await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    });
+
+    it("shows why a detach was refused, and offers none on a normal task", async () => {
+      vi.spyOn(api, "detach").mockRejectedValue(new ApiError("La tarea ya ha empezado", 409, false, "already-started"));
+      const { container, findByText } = mount({ ...task, kind: "subtask", parent_task: "P-1" });
+      fireEvent.click(btn(container, "Separar de P-1"));
+      expect(await findByText("La tarea ya ha empezado")).toBeTruthy();
+      cleanup();
+      expect(mount(task).container.textContent).not.toContain("Separar de");
+    });
+
     it("shows the refusal reason", async () => {
       vi.spyOn(api, "makeParentTask").mockRejectedValue(new ApiError("Una subtarea no puede ser tarea padre", 409));
       const { container, findByText } = mount(task);

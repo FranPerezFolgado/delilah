@@ -15,4 +15,8 @@ export const EN: Record<string, string> = {
   Autopiloto: "Autopilot",
   "PR abierta por autopiloto": "PR opened by autopilot",
   "Cargando las tareas": "Loading tasks",
+  "Subtarea de {key}": "Subtask of {key}",
+  "Tarea padre · 0 subtareas": "Parent task · 0 subtasks",
+  "Tarea padre · {merged}/{n} integrada": "Parent task · {merged}/{n} merged",
+  "Tarea padre · {merged}/{n} integradas": "Parent task · {merged}/{n} merged",
 };

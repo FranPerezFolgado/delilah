@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api, type ChangeKind, type PreviewView, type Task } from "../api";
+import { api, taskKind, type ChangeKind, type PreviewView, type Task } from "../api";
 import { t } from "../i18n";
 import { on } from "../live";
 import { openExternal } from "../platform";
@@ -70,7 +70,7 @@ export function ContextPanel(p: ContextPanelProps) {
         <Section title={t("Detalle del chat")}>
           <DetailSwitch />
         </Section>
-        {task && !done && (
+        {task && !done && taskKind(task) !== "parent_task" && (
           <Section title={t("Agente")}>
             <AutopilotControls
               autopilot={task.autopilot}

@@ -1186,3 +1186,15 @@ Spec 023 (Spec B of the rebump); supersedes the "Oficina tab" of #95 (floors sta
 - *Chat detail:* the "Detalle" switch is stored as `delilah.chat-detail`, apart from the other view settings.
 *Known limits:* Detalle hides only tool rows; the Autopilot chip has no step times; "Ver logs" is
 not wired in the terminal pane; parent and subtask tasks keep the legacy header until spec I.
+
+**128. Parent tasks have no agent surface; a never-started subtask can be detached (2026-12-08).**
+Spec 026 (Spec I of the rebump); amends #102, where a task's place in the hierarchy only went one way.
+- *Parent screen:* no agent, phase, Autopilot, saving mode, new Claude session or "reopen phase";
+  the first tab is Subtasks. Ended sessions of a converted task stay readable. The legacy task
+  header is gone: subtasks use the normal one plus "↳ PARENT".
+- *Detach:* only for a subtask that never started, mirroring attach. *Why:* a started branch was
+  cut from the integration branch and its PR targets it; moving it would mean rewriting history.
+- *Jira:* detaching records the sub-ticket as skipped (and attaching clears it), so the next
+  import does not silently undo the detach. *Ruled out:* a new column or table for it.
+- *Ruled out for now:* "N commits behind" per row of the parent's list (a git fetch per subtask).
+

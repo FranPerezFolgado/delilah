@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::task::Task;
 
-/// What a task is in the hierarchy. Existing tasks are `Normal`; the kind only
-/// moves `Normal -> ParentTask` or `Normal -> Subtask`, never back.
+/// What a task is in the hierarchy. Existing tasks are `Normal`; the kind moves
+/// `Normal -> ParentTask`, for good, or `Normal <-> Subtask`: a subtask can only be
+/// detached back while it has never started.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskKind {
@@ -74,6 +75,7 @@ pub enum Refusal {
     LiveSubtasks,
     NoCommits,
     EmptyCommitNotAllowed,
+    NotASubtask,
 }
 
 /// Creating a subtask of `parent` (`None` = the key names no task).
@@ -138,6 +140,17 @@ pub fn check_attach(
         return Err(Refusal::InCheckout);
     }
     same_project(task.project.as_deref(), parent.project.as_deref())
+}
+
+/// Detaching a subtask from its parent task; `started` = it has run before.
+pub fn check_detach(task: &Task, started: bool) -> Result<(), Refusal> {
+    if task.kind != TaskKind::Subtask {
+        return Err(Refusal::NotASubtask);
+    }
+    if started {
+        return Err(Refusal::AlreadyStarted);
+    }
+    Ok(())
 }
 
 /// Starting a subtask needs its parent task's workspace.
@@ -311,6 +324,18 @@ mod tests {
             check_attach(&co, &parent, false, false),
             Err(Refusal::InCheckout)
         );
+    }
+
+    #[test]
+    fn detach_refusals() {
+        let sub = task("P-1", TaskKind::Subtask, Some("app"));
+        assert_eq!(check_detach(&sub, false), Ok(()));
+        assert_eq!(check_detach(&sub, true), Err(Refusal::AlreadyStarted));
+        for kind in [TaskKind::Normal, TaskKind::ParentTask] {
+            let t = task("P-2", kind, Some("app"));
+            assert_eq!(check_detach(&t, false), Err(Refusal::NotASubtask));
+            assert_eq!(check_detach(&t, true), Err(Refusal::NotASubtask));
+        }
     }
 
     #[test]

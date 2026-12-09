@@ -9,4 +9,10 @@ export const EN: Record<string, string> = {
   "Tarea hecha": "Task done",
   "Reabrir en Implementar": "Reopen in Implement",
   "Reabrir en Revisión": "Reopen in Review",
+  "Reabrir tarea": "Reopen task",
+  "ya empezada": "already started",
+  "Solo se puede mover una tarea que no ha empezado": "Only a task that has not started can be moved",
+  "Convertir en tarea padre": "Make parent task",
+  "Adjuntar a tarea padre…": "Attach to parent task…",
+  "Separar de {key}": "Detach from {key}",
 };

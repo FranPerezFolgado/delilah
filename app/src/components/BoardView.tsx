@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Autopilot, SpecPhase, PrSummary, Project, SpecSummary, Task } from "../api";
+import { taskKind, type Autopilot, type SpecPhase, type PrSummary, type Project, type SpecSummary, type SubtaskProgress, type Task } from "../api";
 import { BOARD_COLUMNS, COLUMNS, boardColumnOf, headerPhaseOf } from "../phases";
 import { t, tn } from "../i18n";
 import { relativeTime } from "../time";
@@ -203,15 +203,32 @@ function AutopilotIcon({ autopilot }: { autopilot?: Autopilot | null }) {
   );
 }
 
+/** A parent task's pill: how many of its counted subtasks are merged. */
+function parentText({ merged, counted }: SubtaskProgress): string {
+  if (counted === 0) return t("Tarea padre · 0 subtareas");
+  const vars = { merged, n: counted };
+  return counted === 1 ? t("Tarea padre · {merged}/{n} integrada", vars) : t("Tarea padre · {merged}/{n} integradas", vars);
+}
+
 function Card({
   task, spec, pr, ask, finishedAt, onOpen,
 }: { task: Task; spec?: SpecSummary; pr?: PrSummary; ask?: string; finishedAt?: string; onOpen: (key: string) => void }) {
   const col = boardColumnOf(task, spec);
-  const bars = col !== "backlog" && col !== "done";
+  // A parent task has no agent, so no phases to show.
+  const bars = col !== "backlog" && col !== "done" && taskKind(task) !== "parent_task";
   const open = () => onOpen(task.key);
+  const progress = taskKind(task) === "parent_task" ? task.subtask_progress : undefined;
+  const failed = task.status.type === "failed" || task.status.type === "setup-failed";
+  const parentOf = task.parent_task ? t("Subtarea de {key}", { key: task.parent_task }) : null;
   return (
     <article className="kcard" aria-label={`${task.key} ${task.title}`}>
       <span className="kcard-top">
+        {parentOf && (
+          // Above the card's click overlay so the tooltip shows; a click still opens the task.
+          <span className="kcard-parent-key" role="img" aria-label={parentOf} title={parentOf} onClick={open}>
+            ↳ {task.parent_task!.replace(/^LIBRE-/, "")}
+          </span>
+        )}
         <span className="kcard-key">{task.key}</span>
         <span className="grow" />
         <AutopilotIcon autopilot={task.autopilot} />
@@ -235,7 +252,8 @@ function Card({
       )}
       {col === "done" && finishedAt && <span className="kcard-meta">{relativeTime(finishedAt)}</span>}
       <span className="kcard-foot">
-        <StatusBadge status={task.status} />
+        {progress && <span className="kcard-parent">{parentText(progress)}</span>}
+        {(!progress || failed) && <StatusBadge status={task.status} />}
         {bars && <PhaseBars mini labelInTooltip phase={headerPhaseOf(task, spec) ?? (bars && task.status.type !== "setup-failed" ? { column: col as SpecPhase, step: COLUMNS.findIndex((c) => c.id === col) + 1 } : null)} status={task.status} />}
       </span>
     </article>

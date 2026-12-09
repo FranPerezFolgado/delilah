@@ -314,3 +314,57 @@ it("the edge counts of «N esperan» ignore the project filter, like the banner 
     });
   }
 });
+
+const progress = (merged: number, counted: number) => ({ merged, counted, dropped: 0, ready: counted > 0 && merged === counted });
+const cardOf = (key: string) => screen.getByRole("article", { name: `${key} Title ${key}` });
+
+it("a subtask card names its parent, without the LIBRE- prefix, and still opens", () => {
+  const { onOpen } = setup([
+    task("A-2", { kind: "subtask", parent_task: "LIBRE-12" }),
+    task("A-3", { kind: "subtask", parent_task: "PROJ-7" }),
+  ]);
+  const crumb = within(cardOf("A-2")).getByRole("img", { name: "Subtarea de LIBRE-12" });
+  expect(crumb.textContent).toBe("↳ 12");
+  expect(crumb.getAttribute("title")).toBe("Subtarea de LIBRE-12");
+  expect(within(cardOf("A-3")).getByRole("img", { name: "Subtarea de PROJ-7" }).textContent).toBe("↳ PROJ-7");
+  fireEvent.click(crumb);
+  expect(onOpen).toHaveBeenCalledWith("A-2");
+});
+
+it("a parent card shows merged/counted instead of the plain status", () => {
+  setup([
+    task("A-1", { kind: "parent_task", subtask_progress: progress(1, 3) }),
+    task("A-2", { kind: "parent_task", subtask_progress: progress(1, 1) }),
+    task("A-3", { kind: "parent_task", subtask_progress: progress(0, 0) }),
+  ]);
+  expect(within(cardOf("A-1")).getByText("Tarea padre · 1/3 integradas")).not.toBeNull();
+  expect(within(cardOf("A-1")).queryByText("Trabajando")).toBeNull();
+  expect(within(cardOf("A-2")).getByText("Tarea padre · 1/1 integrada")).not.toBeNull();
+  expect(within(cardOf("A-3")).getByText("Tarea padre · 0 subtareas")).not.toBeNull();
+});
+
+it("a failed parent card keeps its status next to the pill", () => {
+  setup([
+    task("A-1", { kind: "parent_task", subtask_progress: progress(0, 2), status: { type: "failed", reason: "x" } as Task["status"] }),
+    task("A-2", { kind: "parent_task", subtask_progress: progress(0, 2), status: { type: "setup-failed", reason: "x" } as Task["status"] }),
+  ]);
+  for (const key of ["A-1", "A-2"]) {
+    expect(within(cardOf(key)).getByText("Tarea padre · 0/2 integradas")).not.toBeNull();
+    expect(cardOf(key).querySelector(".kcard-foot")!.children.length).toBeGreaterThan(1);
+    expect(cardOf(key).querySelector(".kcard-foot")!.textContent).not.toBe("Tarea padre · 0/2 integradas");
+  }
+});
+
+it("a normal card has no hierarchy marks", () => {
+  setup([task("A-1")]);
+  expect(cardOf("A-1").textContent).not.toContain("↳");
+  expect(cardOf("A-1").textContent).not.toContain("Tarea padre");
+  expect(within(cardOf("A-1")).getByText("Trabajando")).not.toBeNull();
+});
+
+it("a parent card has no phase bars", () => {
+  setup([task("A-1", { kind: "parent_task", subtask_progress: progress(1, 3) }), task("A-2", { kind: "parent_task" }), task("A-3", { kind: "subtask", parent_task: "A-1" })]);
+  expect(cardOf("A-1").querySelector(".bars")).toBeNull();
+  expect(cardOf("A-2").querySelector(".bars")).toBeNull();
+  expect(cardOf("A-3").querySelector(".bars.mini")).not.toBeNull();
+});

@@ -150,6 +150,7 @@ delilah new --parent-task --project signal --title "Checkout revamp"   # a paren
 delilah new --parent LIBRE-1 --title "Cart API"   # a subtask of LIBRE-1 (takes its project)
 delilah make-parent-task LIBRE-4                  # turn a normal task into a parent task
 delilah attach LIBRE-5 --parent LIBRE-4           # make a never-started task a subtask (`attach` alone is the terminal)
+delilah detach LIBRE-5                            # make a never-started subtask a normal task again
 
 delilah ls                 # tasks and their state (subtasks nested under their parent task, with [merged/total])
 delilah attach PROJ-1234   # live terminal of the agent; Ctrl-] detaches
@@ -880,9 +881,19 @@ submodules.)
 - **Archive and delete.** A parent task with live subtasks cannot be archived or deleted, not
   even with force; the message names them. If its PR merges first, it stays Done and the
   Inbox says it was not archived.
-- **Convert.** On a backlog task, "Make parent task" and "Attach to parent task…"; on a
-  started task, the "Parent task" menu in its header converts it (a running task keeps its
-  workspace). Attaching a task that already started is refused (`already-started`).
+- **The parent task screen.** It has no agent, phases or Autopilot. Its first tab is
+  **Subtasks**: how many are merged, the branch, the list, and the actions "New subtask",
+  "Open PR (draft)" and "Mark PR as ready" (disabled until every subtask is merged). The "⋯"
+  menu offers done/reopen, copy branch name, archive and delete.
+- **A subtask's screen** is the normal task screen, with "↳ PARENT" in the header to go to its
+  parent task. Its PR tab says how far it is from the parent branch.
+- **On the board**, a subtask card shows "↳ n" (the parent task) and a parent task card shows
+  "Parent task · N/M merged".
+- **Convert, attach, detach.** On a backlog task, "Make parent task", "Attach to parent task…"
+  and, on a subtask, "Detach from KEY". On a started task, "⋯" › "Make parent task" converts it
+  (a running task keeps its workspace); attach and detach show as disabled, since they only work
+  on a task that never started (`already-started`). A detached subtask goes back to the backlog
+  as a normal task; if it came from Jira, the next import leaves it out until you attach it back.
 - **From Jira.** A ticket's Jira sub-tasks can become subtasks; see [Jira](#jira).
 - **Not supported.** A subtask based on another subtask (stacked PRs) and more than two levels.
 

@@ -20,3 +20,9 @@ it("shows the reopen error and disables the button while busy", () => {
   screen.getByText("falló");
   expect((screen.getByRole("button", { name: "Reabrir fase" }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("has no reopen action without a handler", () => {
+  render(<ReadOnlyBanner />);
+  screen.getByText(/solo lectura/i);
+  expect(screen.queryByRole("button")).toBeNull();
+});

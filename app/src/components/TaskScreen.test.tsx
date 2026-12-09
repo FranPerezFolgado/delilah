@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiError, DEFAULT_PROJECT_SETTINGS, type InboxItem, type Project, type Session, type SpecSummary, type Task, type TaskStatus } from "../api";
-import { OFFICE, sessionFor, sessionTab } from "../editor/session";
+import { endedTab, OFFICE, sessionFor, sessionTab } from "../editor/session";
 import { resetCommands, useCommands } from "../commands";
 import { setLanguage } from "../i18n";
 import { TaskScreen } from "./TaskScreen";
@@ -37,9 +37,10 @@ vi.mock("./ConversationView", async () => {
   return {
     DetailSwitch: () => null,
     // A tool entry as the daemon serves it: its path relative to the workspace.
-    ConversationView: (p: { onOpenFile: (path: string) => void; onOpenTerminal?: () => void }) => (
+    ConversationView: (p: { onOpenFile: (path: string) => void; onOpenTerminal?: () => void; onReopen?: () => void }) => (
       <div data-testid="conversation">
         <button onClick={p.onOpenTerminal}>open-terminal-hook</button>
+        {p.onReopen && <button onClick={p.onReopen}>reopen-hook</button>}
         <ToolCard
           sessionId="s1"
           onOpenFile={p.onOpenFile}
@@ -962,24 +963,116 @@ describe("TaskScreen parent tasks", () => {
   });
 });
 
-describe("TaskScreen parent tasks and subtasks keep their layout until spec I", () => {
-  const open = (t: Task) => {
-    sessionFor(t.key).active = "\0overview";
-    return render(<TaskScreen owner={t.key} task={t} sessions={[]} asks={[]} notices={[]} askPosition="right" onChanged={() => {}} />);
-  };
-  const parent = () => ({ ...task({ type: "running" }), kind: "parent_task" as const, subtask_progress: { merged: 0, counted: 0, dropped: 0, ready: false } });
+describe("TaskScreen parent task and subtask layout", () => {
+  const open = (t: Task, sessions: Session[] = [], extra: Partial<React.ComponentProps<typeof TaskScreen>> = {}) =>
+    render(<TaskScreen owner={t.key} task={t} sessions={sessions} asks={[]} notices={[]} askPosition="right" onChanged={() => {}} {...extra} />);
+  const parent = (over: Partial<Task> = {}): Task => ({ ...task({ type: "running" }), kind: "parent_task", branch: "parent/PROJ-1", subtask_progress: { merged: 0, counted: 1, dropped: 0, ready: false }, ...over });
+  const sess = (id: string, over: Partial<Session> = {}): Session => ({
+    effective_runtime: "pty", runtime_override: null, last_activity_at: null, last_message: null, id, task: "PROJ-1", kind: "claude", label: id, primary: false, closed: false, live: true, read_only: false, conversation: false, state: "waiting", step: null, ...over,
+  });
+  const labels = () => screen.getAllByRole("tab").map((x) => x.textContent);
 
-  it("a parent task has the one-row header and the Oficina tab", () => {
+  beforeEach(() => {
+    openSession.mockClear();
+    const s = sessionFor("PROJ-1");
+    s.active = "\0overview";
+    s.changesOpen = false;
+    s.tabs = [];
+  });
+  afterEach(() => taskPrsApi.mockImplementation(() => new Promise(() => {})));
+
+  it("a parent task with no session has the two-row header, Subtareas and PR, the tree and no agent controls", () => {
     open(parent());
-    expect(document.querySelector(".th-r2")).toBeNull();
+    expect(document.querySelector(".th-r2 [role=tablist]")).not.toBeNull();
+    expect(labels()).toEqual(["Subtareas", "PR"]);
+    expect(document.querySelector(".th-agent")).toBeNull();
     expect(document.querySelector(".phase-btn")).toBeNull();
-    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toContain("Oficina");
+    expect(document.querySelector(".chain")).toBeNull();
+    expect(document.querySelector(".cpanel")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Árbol de archivos" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Autopiloto" })).toBeNull();
+    expect(screen.queryByTestId("taskview")).toBeNull();
   });
 
-  it("a subtask has it too", () => {
-    open({ ...task({ type: "running" }), kind: "subtask", parent_task: "PROJ-0" });
-    expect(document.querySelector(".th-r2")).toBeNull();
-    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toContain("Oficina");
+  it("a parent task opens Cambios as a tab with no session", () => {
+    open(parent());
+    fireEvent.click(screen.getByRole("button", { name: "Abrir cambios" }));
+    expect(labels().map((l) => l?.replace(/\d+$/, ""))).toEqual(["Subtareas", "Cambios", "PR"]);
+  });
+
+  it("keeps the ended sessions of a parent task as tabs, with no session switch", () => {
+    open(parent(), [sess("old", { label: "Old", live: false })]);
+    expect(labels()).toEqual(["Subtareas", "Old", "PR"]);
+    fireEvent.click(screen.getByRole("tab", { name: /^Old/ }));
+    screen.getByText("Sesión terminada: solo lectura");
+    expect(screen.queryByRole("button", { name: "Reabrir fase" })).toBeNull();
+    expect(document.querySelector(".svs")).toBeNull();
+  });
+
+  it("offers no reopen in the chat view of a parent task's ended session", () => {
+    open(parent(), [sess("old", { label: "Old", live: false, effective_runtime: "stream" })]);
+    fireEvent.click(screen.getByRole("tab", { name: /^Old/ }));
+    screen.getByTestId("conversation");
+    expect(screen.queryByRole("button", { name: "reopen-hook" })).toBeNull();
+  });
+
+  it("still offers reopen in the chat view of a normal task's ended session", () => {
+    sessionFor("PROJ-1").active = endedTab("old");
+    open(task({ type: "running" }), [sess("old", { label: "Old", live: false, effective_runtime: "stream" })]);
+    screen.getByRole("button", { name: "reopen-hook" });
+  });
+
+  it("gives the ended terminals of a parent task no permanent tab", () => {
+    open(parent(), [sess("sh", { label: "Sh", kind: "shell", live: false }), sess("old", { label: "Old", live: false })]);
+    expect(labels()).toEqual(["Subtareas", "Old", "PR"]);
+  });
+
+  it("closes the tab of a parent task's terminal that ended on screen", () => {
+    sessionFor("PROJ-1").active = endedTab("sh");
+    open(parent(), [sess("sh", { label: "Sh", kind: "shell", live: false })]);
+    expect(labels()).toEqual(["Subtareas", "Sh", "PR"]);
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar.*Sh|Sh.*Cerrar/ }));
+    expect(labels()).toEqual(["Subtareas", "PR"]);
+  });
+
+  it("starts a terminal on a parent task but never a Claude", async () => {
+    open(parent());
+    fireEvent.click(screen.getByRole("button", { name: "+ Sesión" }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([expect.stringContaining("Terminal")]);
+    act(() => {
+      window.dispatchEvent(new CustomEvent("delilah:new-session", { detail: "claude" }));
+    });
+    await screen.findByText("La tarea padre no tiene agente: solo integra.");
+    expect(openSession).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new CustomEvent("delilah:new-session", { detail: "shell" }));
+    });
+    expect(openSession).toHaveBeenCalledWith("PROJ-1", expect.objectContaining({ kind: "shell" }));
+  });
+
+  it("opens the PR tab from «Abrir PR (borrador)» once the PRs are known", async () => {
+    taskPrsApi.mockResolvedValue({ account: null, problem: null, prs: [] });
+    open(parent());
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir PR (borrador)" }));
+    expect(screen.getByRole("tab", { name: "PR" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it.each([{ type: "failed", reason: "boom" }, { type: "setup-failed", reason: "boom" }] as TaskStatus[])("keeps the recovery controls of a $type parent task", (status) => {
+    open(parent({ status }));
+    expect(screen.getByTestId("taskview")).not.toBeNull();
+    expect(document.querySelector(".subtasks")).not.toBeNull();
+  });
+
+  it("a subtask is laid out like any task: live sessions only, Office in ⋯, plus the crumb", () => {
+    const onOpenTask = vi.fn();
+    open({ ...task({ type: "running" }), kind: "subtask", parent_task: "PROJ-0" }, [sess("a", { primary: true }), sess("old", { label: "Old", live: false })], { onOpenTask });
+    expect(document.querySelector(".th-r2 [role=tablist]")).not.toBeNull();
+    expect(labels()).toEqual(["Tarea", "Claude principal", "PR"]);
+    expect(document.querySelector(".phase-btn")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Subtarea de PROJ-0" }));
+    expect(onOpenTask).toHaveBeenCalledWith("PROJ-0");
+    fireEvent.click(screen.getByRole("button", { name: "Más acciones" }));
+    expect(screen.getByRole("menuitem", { name: "Oficina de la tarea" })).not.toBeNull();
   });
 });
 

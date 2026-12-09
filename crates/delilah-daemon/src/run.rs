@@ -510,6 +510,7 @@ pub(crate) async fn start_run_with(
         }
     };
     app.transition(&key, Event::Start).await?;
+    ensure_same_hierarchy(&app, &key, existing.as_ref()).await?;
 
     let base = plan.as_ref().and_then(|p| p.base.clone());
     let spec = WorkspaceSpec {
@@ -660,6 +661,35 @@ pub(crate) async fn start_run_with(
         .await?
         .expect("task was just created");
     Ok((StatusCode::CREATED, Json(task)))
+}
+
+/// An attach or detach can land while a start is being prepared. Once the task left the
+/// backlog they are refused, so reading it again here is enough: if its kind or parent
+/// task are not the ones the start was planned on, it goes back to the backlog.
+async fn ensure_same_hierarchy(
+    app: &AppState,
+    key: &TaskKey,
+    planned: Option<&Task>,
+) -> Result<(), ApiError> {
+    let now = app
+        .store
+        .get_task(key)
+        .await?
+        .expect("task was just started");
+    let was = planned.map_or((TaskKind::Normal, None), |t| {
+        (t.kind, t.parent_task.as_ref())
+    });
+    if (now.kind, now.parent_task.as_ref()) == was {
+        return Ok(());
+    }
+    let mut restore = planned.cloned();
+    // An attach gave it the parent task's project, which the start may have overwritten.
+    if let (Some(task), Some(parent)) = (&mut restore, &now.parent_task) {
+        task.project = app.store.get_task(parent).await?.and_then(|p| p.project);
+    }
+    let reason = format!("{key} was attached or detached while it was starting: start it again");
+    abort_start(app, key, restore, true, &reason).await?;
+    Err(ApiError::conflict(reason))
 }
 
 /// A refused start rule as the API answers it.
@@ -2701,6 +2731,72 @@ mod tests {
             .unwrap()
             .1
             .branch
+    }
+
+    /// A parent task `PROJ-1` with its branch, and `PROJ-2` as `kind`, in `repo`.
+    async fn family(app: &AppState, repo: &std::path::Path, kind: TaskKind) {
+        git(repo, &["branch", "feature/PROJ-1"]);
+        git(repo, &["init", "-q", "--bare", "../origin.git"]);
+        git(repo, &["remote", "add", "origin", "../origin.git"]);
+        git(repo, &["push", "-q", "origin", "main", "feature/PROJ-1"]);
+        for (key, kind) in [("PROJ-1", TaskKind::ParentTask), ("PROJ-2", kind)] {
+            let mut t = Task::new(TaskKey::new(key), "t", "project");
+            t.kind = kind;
+            t.parent_task = (kind == TaskKind::Subtask).then(|| TaskKey::new("PROJ-1"));
+            t.project = Some("repo".into());
+            app.store.create_task(&t).await.unwrap();
+        }
+        let ws = delilah_git::Workspace {
+            path: repo.to_path_buf(),
+            branch: "feature/PROJ-1".into(),
+            kind: ProjectKind::Repo,
+            submodules: vec![],
+        };
+        app.store
+            .save_workspace(&TaskKey::new("PROJ-1"), repo, &ws)
+            .await
+            .unwrap();
+    }
+
+    /// Starts `PROJ-2` while `change` lands on it, after the start read the task and
+    /// built its plan (a trigger on the start's own backlog update stands for the
+    /// other client).
+    async fn start_while(app: &AppState, change: &str) -> Task {
+        sqlx::query(&format!(
+            "CREATE TRIGGER race AFTER UPDATE OF title ON tasks WHEN NEW.key = 'PROJ-2' \
+             BEGIN UPDATE tasks SET {change} WHERE key = 'PROJ-2'; END"
+        ))
+        .execute(&app.store.pool)
+        .await
+        .unwrap();
+        let mut req = run("PROJ-2");
+        req.project = "repo".into();
+        req.branch = Some("feature/PROJ-2".into());
+        req.in_checkout = Some(false);
+        let err = start_run(State(app.clone()), Json(req)).await.unwrap_err();
+        assert!(err.message().contains("PROJ-2"), "{}", err.message());
+        let key = TaskKey::new("PROJ-2");
+        assert!(app.store.workspace(&key).await.unwrap().is_none());
+        let task = app.store.get_task(&key).await.unwrap().unwrap();
+        assert_eq!(task.status, TaskStatus::Queued);
+        task
+    }
+
+    #[tokio::test]
+    async fn a_start_that_raced_a_detach_goes_back_to_the_backlog() {
+        let (app, repo) = repo_app("exit 1").await;
+        family(&app, &repo, TaskKind::Subtask).await;
+        let task = start_while(&app, "kind = 'normal', parent_task = NULL").await;
+        assert_eq!((task.kind, task.parent_task), (TaskKind::Normal, None));
+    }
+
+    #[tokio::test]
+    async fn a_start_that_raced_an_attach_goes_back_to_the_backlog() {
+        let (app, repo) = repo_app("exit 1").await;
+        family(&app, &repo, TaskKind::Normal).await;
+        let task = start_while(&app, "kind = 'subtask', parent_task = 'PROJ-1'").await;
+        assert_eq!(task.kind, TaskKind::Subtask);
+        assert_eq!(task.project.as_deref(), Some("repo"));
     }
 
     const NAMES_IT: &str =
