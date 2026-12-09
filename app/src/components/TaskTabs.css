@@ -12,6 +12,7 @@
 .ttab-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--tx3); }
 .ttab-dot.run { background: var(--run); }
 .ttab-dot.wait { background: var(--wait); }
+.ttab-dot.pause { background: var(--pause); }
 .ttab-x { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 7px;
   background: transparent; color: var(--tx3); cursor: pointer; }
 .ttab-x:hover { background: var(--hov); color: var(--tx); }

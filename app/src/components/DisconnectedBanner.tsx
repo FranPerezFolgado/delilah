@@ -1,6 +1,6 @@
 import { relativeTime } from "../time";
 import { t } from "../i18n";
-import { Button, Notice } from "./ui";
+import { Button, Notice, StatusDot } from "./ui";
 import "./DisconnectedBanner.css";
 
 export interface DisconnectedBannerProps {
@@ -14,7 +14,7 @@ export interface DisconnectedBannerProps {
 export function DisconnectedBanner({ lastOk, onRetry, onClose }: DisconnectedBannerProps) {
   return (
     <Notice className="dcb" role="alert" onClose={onClose}>
-      <span className="dot dcb-dot" />
+      <StatusDot tone="err" className="dot dcb-dot" />
       <div className="dcb-text">
         <strong>{t("Sin conexión con delilahd · reintentando…")}</strong>
         <span>

@@ -86,7 +86,7 @@ async function openTask(page: Page, title: string) {
   await page.getByRole("button", { name: /^Tareas/ }).click();
   await (await boardCard(page, title)).click();
   // The primary Claude session's tab.
-  await page.getByRole("tab", { name: "Claude principal", exact: true }).click();
+  await page.getByRole("tab", { name: /Claude principal$/ }).click();
 }
 
 test("a chat-mode task shows the chat view, live text grows in a bubble and becomes the final message", async ({
@@ -170,7 +170,7 @@ test("a permission card shows in the chat and the inbox; allow once runs the too
 
   await page.getByRole("button", { name: /^Tareas/ }).click();
   await (await boardCard(page, title)).click();
-  await page.getByRole("tab", { name: "Claude principal", exact: true }).click();
+  await page.getByRole("tab", { name: /Claude principal$/ }).click();
   const conv = page.locator(".conv");
   const card = conv.locator(".ac-chat", { hasText: "ls -la" });
   await expect(card).toBeVisible();

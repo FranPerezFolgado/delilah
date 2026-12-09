@@ -1003,7 +1003,7 @@ describe("TaskScreen parent task and subtask layout", () => {
   it("keeps the ended sessions of a parent task as tabs, with no session switch", () => {
     open(parent(), [sess("old", { label: "Old", live: false })]);
     expect(labels()).toEqual(["Subtareas", "Old", "PR"]);
-    fireEvent.click(screen.getByRole("tab", { name: /^Old/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Old/ }));
     screen.getByText("Sesión terminada: solo lectura");
     expect(screen.queryByRole("button", { name: "Reabrir fase" })).toBeNull();
     expect(document.querySelector(".svs")).toBeNull();
@@ -1011,7 +1011,7 @@ describe("TaskScreen parent task and subtask layout", () => {
 
   it("offers no reopen in the chat view of a parent task's ended session", () => {
     open(parent(), [sess("old", { label: "Old", live: false, effective_runtime: "stream" })]);
-    fireEvent.click(screen.getByRole("tab", { name: /^Old/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Old/ }));
     screen.getByTestId("conversation");
     expect(screen.queryByRole("button", { name: "reopen-hook" })).toBeNull();
   });

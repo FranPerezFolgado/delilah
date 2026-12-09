@@ -241,3 +241,67 @@ describe("JiraView parent task import", () => {
     expect(screen.queryByRole("button", { name: "Crear tarea padre" })).toBeNull();
   });
 });
+
+describe("JiraView not connected and load errors", () => {
+  it("says Jira is not connected above the form, once about the Keychain", async () => {
+    vi.mocked(api.jira).mockResolvedValue({ settings: null });
+    view();
+    const title = await screen.findByText("Jira no está conectado");
+    expect(screen.getByText("Delilah solo lee; el token se guarda en el llavero.")).toBeTruthy();
+    expect(title.compareDocumentPosition(document.querySelector("form")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/Llavero de macOS/)).toBeNull();
+  });
+
+  it("does not say so when editing an existing connection", async () => {
+    view();
+    await screen.findByText("Otra cosa");
+    fireEvent.click(screen.getByRole("button", { name: "Conexión" }));
+    expect(screen.queryByText("Jira no está conectado")).toBeNull();
+  });
+
+  it("announces a failed settings load and retries it", async () => {
+    vi.mocked(api.jira).mockRejectedValueOnce(new Error("boom"));
+    view();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("boom");
+    fireEvent.click(within(alert).getByRole("button", { name: "Reintentar" }));
+    await screen.findByText("Otra cosa");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("announces a failed ticket load and retries it", async () => {
+    vi.mocked(api.jiraIssues).mockRejectedValueOnce(new Error("boom"));
+    view();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("boom");
+    fireEvent.click(within(alert).getByRole("button", { name: "Reintentar" }));
+    await screen.findByText("Otra cosa");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("«Conectar Jira» in the import dialog closes it and shows the connect form", async () => {
+    vi.spyOn(api, "jiraImportPreview").mockResolvedValue({ linked: false, reason: "not-connected" });
+    vi.spyOn(api, "projects").mockResolvedValue([]);
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "Crear tarea padre" }));
+    const connect = await screen.findByRole("button", { name: "Conectar Jira" });
+    vi.mocked(api.jira).mockResolvedValue({ settings: null });
+    fireEvent.click(connect);
+    expect(await screen.findByText("Jira no está conectado")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("JiraView status dots", () => {
+  it("names the row dot only when no text beside it says the status; done is a ring", async () => {
+    vi.mocked(api.jiraIssues).mockResolvedValue([issue({ status: "Hecho", status_category: "done" })]);
+    view();
+    await screen.findAllByText("Reintentos con backoff");
+    const row = document.querySelector(".jv-row")!;
+    const dot = within(row as HTMLElement).getByRole("img", { name: "Hecho" });
+    expect(dot.className).toBe("sdot jdot jdot-done ok");
+    expect(document.querySelector(".jgroup .jdot")!.getAttribute("aria-hidden")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Épica" }));
+    expect(document.querySelector(".jv-row .jdot")!.getAttribute("aria-hidden")).toBe("true");
+  });
+});

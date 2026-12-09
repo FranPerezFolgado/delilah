@@ -61,7 +61,7 @@ html:has(.tp-glass) body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tp-status i {
+.tp-status .sdot {
   width: 7px;
   height: 7px;
   flex: none;
@@ -72,7 +72,7 @@ html:has(.tp-glass) body {
 .tp-status.off {
   color: var(--err-tx);
 }
-.tp-status.off i {
+.tp-status.off .sdot {
   background: var(--err);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--err) 25%, transparent);
 }

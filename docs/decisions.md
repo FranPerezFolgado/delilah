@@ -1198,3 +1198,10 @@ Spec 026 (Spec I of the rebump); amends #102, where a task's place in the hierar
   import does not silently undo the detach. *Ruled out:* a new column or table for it.
 - *Ruled out for now:* "N commits behind" per row of the parent's list (a git fetch per subtask).
 
+**129. A state is a shape and a name, not only a colour (2026-12-08, spec 027).**
+Spec J of the rebump. One `StatusDot` (`components/ui/`) holds the shapes: diamond for error,
+square for paused, ring for done or passed, a filled circle otherwise; colours and sizes stay.
+A dot that is the only carrier of a state has an accessible name; a control with its own name
+(sidebar rows) includes the state in it. "Connecting" is derived from "no answer yet", so the
+connection keeps two states and nothing is disabled while connecting.
+*Ruled out:* icons or text next to every dot (changes the current look); a third connection state.

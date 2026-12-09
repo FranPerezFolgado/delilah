@@ -14,6 +14,8 @@ interface Props {
   onClose: () => void;
   /** After a successful import, so the caller can refresh. */
   onDone?: (result: JiraImportResult) => void;
+  /** Goes to the connect form; offered when Jira is not connected. */
+  onConnectJira?: () => void;
 }
 
 type Linked = Extract<JiraImportPreview, { linked: true }>;
@@ -24,7 +26,7 @@ const canTick = (r: JiraImportRow) => r.action === "create" || r.action === "att
 
 /** Imports a Jira ticket's sub-tasks as Delilah tasks, creating the parent task first.
  *  Rows come from the preview with their default ticks; the project is required. */
-export function JiraImportDialog({ issueKey, mode = "create", onClose, onDone }: Props) {
+export function JiraImportDialog({ issueKey, mode = "create", onClose, onDone, onConnectJira }: Props) {
   const [preview, setPreview] = useState<JiraImportPreview | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState("");
@@ -110,6 +112,7 @@ export function JiraImportDialog({ issueKey, mode = "create", onClose, onDone }:
   const visible = (linked?.subtasks ?? []).filter((r) => mode !== "add" || (canTick(r) && !isSkipped(r)));
   const skippedRows = (linked?.subtasks ?? []).filter((r) => canTick(r) && isSkipped(r));
   const unreachable = preview && !preview.linked && preview.reason === "unreachable";
+  const notConnected = preview && !preview.linked && preview.reason === "not-connected";
 
   const footer = result ? (
     <button type="button" className="btn btn-p" onClick={onClose}>{t("Cerrar")}</button>
@@ -118,6 +121,8 @@ export function JiraImportDialog({ issueKey, mode = "create", onClose, onDone }:
       <button type="button" className="btn" onClick={onClose}>{t("Cancelar")}</button>
       {unreachable || (!preview && error) ? (
         <button type="button" className="btn btn-p" onClick={load}>{t("Reintentar")}</button>
+      ) : notConnected && onConnectJira ? (
+        <button type="button" className="btn btn-p" onClick={() => { onClose(); onConnectJira(); }}>{t("Conectar Jira")}</button>
       ) : (
         <button type="button" className="btn btn-p" disabled={!linked || !!refused || needsProject} onClick={() => linked && submit(linked)}>
           {mode === "add" ? t("Añadir") : t("Crear")}

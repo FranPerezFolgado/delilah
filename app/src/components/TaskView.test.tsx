@@ -387,3 +387,13 @@ describe("closable notices", () => {
     expect(container.querySelectorAll(".tv-notice")).toHaveLength(1);
   });
 });
+
+describe("TaskView session dots", () => {
+  it("names each session's state", () => {
+    const { getByRole } = show(running, {
+      sessions: [session({ id: "a", state: "paused" }), session({ id: "b", live: false })],
+    });
+    expect(getByRole("img", { name: "Paused" }).className).toContain("tv-dot-pause");
+    expect(getByRole("img", { name: "Ended" }).className).toContain("sdot");
+  });
+});

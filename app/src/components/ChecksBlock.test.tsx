@@ -26,8 +26,17 @@ describe("ChecksBlock", () => {
     const { getAllByRole } = render(<ChecksBlock checks={[ck("a", "failure"), ck("b", "success")]} onRerun={vi.fn()} />);
     const [a, b] = getAllByRole("listitem");
     expect(a.textContent).toContain("failed");
-    expect(a.querySelector("[data-ci='failure']")).not.toBeNull();
+    expect(a.querySelector(".pr-ci-failure.sdot.err")).not.toBeNull();
     expect(b.textContent).toContain("passed");
+  });
+
+  it("names each check's dot and shapes it by outcome", () => {
+    const { getAllByRole } = render(
+      <ChecksBlock checks={[ck("a", "failure"), ck("b", "success"), ck("c", "pending"), ck("d", "neutral")]} onRerun={vi.fn()} />,
+    );
+    const dots = getAllByRole("img");
+    expect(dots.map((d) => d.getAttribute("aria-label"))).toEqual(["failed", "passed", "in progress", "skipped"]);
+    expect(["err", "ok", "run", "neutral"].every((tone, i) => dots[i].classList.contains(tone))).toBe(true);
   });
 
   it("shows the detail and links the name", () => {

@@ -86,6 +86,10 @@ const ALLOW: Record<string, { "font-size"?: number[]; "border-radius"?: number[]
   ".cnt": { "font-size": [11], "border-radius": [9] }, // count bubble
   ".bars i": { "border-radius": [2] }, // phase bar segment
   ".dot": { "border-radius": [4] }, // status dot
+  "span.sdot.err": { "border-radius": [1] }, // diamond = error (spec 027)
+  "span.sdot.pause": { "border-radius": [1] }, // square = paused
+  ".badge.err::before": { "border-radius": [1] },
+  ".badge.pause::before": { "border-radius": [1] },
   ".toggle": { "border-radius": [8] }, // toggle (font-size is 13.5 = base)
   ".toggle .sw": { "border-radius": [7] }, // toggle switch track
   ".toggle .sw::after": { "border-radius": [5] }, // toggle knob

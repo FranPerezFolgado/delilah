@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { PrCheck } from "../api";
 import { openExternal } from "../platform";
 import { t, tn } from "../i18n";
-import { Button } from "./ui";
+import { Button, StatusDot } from "./ui";
+import { ciTone } from "../vocab";
 
 const CHECK_STATE: Record<PrCheck["outcome"], string> = {
   pending: "en curso",
@@ -81,7 +82,7 @@ export function ChecksBlock({
           const extra = checkTime(c) ?? c.detail;
           return (
             <li key={c.name}>
-              <span className={`pr-dot pr-ci-${c.outcome}`} data-ci={c.outcome} />
+              <StatusDot tone={ciTone(c.outcome)} label={t(CHECK_STATE[c.outcome])} className={`pr-dot pr-ci-${c.outcome}`} />
               {c.url ? (
                 <a
                   href={c.url}

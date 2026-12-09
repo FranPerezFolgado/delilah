@@ -140,7 +140,14 @@ export function BoardView({
               )}
             </div>
           )}
-          {(projects.length > 0 || tasks.length > 0) && (
+          {projects.length > 0 && tasks.length === 0 && (
+            <div className="empty">
+              <span>{t("Aún no hay tareas")}</span>
+              <Button variant="secondary" size={28} onClick={onNewTask}>{t("Nueva tarea")}</Button>
+              <Button variant="secondary" size={28} onClick={onConnectJira}>{t("Traer de Jira")}</Button>
+            </div>
+          )}
+          {tasks.length > 0 && (
         <div className="board-wrap">
         <div className="board" ref={boardRef} onScroll={measure}>
           {BOARD_COLUMNS.map((col) => {

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { DEFAULT_PROJECT_SETTINGS } from "./api";
 import { setLanguage } from "./i18n";
 
-const mocked = vi.hoisted(() => ({ tasks: [] as unknown[], projects: [] as unknown[], deleteTask: vi.fn() }));
+const mocked = vi.hoisted(() => ({ tasks: [] as unknown[], projects: [] as unknown[], deleteTask: vi.fn(), taskFetches: 0 }));
 const conn = vi.hoisted(() => ({ status: "up" as "up" | "down", lastOk: null as number | null, retry: () => {} }));
 vi.mock("./connection", () => ({ useConnection: () => conn }));
 vi.mock("./live", () => ({ connect: (cb?: (c: boolean) => void) => { cb?.(false); return () => {}; }, on: () => () => {} }));
@@ -21,7 +21,7 @@ vi.mock("./api", async (orig) => {
     onRequestResult: () => () => {},
     api: {
       ...real.api,
-      tasks: () => Promise.resolve(mocked.tasks),
+      tasks: () => { mocked.taskFetches++; return Promise.resolve(mocked.tasks); },
       deleteTask: mocked.deleteTask,
       projects: () => Promise.resolve(mocked.projects),
       sessions: empty,
@@ -41,6 +41,8 @@ beforeEach(() => {
   setLanguage("es");
   localStorage.clear();
   conn.status = "up";
+  conn.lastOk = null;
+  conn.retry = () => {};
   mocked.tasks = [];
   mocked.projects = [];
   mocked.deleteTask.mockReset();
@@ -131,6 +133,35 @@ describe("App shell", () => {
     await act(async () => {});
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(inactive()).toBe(true);
+  });
+
+  it("fetches the data again when the daemon comes back", async () => {
+    conn.status = "down";
+    const { rerender } = render(<App />);
+    await act(async () => {});
+    const before = mocked.taskFetches;
+    conn.status = "up";
+    rerender(<App />);
+    await act(async () => {});
+    expect(mocked.taskFetches).toBe(before + 1);
+    rerender(<App />);
+    await act(async () => {});
+    expect(mocked.taskFetches).toBe(before + 1);
+  });
+
+  it("the status bar says «Conectando…» until the first answer, without disabling anything", async () => {
+    await mount();
+    expect(screen.getByText("Conectando…")).toBeTruthy();
+    expect(document.querySelector(".shell-content")!.hasAttribute("inert")).toBe(false);
+  });
+
+  it("the status bar can still retry once the banner is closed", async () => {
+    conn.status = "down";
+    conn.retry = vi.fn();
+    await mount();
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Cerrar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(conn.retry).toHaveBeenCalled();
   });
 
   it("is not greyed when connected", async () => {

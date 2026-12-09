@@ -182,6 +182,13 @@ describe("Sidebar project and task rows", () => {
     expect(getByRole("button", { name: "Sin proyecto" })).toBeTruthy();
   });
 
+  it("says the states of the folded «Sin proyecto» group in its name", () => {
+    const orphan = { ...task("PROJ-5", { type: "running" }), project: null };
+    const { getByRole } = setup([orphan]);
+    fireEvent.click(getByRole("button", { name: "Sin proyecto" }));
+    expect(getByRole("button", { name: /^Sin proyecto · / })).toBeTruthy();
+  });
+
   it("asks Claude about the project from its hover action", () => {
     const onAsk = vi.fn();
     const { getByLabelText } = setup([], [], { onAsk });
@@ -346,7 +353,7 @@ describe("Sidebar ideas", () => {
 
   it("opens the project's ideas, only the ideas and in list order", () => {
     const { getByRole, onOpenIdeas } = setup([], [idea("a"), ro, idea("b"), idea("c")]);
-    fireEvent.click(getByRole("button", { name: "Ideas de web (3)" }));
+    fireEvent.click(getByRole("button", { name: "Ideas de web (3) · Te espera" }));
     expect(onOpenIdeas).toHaveBeenCalledTimes(1);
     expect(onOpenIdeas).toHaveBeenCalledWith("@web", [idea("a"), idea("b"), idea("c")]);
   });
@@ -576,5 +583,65 @@ describe("Sidebar single-line titles", () => {
     const { container } = setup([parent], [ro]);
     expect(container.querySelector(".sb-row .sb-lock")).not.toBeNull();
     expect(container.querySelector(".sb-taskrow .sb-count")!.textContent).toBe("1/2");
+  });
+});
+
+describe("Sidebar status without colour", () => {
+  const session = (over: Partial<Session> = {}): Session => ({
+    effective_runtime: "pty", runtime_override: null, last_activity_at: null, last_message: null, id: "s1", task: "@web", kind: "claude", label: "Claude", primary: true, closed: false, live: true, read_only: false,
+    state: "waiting", conversation: false, step: null, ...over,
+  });
+  const pr = { task: "PROJ-1", number: 1, state: "open" as const, draft: false, ci: "failure" as const, review_decision: null, count: 1 };
+
+  it("names a task row with its key, title and status", () => {
+    const { getByRole } = setup([task("PROJ-1", { type: "failed", reason: "x" })]);
+    const row = getByRole("button", { name: "PROJ-1 · PROJ-1 · Error" });
+    expect(row.querySelector(".sdot.sb-dot.err")).not.toBeNull();
+  });
+
+  it("adds the PR badge's label to the row name", () => {
+    const { getByRole } = setup([task("PROJ-1", { type: "running" })], [], { prs: [pr] });
+    expect(getByRole("button", { name: "PROJ-1 · PROJ-1 · Trabajando · Abierta · CI fallido" })).toBeTruthy();
+  });
+
+  it("names session dots", () => {
+    const { getByRole } = setup([], [session()]);
+    expect(getByRole("img", { name: "Te espera" }).className).toContain("sb-dot");
+  });
+
+  it("names the folded summary dots and says the states in the project header", () => {
+    const { getByRole } = setup([task("PROJ-1", { type: "running" }), task("PROJ-2", { type: "failed", reason: "x" })]);
+    fireEvent.click(getByRole("button", { name: "Plegar web" }));
+    const head = getByRole("button", { name: "web · Trabajando, Error" });
+    expect(within(head).getByTitle("Trabajando").className).toContain("sdot");
+    expect(within(head).getByTitle("Error").className).toContain("err");
+  });
+
+  it("says a waiting session in the folded project header", () => {
+    const { getByRole } = setup([], [session()]);
+    fireEvent.click(getByRole("button", { name: "Plegar web" }));
+    expect(getByRole("button", { name: "web · Te espera" })).toBeTruthy();
+  });
+
+  it("says in the ideas row that an idea waits", () => {
+    const { getByRole } = setup([], [session({ conversation: true })]);
+    expect(getByRole("button", { name: "Ideas de web (1) · Te espera" })).toBeTruthy();
+  });
+});
+
+describe("Sidebar empty project", () => {
+  it("says «Sin tareas» when the project has nothing", () => {
+    const { getByText } = setup([]);
+    expect(getByText("Sin tareas")).toBeTruthy();
+  });
+
+  it.each([
+    ["an active task", [task("PROJ-1", { type: "running" })], []],
+    ["a backlog task", [task("PROJ-1", { type: "queued" })], []],
+    ["a done task", [task("PROJ-1", { type: "done" })], []],
+    ["a session", [], [{ id: "s1", task: "@web", label: "Claude", live: true, state: "working", conversation: false } as Session]],
+  ])("does not with %s", (_, tasks, sessions) => {
+    const { queryByText } = setup(tasks as Task[], sessions as Session[]);
+    expect(queryByText("Sin tareas")).toBeNull();
   });
 });
