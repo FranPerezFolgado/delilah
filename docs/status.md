@@ -6,7 +6,7 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 
 ## Built
 
-**Empty states, errors and accessibility** (spec `027-rebump-states-a11y`, Spec J of the 2026-12 rebump; decision [#128](decisions.md)): status dots say the state by shape too (diamond error, square paused, ring done) and have an accessible name; "Conectando…" until the daemon first answers, "Reintentar" in the status bar and a re-fetch on reconnect; empty states for a board without tasks and a project without anything in the sidebar; Jira not connected says so and the import dialog leads to connecting. Usage: [usage.md](usage.md).
+**Empty states, errors and accessibility** (spec `027-rebump-states-a11y`, Spec J of the 2026-12 rebump; decision [#129](decisions.md)): status dots say the state by shape too (diamond error, square paused, ring done) and have an accessible name; "Conectando…" until the daemon first answers, "Reintentar" in the status bar and a re-fetch on reconnect; empty states for a board without tasks and a project without anything in the sidebar; Jira not connected says so and the import dialog leads to connecting. Usage: [usage.md](usage.md).
 
 **Review and merge (spec 025, decision [#126](decisions.md)):** line comments on the diff with a review bar that sends them to the agent (`pr_api/review.rs`); a checks block with summary, omitted count and per-check "Reintentar" (`pr_api/checks.rs`); "Merge when green", a Delilah watcher armed by a person (`pr_api/armed.rs`, column `merge_when_green`, migration 0028), pinned to the head and account at arm time; `merge_now` shared with the manual merge.
 
@@ -170,11 +170,14 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
   - Keyboard triage (J/K, arrows, Enter, Esc); `A`/`D` only arm, ⌘↵ confirms and a 5 s cancel window runs before anything is sent; "Permitir siempre" shows its rule or is disabled with the reason; "Resuelto" row and focus on the next item.
   - Board: columns of at least 164 px, edge indicators with the waiting count, one banner, "N esperan" chip. Sidebar: attention first and "Ver las N tareas…". Status bar folds at 860 px and keeps Logs and "Ajustes".
 
+- **Parent tasks and subtasks on the new design (spec 026):** the parent task screen with a Subtasks tab and no agent controls, "↳ PARENT" in a subtask's header, hierarchy on board cards, "N commits behind" in a subtask's PR tab, and convert/attach/detach (`delilah detach`).
+
 ## Pending and known problems
+
+- **Parent tasks (spec 026), known limits:** the parent's subtask list does not show "N commits behind" per row; a started subtask cannot be detached.
 
 - **Task screen (spec 023), known limits:**
   - "Detalle" hides only tool rows; the Autopilot chip shows no step times; "Ver logs" is not wired in `TerminalPane`.
-  - Parent and subtask tasks keep the legacy header (Autopilot and saving in the header and panel) until spec I.
   - No e2e for 8 sessions or Dividir at 360 px (needs real sessions); `TaskScreen.tsx` is about 1080 lines and `ContextPanel` hosts the preview hooks.
   - "Eliminar tarea…" has no separator before it (the `ui/Menu` has none); the Dividir disabled reason wording differs from the spec.
 - **Review and merge (spec 025), known limits:**

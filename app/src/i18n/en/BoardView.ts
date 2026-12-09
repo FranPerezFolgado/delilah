@@ -17,4 +17,8 @@ export const EN: Record<string, string> = {
   "Cargando las tareas": "Loading tasks",
   "Aún no hay tareas": "No tasks yet",
   "Traer de Jira": "Bring from Jira",
+  "Subtarea de {key}": "Subtask of {key}",
+  "Tarea padre · 0 subtareas": "Parent task · 0 subtasks",
+  "Tarea padre · {merged}/{n} integrada": "Parent task · {merged}/{n} merged",
+  "Tarea padre · {merged}/{n} integradas": "Parent task · {merged}/{n} merged",
 };

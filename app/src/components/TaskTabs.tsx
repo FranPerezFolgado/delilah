@@ -32,6 +32,8 @@ export interface TaskTabsProps {
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onNewSession: (kind: "claude" | "terminal") => void;
+  /** False for a task with no agent (a parent task): «+ Sesión» offers no Claude. */
+  claude?: boolean;
 }
 
 /** Ids of the tabs that are not fully inside the scroll box. */
@@ -46,7 +48,7 @@ export function hiddenTabs(box: HTMLElement): string[] {
   return out;
 }
 
-export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession }: TaskTabsProps) {
+export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession, claude = true }: TaskTabsProps) {
   const box = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState<string[]>([]);
 
@@ -138,7 +140,7 @@ export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession }: Task
             </button>
           )}
           items={[
-            { label: t("Claude"), shortcut: keyOf("new-claude"), onSelect: () => onNewSession("claude") },
+            ...(claude ? [{ label: t("Claude"), shortcut: keyOf("new-claude"), onSelect: () => onNewSession("claude") }] : []),
             { label: t("Terminal"), shortcut: keyOf("new-terminal"), onSelect: () => onNewSession("terminal") },
           ]}
         />

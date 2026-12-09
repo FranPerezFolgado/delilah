@@ -15,7 +15,10 @@ use crate::archive::{
     stop_sessions,
 };
 use crate::events::Topic;
-use crate::inbox::{KIND_PARENT_TASK_LIVE, KIND_PARENT_TASK_READY};
+use crate::inbox::KIND_PARENT_TASK_LIVE;
+#[cfg(test)]
+use crate::inbox::KIND_PARENT_TASK_READY;
+pub(super) use crate::integration::parent_ready;
 use crate::pr_types::PrState;
 use crate::state::AppState;
 use crate::store::StoreError;
@@ -164,56 +167,6 @@ pub(super) async fn on_subtask_merged(app: &AppState, task: &Task, changed: bool
     if let Some(parent) = &task.parent_task {
         parent_ready(app, parent).await;
     }
-}
-
-/// Tells once that every subtask of the parent task merged while its PR is still a
-/// draft: the PR can go. Deduplicated by the parent task and the PR.
-pub(super) async fn parent_ready(app: &AppState, parent: &TaskKey) {
-    let ready = match crate::integration::progress(&app.store, parent).await {
-        Ok(p) => p.ready,
-        Err(e) => {
-            tracing::warn!(task = %parent, "parent task progress: {e}");
-            return;
-        }
-    };
-    if !ready {
-        return;
-    }
-    let rows = app.store.prs_of(parent).await.unwrap_or_default();
-    for row in rows.iter().filter(|r| {
-        r.snapshot
-            .as_ref()
-            .is_some_and(|s| s.state == PrState::Open && s.draft)
-    }) {
-        let text = app.lang().pick(
-            "Todas las subtareas están mergeadas: la PR de la tarea madre puede salir",
-            "Every subtask is merged: the parent task's PR can go",
-        );
-        let new = notice_for(app, parent, format!("pr {}", row.url), text.to_string()).await;
-        if matches!(new, Ok(true)) {
-            app.emit(Topic::Inbox);
-        }
-    }
-}
-
-async fn notice_for(
-    app: &AppState,
-    key: &TaskKey,
-    cause: String,
-    text: String,
-) -> Result<bool, StoreError> {
-    app.store
-        .insert_task_notice(
-            key,
-            &NewNotice {
-                repo: ".".into(),
-                kind: KIND_PARENT_TASK_READY.into(),
-                cause,
-                text,
-                detail: None,
-            },
-        )
-        .await
 }
 
 /// The head to check per repo of the workspace (`labels`, see `Workspace::pr_repos`): that

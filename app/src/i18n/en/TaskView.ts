@@ -9,6 +9,8 @@ export const EN: Record<string, string> = {
   "Eliminar tarea": "Delete task",
   "«{title}» se elimina para siempre: se detiene su agente y se libera su workspace (la rama se queda).":
     "«{title}» is deleted for good: its agent is stopped and its workspace released (the branch stays).",
+  "«{title}» se elimina para siempre y se libera su workspace (la rama se queda).":
+    "«{title}» is deleted for good and its workspace released (the branch stays).",
   "{key} marcada como hecha": "{key} marked as done",
   Deshacer: "Undo",
   "No se pudo deshacer: el workspace ya no está.": "Could not undo: the workspace is gone.",

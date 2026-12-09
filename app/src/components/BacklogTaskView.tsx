@@ -165,6 +165,12 @@ export function BacklogTaskView({ task, projects, onChanged, onOpen }: Props) {
     });
   };
 
+  const detach = () =>
+    guard(async () => {
+      await api.detach(task.key);
+      onChanged();
+    });
+
   const remove = () =>
     guard(async () => {
       await api.deleteTask(task.key);
@@ -244,6 +250,9 @@ export function BacklogTaskView({ task, projects, onChanged, onOpen }: Props) {
               <Button variant="secondary" disabled={locked} onClick={makeParent}>{t("Hacer tarea padre")}</Button>
               <Button variant="secondary" disabled={locked} onClick={() => setAttaching(true)}>{t("Adjuntar a tarea padre…")}</Button>
             </>
+          )}
+          {taskKind(task) === "subtask" && task.parent_task && (
+            <Button variant="secondary" disabled={locked} onClick={detach}>{t("Separar de {key}", { key: task.parent_task })}</Button>
           )}
           <Button variant="danger" className="bt-delete" disabled={locked} onClick={() => setDeleting(true)}>
             {t("Eliminar…")}

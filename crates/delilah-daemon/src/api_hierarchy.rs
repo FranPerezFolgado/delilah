@@ -1,5 +1,7 @@
 //! HTTP handlers for parent tasks and subtasks.
 
+use std::collections::HashSet;
+
 use axum::Json;
 use axum::extract::{Path, State};
 use delilah_core::TaskKey;
@@ -7,6 +9,7 @@ use delilah_core::hierarchy::TaskKind;
 use serde::Serialize;
 
 use crate::api::ApiError;
+use crate::branching::is_free;
 use crate::integration::{self, SubtaskPr};
 use crate::pr_types::PrState;
 use crate::state::AppState;
@@ -104,6 +107,26 @@ async fn known(app: &AppState, key: &str) -> Result<delilah_core::Task, ApiError
         .ok_or_else(|| ApiError::not_found(format!("no task {key}")))
 }
 
+/// [`known`] inside a transaction.
+async fn known_tx(
+    tx: &mut sqlx::SqliteConnection,
+    key: &str,
+) -> Result<delilah_core::Task, ApiError> {
+    let key = TaskKey::new(key);
+    crate::store::task_tx(tx, &key)
+        .await?
+        .ok_or_else(|| ApiError::not_found(format!("no task {key}")))
+}
+
+/// Whether the task left the backlog or has a workspace.
+async fn started_tx(
+    tx: &mut sqlx::SqliteConnection,
+    task: &delilah_core::Task,
+) -> Result<bool, ApiError> {
+    Ok(task.status != delilah_core::TaskStatus::Queued
+        || crate::store::has_workspace_tx(tx, &task.key).await?)
+}
+
 /// `POST /api/v1/tasks/{key}/make-parent-task`: turns a normal task into a parent task.
 /// A running task keeps its workspace; its agent settings are turned off and no agent starts.
 pub async fn make_parent_task(
@@ -145,32 +168,71 @@ pub async fn attach(
     Json(body): Json<AttachBody>,
 ) -> Result<Json<delilah_core::Task>, ApiError> {
     use delilah_core::hierarchy::Refusal;
-    let task = known(&app, &key).await?;
     let parent_key = TaskKey::new(&body.parent_task);
-    let parent = app.store.get_task(&parent_key).await?;
     let refused = |r: Refusal| {
         let detail = serde_json::json!({ "key": parent_key.as_str() });
         ApiError::refused(app.lang(), r, detail)
     };
-    let Some(parent) = parent else {
+    // Checked under the write lock: a start that got there first is seen.
+    let mut tx = app.store.begin_immediate().await?;
+    let task = known_tx(&mut tx, &key).await?;
+    let Some(parent) = crate::store::task_tx(&mut *tx, &parent_key).await? else {
         return Err(refused(Refusal::NotAParentTask));
     };
-    let archived = parent.status.is_terminal() && app.store.workspace(&parent.key).await?.is_none();
-    let started = task.status != delilah_core::TaskStatus::Queued
-        || app.store.workspace(&task.key).await?.is_some();
+    let archived = parent.status.is_terminal()
+        && !crate::store::has_workspace_tx(&mut *tx, &parent.key).await?;
+    let started = started_tx(&mut tx, &task).await?;
     delilah_core::hierarchy::check_attach(&task, &parent, archived, started).map_err(refused)?;
-    // A subtask takes its parent task's project.
+    // A subtask takes its parent task's project; attaching it also forgets that the
+    // import was told to skip it.
     sqlx::query("UPDATE tasks SET project = ? WHERE key = ?")
         .bind(parent.project.as_deref())
         .bind(task.key.as_str())
-        .execute(&app.store.pool)
+        .execute(&mut *tx)
         .await
         .map_err(|e| ApiError::internal(e.to_string()))?;
-    let updated = app
-        .store
-        .set_kind(&task.key, TaskKind::Subtask, Some(&parent.key))
-        .await?;
+    crate::store::set_kind_tx(&mut *tx, &task.key, TaskKind::Subtask, Some(&parent.key)).await?;
+    let unskip = HashSet::from([task.key.to_string()]);
+    crate::store::remove_jira_skips(&mut tx, &parent.key, &unskip).await?;
+    tx.commit()
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?;
+    let updated = known(&app, &key).await?;
     app.emit(crate::events::Topic::Tasks);
+    Ok(Json(updated))
+}
+
+/// `POST /api/v1/tasks/{key}/detach`: makes a never-started subtask a normal task of the
+/// same project. A Jira sub-ticket of a Jira parent task is remembered as skipped, so the
+/// next import does not attach it again.
+pub async fn detach(
+    State(app): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<delilah_core::Task>, ApiError> {
+    let mut tx = app.store.begin_immediate().await?;
+    let task = known_tx(&mut tx, &key).await?;
+    let started = started_tx(&mut tx, &task).await?;
+    delilah_core::hierarchy::check_detach(&task, started).map_err(|r| {
+        let detail = serde_json::json!({ "key": task.parent_task.as_ref().map(TaskKey::as_str) });
+        ApiError::refused(app.lang(), r, detail)
+    })?;
+    crate::store::set_kind_tx(&mut *tx, &task.key, TaskKind::Normal, None).await?;
+    if let Some(parent) = &task.parent_task
+        && !is_free(parent)
+        && !is_free(&task.key)
+    {
+        let skip = HashSet::from([task.key.to_string()]);
+        crate::store::add_jira_skips(&mut tx, parent, &skip).await?;
+    }
+    tx.commit()
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?;
+    let updated = known(&app, &key).await?;
+    app.emit(crate::events::Topic::Tasks);
+    // It may have been the last subtask still to merge.
+    if let Some(parent) = &task.parent_task {
+        integration::parent_ready(&app, parent).await;
+    }
     Ok(Json(updated))
 }
 
@@ -183,7 +245,12 @@ mod tests {
     use serde_json::{Value, json};
     use tower::ServiceExt;
 
+    use delilah_core::hierarchy::TaskKind;
+    use delilah_core::{Task, TaskKey};
+
     use crate::api::router;
+    use crate::events::Topic;
+    use crate::pr_types::PrState;
     use crate::state::AppState;
     use crate::store::Store;
 
@@ -643,5 +710,301 @@ mod tests {
             (StatusCode::CONFLICT, Some("parent-task-archived")),
             "{b}"
         );
+    }
+
+    /// A task stored with a given (Jira or free) key, in project `web`.
+    async fn stored(state: &AppState, key: &str, kind: TaskKind, parent: Option<&str>) {
+        let mut t = Task::new(TaskKey::new(key), "t", "project");
+        t.kind = kind;
+        t.parent_task = parent.map(TaskKey::new);
+        t.project = Some("web".into());
+        state.store.create_task(&t).await.unwrap();
+    }
+
+    async fn skips(state: &AppState, parent: &str) -> Vec<String> {
+        state
+            .store
+            .jira_skips_of(&TaskKey::new(parent))
+            .await
+            .unwrap()
+    }
+
+    fn topics(rx: &mut tokio::sync::broadcast::Receiver<Topic>) -> Vec<Topic> {
+        std::iter::from_fn(|| rx.try_recv().ok()).collect()
+    }
+
+    #[tokio::test]
+    async fn detach_makes_a_never_started_subtask_a_normal_task_and_attach_clears_the_skip() {
+        let (app, state) = app().await;
+        stored(&state, "PROJ-1", TaskKind::ParentTask, None).await;
+        stored(&state, "PROJ-2", TaskKind::Subtask, Some("PROJ-1")).await;
+        let mut rx = state.events.subscribe();
+
+        let (s, t) = post(&app, "PROJ-2", "detach", None).await;
+        assert_eq!(s, StatusCode::OK, "{t}");
+        // A normal task is serialised without `kind`.
+        assert!(t["kind"].is_null(), "{t}");
+        assert!(t["parent_task"].is_null(), "{t}");
+        assert_eq!(t["project"], "web");
+        assert_eq!(t["status"]["type"], "queued");
+        assert_eq!(skips(&state, "PROJ-1").await, ["PROJ-2"]);
+        assert!(topics(&mut rx).contains(&Topic::Tasks));
+
+        let body = Some(json!({"parent_task": "PROJ-1"}));
+        let (s, t) = post(&app, "PROJ-2", "attach", body).await;
+        assert_eq!(s, StatusCode::OK, "{t}");
+        assert_eq!(t["parent_task"], "PROJ-1");
+        assert!(skips(&state, "PROJ-1").await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn detach_records_no_skip_without_a_jira_ticket_on_both_sides() {
+        let (app, state) = app().await;
+        stored(&state, "LIBRE-1", TaskKind::ParentTask, None).await;
+        stored(&state, "PROJ-2", TaskKind::Subtask, Some("LIBRE-1")).await;
+        stored(&state, "PROJ-1", TaskKind::ParentTask, None).await;
+        stored(&state, "LIBRE-2", TaskKind::Subtask, Some("PROJ-1")).await;
+        for k in ["PROJ-2", "LIBRE-2"] {
+            let (s, t) = post(&app, k, "detach", None).await;
+            assert_eq!(s, StatusCode::OK, "{t}");
+        }
+        assert!(skips(&state, "LIBRE-1").await.is_empty());
+        assert!(skips(&state, "PROJ-1").await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn detach_is_refused_with_the_contract_reason() {
+        let (app, state) = app().await;
+        stored(&state, "PROJ-1", TaskKind::ParentTask, None).await;
+        stored(&state, "PROJ-2", TaskKind::Subtask, Some("PROJ-1")).await;
+        stored(&state, "PROJ-3", TaskKind::Normal, None).await;
+
+        for k in ["PROJ-1", "PROJ-3"] {
+            let (s, b) = post(&app, k, "detach", None).await;
+            assert_eq!(
+                (s, b["error"].as_str()),
+                (StatusCode::CONFLICT, Some("not-a-subtask")),
+                "{b}"
+            );
+        }
+        assert_eq!(
+            post(&app, "NOPE-1", "detach", None).await.0,
+            StatusCode::NOT_FOUND
+        );
+
+        sqlx::query("UPDATE tasks SET status = '{\"type\":\"running\"}' WHERE key = 'PROJ-2'")
+            .execute(&state.store.pool)
+            .await
+            .unwrap();
+        let (s, b) = post(&app, "PROJ-2", "detach", None).await;
+        assert_eq!(
+            (s, b["error"].as_str()),
+            (StatusCode::CONFLICT, Some("already-started")),
+            "{b}"
+        );
+        assert_eq!(status_of(&app, "PROJ-2").await["parent_task"], "PROJ-1");
+        assert!(skips(&state, "PROJ-1").await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn detach_writes_nothing_when_the_skip_cannot_be_recorded() {
+        let (app, state) = app().await;
+        stored(&state, "PROJ-1", TaskKind::ParentTask, None).await;
+        stored(&state, "PROJ-2", TaskKind::Subtask, Some("PROJ-1")).await;
+        sqlx::query(
+            "CREATE TRIGGER boom BEFORE INSERT ON jira_subtask_skips \
+             BEGIN SELECT RAISE(ABORT, 'boom'); END",
+        )
+        .execute(&state.store.pool)
+        .await
+        .unwrap();
+        let (s, _) = post(&app, "PROJ-2", "detach", None).await;
+        assert!(s.is_server_error(), "{s}");
+        let t = status_of(&app, "PROJ-2").await;
+        assert_eq!(t["kind"], "subtask");
+        assert_eq!(t["parent_task"], "PROJ-1");
+    }
+
+    #[tokio::test]
+    async fn attach_writes_nothing_when_the_skip_cannot_be_cleared() {
+        let (app, state) = app().await;
+        stored(&state, "PROJ-1", TaskKind::ParentTask, None).await;
+        let (_, n) = create(&app, json!({"free": true, "title": "n"})).await;
+        let nk = n["key"].as_str().unwrap();
+        sqlx::query(
+            "INSERT INTO jira_subtask_skips (parent_task, jira_key, created_at) \
+             VALUES ('PROJ-1', ?, '')",
+        )
+        .bind(nk)
+        .execute(&state.store.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "CREATE TRIGGER boom BEFORE DELETE ON jira_subtask_skips \
+             BEGIN SELECT RAISE(ABORT, 'boom'); END",
+        )
+        .execute(&state.store.pool)
+        .await
+        .unwrap();
+        let body = Some(json!({"parent_task": "PROJ-1"}));
+        let (s, _) = post(&app, nk, "attach", body).await;
+        assert!(s.is_server_error(), "{s}");
+        let t = status_of(&app, nk).await;
+        assert!(t["parent_task"].is_null(), "{t}");
+        assert!(t["project"].is_null(), "{t}");
+    }
+
+    /// An app on a database file: several connections, so a request can read while the
+    /// test holds the write lock.
+    async fn file_app() -> (Router, AppState) {
+        let (_, state) = app().await;
+        std::fs::create_dir_all(&state.config.home).unwrap();
+        let store = Store::open(&state.config.home.join("db.sqlite"))
+            .await
+            .unwrap();
+        let state = AppState::new(store, state.config.as_ref().clone());
+        (router(state.clone()), state)
+    }
+
+    /// Sends `verb` for `key` while a start holds the write lock, so the request's
+    /// transaction runs only after the task stopped being queued.
+    async fn post_during_a_start(
+        app: &Router,
+        state: &AppState,
+        key: &'static str,
+        verb: &'static str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut tx = state.store.begin_immediate().await.unwrap();
+        sqlx::query("UPDATE tasks SET status = '{\"type\":\"running\"}' WHERE key = ?")
+            .bind(key)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let app = app.clone();
+        let request = tokio::spawn(async move { post(&app, key, verb, body).await });
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        tx.commit().await.unwrap();
+        request.await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn detach_and_attach_check_the_task_inside_their_transaction() {
+        let (app, state) = file_app().await;
+        state
+            .store
+            .create_project(&delilah_core::Project {
+                name: "web".into(),
+                path: "/w/web".into(),
+                kind: delilah_core::ProjectKind::Repo,
+                workflow: "prompt".into(),
+                settings: crate::autopilot::feature_settings(),
+                preview_command: None,
+            })
+            .await
+            .unwrap();
+        stored(&state, "PROJ-1", TaskKind::ParentTask, None).await;
+        stored(&state, "PROJ-2", TaskKind::Subtask, Some("PROJ-1")).await;
+        stored(&state, "PROJ-3", TaskKind::Normal, None).await;
+
+        let (s, b) = post_during_a_start(&app, &state, "PROJ-2", "detach", None).await;
+        assert_eq!(
+            (s, b["error"].as_str()),
+            (StatusCode::CONFLICT, Some("already-started")),
+            "{b}"
+        );
+        assert_eq!(status_of(&app, "PROJ-2").await["parent_task"], "PROJ-1");
+        assert!(skips(&state, "PROJ-1").await.is_empty());
+
+        let body = Some(json!({"parent_task": "PROJ-1"}));
+        let (s, b) = post_during_a_start(&app, &state, "PROJ-3", "attach", body).await;
+        assert_eq!(
+            (s, b["error"].as_str()),
+            (StatusCode::CONFLICT, Some("already-started")),
+            "{b}"
+        );
+        assert!(status_of(&app, "PROJ-3").await["parent_task"].is_null());
+    }
+
+    /// Links a PR of `key` in the given state.
+    async fn pr(state: &AppState, key: &str, n: i64, pr_state: PrState, draft: bool) {
+        let row = state
+            .store
+            .link_pr(
+                &TaskKey::new(key),
+                &crate::store_prs::NewPr {
+                    repo: ".".into(),
+                    host: "github.com".into(),
+                    owner_name: "me/repo".into(),
+                    number: n,
+                    url: format!("https://github.com/me/repo/pull/{n}"),
+                    linked_by: "detected".into(),
+                },
+            )
+            .await
+            .unwrap();
+        let mut snap = crate::prs::tests::snapshot(pr_state, vec![]);
+        snap.draft = draft;
+        state
+            .store
+            .save_check(
+                row.id,
+                &snap,
+                &Default::default(),
+                chrono::Utc::now(),
+                &[],
+                &[],
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn ready_notices(state: &AppState) -> usize {
+        state
+            .store
+            .open_notices()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|n| n.kind == crate::inbox::KIND_PARENT_TASK_READY && n.task_key == "PROJ-1")
+            .count()
+    }
+
+    #[tokio::test]
+    async fn detaching_the_last_unmerged_subtask_makes_the_parent_ready_once() {
+        let (app, state) = app().await;
+        stored(&state, "PROJ-1", TaskKind::ParentTask, None).await;
+        for k in ["PROJ-2", "PROJ-3", "PROJ-4"] {
+            stored(&state, k, TaskKind::Subtask, Some("PROJ-1")).await;
+        }
+        pr(&state, "PROJ-1", 1, PrState::Open, true).await;
+        pr(&state, "PROJ-2", 2, PrState::Merged, false).await;
+        let mut rx = state.events.subscribe();
+
+        assert_eq!(post(&app, "PROJ-3", "detach", None).await.0, StatusCode::OK);
+        assert_eq!(ready_notices(&state).await, 0, "PROJ-4 is still unmerged");
+        assert!(!topics(&mut rx).contains(&Topic::Inbox));
+
+        assert_eq!(post(&app, "PROJ-4", "detach", None).await.0, StatusCode::OK);
+        assert_eq!(ready_notices(&state).await, 1);
+        assert!(topics(&mut rx).contains(&Topic::Inbox));
+
+        // Attached and detached again: the same notice, not a second one.
+        let body = Some(json!({"parent_task": "PROJ-1"}));
+        assert_eq!(post(&app, "PROJ-4", "attach", body).await.0, StatusCode::OK);
+        topics(&mut rx);
+        assert_eq!(post(&app, "PROJ-4", "detach", None).await.0, StatusCode::OK);
+        assert_eq!(ready_notices(&state).await, 1);
+        assert!(!topics(&mut rx).contains(&Topic::Inbox));
+    }
+
+    #[tokio::test]
+    async fn detaching_the_only_subtask_does_not_make_the_parent_ready() {
+        let (app, state) = app().await;
+        stored(&state, "PROJ-1", TaskKind::ParentTask, None).await;
+        stored(&state, "PROJ-2", TaskKind::Subtask, Some("PROJ-1")).await;
+        pr(&state, "PROJ-1", 1, PrState::Open, true).await;
+        assert_eq!(post(&app, "PROJ-2", "detach", None).await.0, StatusCode::OK);
+        assert_eq!(ready_notices(&state).await, 0);
     }
 }

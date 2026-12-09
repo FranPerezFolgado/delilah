@@ -974,6 +974,8 @@ export const api = {
   makeParentTask: (key: string) => post<Task>(`/api/v1/tasks/${key}/make-parent-task`),
   /** Attaches a never-started normal task to a parent task. */
   attach: (key: string, parentTask: string) => post<Task>(`/api/v1/tasks/${key}/attach`, { parent_task: parentTask }),
+  /** Detaches a never-started subtask: it becomes a normal backlog task. */
+  detach: (key: string) => post<Task>(`/api/v1/tasks/${key}/detach`),
   /** Pushes a parent task's branch again. */
   pushBranch: (key: string) => post<unknown>(`/api/v1/tasks/${key}/push-branch`),
   /** Marks a draft PR ready for review (`gh pr ready`). */

@@ -17,4 +17,5 @@ export const EN: Record<string, string> = {
   "Adjuntar a tarea padre…": "Attach to parent task…",
   "Adjuntar a tarea padre": "Attach to parent task",
   "No hay tareas padre abiertas en este proyecto.": "There are no open parent tasks in this project.",
+  "Separar de {key}": "Detach from {key}",
 };

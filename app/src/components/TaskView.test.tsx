@@ -58,6 +58,20 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe("TaskView of a parent task", () => {
+  const parent: Task = { ...running, kind: "parent_task", phase: "review", status: { type: "failed", reason: "boom" } };
+
+  it("keeps the recovery controls and offers no Claude review", () => {
+    setLanguage("es");
+    const { container } = show({ ...parent, status: { type: "running" } }, { sessions: [session({ live: false })] });
+    expect(container.textContent).not.toContain("Revisar cambios");
+    expect(container.textContent).not.toContain("Revisar con Claude");
+    cleanup();
+    const failed = show(parent);
+    expect(byText(failed.container, "button", "Reanudar")).toBeTruthy();
+  });
+});
+
 describe("TaskView history", () => {
   it("labels a created-from-conversation event with the conversation label", async () => {
     setLanguage("es");
@@ -177,6 +191,17 @@ describe("More menu", () => {
       fireEvent.click(byText(dialog, "button", "Delete task")!);
     });
     expect(deleteTask).toHaveBeenCalledWith("PROJ-1");
+  });
+
+  it("says nothing about an agent when confirming a parent task's deletion", async () => {
+    const failed: Task = { ...running, kind: "parent_task", status: { type: "failed", reason: "boom" } };
+    const { container, findAllByRole, findByRole } = show(failed);
+    fireEvent.click(byText(container, "button", "More")!);
+    const items = await findAllByRole("menuitem");
+    fireEvent.click(items.find((i) => i.textContent === "Delete task…")!);
+    const dialog = await findByRole("dialog");
+    expect(dialog.textContent).toContain("is deleted for good");
+    expect(dialog.textContent).not.toContain("agent");
   });
 
   it("shows a live-subtasks refusal naming them, with no force offer", async () => {

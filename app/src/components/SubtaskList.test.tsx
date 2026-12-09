@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { api, type JiraImportPreview, type JiraImportRow, type SubtaskSummary, type Task } from "../api";
+import { api, type JiraImportPreview, type JiraImportRow, type PullRequest, type SubtaskSummary, type Task } from "../api";
 import { setLanguage } from "../i18n";
 import { SubtaskList } from "./SubtaskList";
 
@@ -24,6 +24,85 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+const pr = (id: number, over: { draft?: boolean; state?: string } = {}) =>
+  ({ id, number: id, repo: ".", snapshot: { state: over.state ?? "open", draft: over.draft ?? true } }) as unknown as PullRequest;
+const ready: Task = { ...parent, subtask_progress: { merged: 2, counted: 2, dropped: 0, ready: true } };
+
+it("shows a summary card: merged count, no agent, the branch and a progress bar", () => {
+  const { getByText, getByRole } = render(<SubtaskList task={{ ...parent, branch: "parent/P-1" }} />);
+  getByText("1 de 2 subtareas integradas");
+  getByText("Sin agente: la tarea padre solo integra");
+  getByText("parent/P-1");
+  const bar = getByRole("progressbar");
+  expect(bar.getAttribute("aria-valuenow")).toBe("1");
+  expect(bar.getAttribute("aria-valuemax")).toBe("2");
+});
+
+it("offers «Abrir PR (borrador)» only while there is no PR", () => {
+  const onOpenPr = vi.fn();
+  const a = render(<SubtaskList task={parent} prs={[]} onOpenPr={onOpenPr} />);
+  fireEvent.click(a.getByText("Abrir PR (borrador)"));
+  expect(onOpenPr).toHaveBeenCalled();
+  expect(a.queryByText("Marcar PR como lista")).toBeNull();
+  cleanup();
+  const b = render(<SubtaskList task={parent} prs={[pr(1)]} onOpenPr={onOpenPr} />);
+  expect(b.queryByText("Abrir PR (borrador)")).toBeNull();
+  cleanup();
+  // PRs not loaded yet: nothing to offer.
+  const c = render(<SubtaskList task={parent} onOpenPr={onOpenPr} />);
+  expect(c.queryByText("Abrir PR (borrador)")).toBeNull();
+});
+
+it("disables «Marcar PR como lista», with the reason, until every subtask is merged", () => {
+  const mark = vi.spyOn(api, "markReady");
+  const { getByRole, getByText } = render(<SubtaskList task={parent} prs={[pr(7)]} />);
+  const button = getByRole("button", { name: "Marcar PR como lista" }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  const why = getByText("Disponible cuando todas las subtareas estén integradas.");
+  expect(button.getAttribute("aria-describedby")).toBe(why.id);
+  fireEvent.click(button);
+  expect(mark).not.toHaveBeenCalled();
+});
+
+it("marks the single draft PR ready", async () => {
+  const mark = vi.spyOn(api, "markReady").mockResolvedValue(pr(7, { draft: false }));
+  const onChanged = vi.fn();
+  const { getByText, queryByText } = render(<SubtaskList task={ready} prs={[pr(7)]} onChanged={onChanged} />);
+  expect(queryByText(/Disponible cuando/)).toBeNull();
+  fireEvent.click(getByText("Marcar PR como lista"));
+  expect(mark).toHaveBeenCalledWith("P-1", 7);
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+});
+
+it("reports a refused «Marcar PR como lista»", async () => {
+  vi.spyOn(api, "markReady").mockRejectedValue(new Error("gh no responde"));
+  const onError = vi.fn();
+  const { getByText } = render(<SubtaskList task={ready} prs={[pr(7)]} onError={onError} />);
+  fireEvent.click(getByText("Marcar PR como lista"));
+  await waitFor(() => expect(onError).toHaveBeenCalled());
+});
+
+it("with several draft PRs «Marcar PR como lista» opens the PR tab", () => {
+  const mark = vi.spyOn(api, "markReady");
+  const onOpenPr = vi.fn();
+  const { getByText } = render(<SubtaskList task={ready} prs={[pr(7), pr(8)]} onOpenPr={onOpenPr} />);
+  fireEvent.click(getByText("Marcar PR como lista"));
+  expect(onOpenPr).toHaveBeenCalled();
+  expect(mark).not.toHaveBeenCalled();
+});
+
+it("has no «Marcar PR como lista» without a draft PR", () => {
+  const { queryByText } = render(<SubtaskList task={ready} prs={[pr(7, { draft: false }), pr(8, { state: "closed" })]} />);
+  expect(queryByText("Marcar PR como lista")).toBeNull();
+});
+
+it("offers «Abrir cambios» when the caller can open them", () => {
+  const onViewChanges = vi.fn();
+  const { getByText } = render(<SubtaskList task={parent} onViewChanges={onViewChanges} />);
+  fireEvent.click(getByText("Abrir cambios"));
+  expect(onViewChanges).toHaveBeenCalled();
 });
 
 it("lists key, title, state, PR state and dropped subtasks, with the progress", async () => {

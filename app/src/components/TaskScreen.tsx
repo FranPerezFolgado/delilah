@@ -26,8 +26,6 @@ import { useBreakpoints } from "../useWidth";
 import { OfficeTab } from "../playground/OfficeTab";
 import { TaskTabs, type TaskTabItem } from "./TaskTabs";
 import { isSetupRunning } from "./sessionLabels";
-import { headerPhaseOf } from "../phases";
-import { SessionChain } from "./SessionChain";
 import { sessionDot } from "../vocab";
 import { PrView } from "./PrView";
 import { ProjectView } from "./ProjectView";
@@ -206,9 +204,9 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
   const [focusPane, setFocusPane] = useState<"left" | "right">("left");
   const screenRef = useRef<HTMLDivElement>(null);
   // A task's tabs are its live sessions; a finished one is reached from the phase popover.
-  // A parent task or a subtask keeps its header and tabs as they were until spec I.
-  const legacy = !!task && taskKind(task) !== "normal";
-  const liveOnly = !!task && !project && !legacy;
+  // A parent task has no agent: no Claude session, phase or Office; its first tab is its subtasks.
+  const parent = !!task && taskKind(task) === "parent_task";
+  const liveOnly = !!task && !project;
   // The Oficina view was asked for (⋯, the floor's click) for this task in this visit. A persisted
   // `office` active tab from an older version is not asked: it falls back to the Tarea tab.
   const [officeAsked, setOfficeAsked] = useState<string | null>(null);
@@ -229,10 +227,13 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
           ? "chat"
           : "terminal";
   const showView = (id: string, v: ViewMode) => setViews((cur) => new Map(cur).set(id, v));
-  // A project always has its checkout; a task only once its workspace exists.
-  const hasWorkspace = !!project || sessions.length > 0;
+  // A project always has its checkout; a task only once its workspace exists (a parent task's
+  // has its integration branch and no session).
+  const hasWorkspace = !!project || sessions.length > 0 || (parent && !!task?.branch);
   // The PR tab: for a task with a workspace (its PR is coming) or with PRs already linked.
   const [prs, setPrs] = useState<PullRequest[]>([]);
+  // The task whose PRs are loaded: until then, "no PR" is not known.
+  const [prsOf, setPrsOf] = useState<string | null>(null);
   const hasPrs = prs.length > 0;
   const prTab = !project && (hasWorkspace || hasPrs);
   useEffect(() => {
@@ -241,7 +242,11 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
     const load = () =>
       api
         .taskPrs(owner)
-        .then((d) => alive && setPrs(d.prs.filter((p) => p.replaced_by == null)))
+        .then((d) => {
+          if (!alive) return;
+          setPrs(d.prs.filter((p) => p.replaced_by == null));
+          setPrsOf(owner);
+        })
         .catch(() => {});
     api.refreshPrs(owner).catch(() => {});
     load();
@@ -268,11 +273,10 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
   const activeSession = sessionOf(target);
   const endedSession = endedOf(target);
   const { preview: runningPreview, reload: reloadPreview } = usePreviewRunning(owner, !!task && !project);
-  // Only the new layout has the Preview tab.
-  const previewRun = liveOnly ? runningPreview : null;
+  const previewRun = task && !project ? runningPreview : null;
   const exists =
     target === OVERVIEW ||
-    (target === OFFICE && (legacy || officeAsked === owner)) ||
+    (target === OFFICE && officeAsked === owner) ||
     (target === PREVIEW && !!previewRun) ||
     (target === CHANGES && session.changesOpen) ||
     (target === PRS && prTab) ||
@@ -404,6 +408,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
 
   /** Starts a Claude or a terminal in the workspace and shows its tab. */
   const newSession = async (kind: SessionKind, prompt?: string, label?: string, conversation?: boolean) => {
+    if (parent && kind === "claude") throw new Error(t("La tarea padre no tiene agente: solo integra."));
     const created = project
       ? await api.openProjectSession(project.name, { kind, prompt, label, ...(conversation ? { conversation } : {}) })
       : await api.openSession(owner, { kind, prompt, label });
@@ -494,13 +499,15 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
 
   // The sessions that have a tab: the live ones of a task, all of a project's.
   const tabSessions = liveOnly ? sessions.filter((s) => s.live) : sessions;
-  // Finished sessions open read-only: the ones asked for, and the one on screen.
-  const endedIds = [...new Set([...endedOpen, ...(shownEnded ? [shownEnded] : [])])].filter((id) => sessions.some((s) => s.id === id && !s.live));
+  // Finished sessions open read-only: the ones asked for, and the one on screen. A parent task
+  // has no phase popover to ask from, so it also lists all of them but the plain terminals.
+  const kept = parent ? sessions.filter((s) => s.kind !== "shell").map((s) => s.id) : [];
+  const endedAsked = [...kept, ...endedOpen, ...(shownEnded ? [shownEnded] : [])];
+  const endedIds = [...new Set(endedAsked)].filter((id) => sessions.some((s) => s.id === id && !s.live));
 
   // Tabs in strip order: the task, its sessions, the changes, the files, the preview.
   const order = () => [
     OVERVIEW,
-    ...(legacy ? [OFFICE] : []),
     ...tabSessions.map((s) => sessionTab(s.id)),
     ...(starting && !sessionById(starting) ? [sessionTab(starting)] : []),
     ...endedIds.map(endedTab),
@@ -742,8 +749,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
   const treeVisible = showTree && hasWorkspace && shown !== CHANGES && !splitOn;
 
   const tabItems: TaskTabItem[] = [
-    { id: OVERVIEW, kind: project ? "project" : "task", label: project ? t("Proyecto") : t("Tarea") },
-    ...(legacy ? [{ id: OFFICE, kind: "office" as const, label: t("Oficina"), attention: sessions.some((s) => sessionDot(s) === "wait") }] : []),
+    { id: OVERVIEW, kind: project ? "project" : "task", label: project ? t("Proyecto") : parent ? t("Subtareas") : t("Tarea") },
     ...tabSessions.map((s): TaskTabItem => ({
       id: sessionTab(s.id),
       kind: "session",
@@ -755,7 +761,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
     ...(starting && !sessionById(starting) ? [{ id: sessionTab(starting), kind: "session" as const, label: t("Iniciando…") }] : []),
     ...endedIds.map((id): TaskTabItem => {
       const s = sessionById(id)!;
-      return { id: endedTab(id), kind: "session", label: sessionName(s), title: s.label, dot: "neutral", closable: true, ended: true };
+      return { id: endedTab(id), kind: "session", label: sessionName(s), title: s.label, dot: "neutral", closable: !parent || s.kind === "shell", ended: true };
     }),
     ...session.tabs.map((f): TaskTabItem => ({ id: f.path, kind: "file", label: name(f.path), title: f.path, dirty: f.dirty, closable: true })),
     ...(session.changesOpen ? [{ id: CHANGES, kind: "changes" as const, label: t("Cambios"), count: changed.size, closable: true }] : []),
@@ -802,6 +808,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
       active={shown}
       onSelect={activate}
       onClose={(id) => void close(id)}
+      claude={!parent}
       onNewSession={(kind) => {
         newSession(kind === "terminal" ? "shell" : "claude").catch((e) => setError((e as Error).message));
       }}
@@ -819,11 +826,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
           hasWorkspace={hasWorkspace}
           showTree={treeVisible}
           onToggleTree={toggleTree}
-          tabs={legacy ? undefined : tabStrip}
-          legacy={legacy}
-          phase={headerPhaseOf(task, spec)}
-          autopilotBusy={autopilotBusy}
-          onAutopilot={setAutopilotMode}
+          tabs={tabStrip}
           sessionSwitch={sessionSwitch}
           onOpenSession={showSession}
           onViewSession={viewSession}
@@ -862,11 +865,10 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
       >
         <div className="tmain">
           <BaseStaleBars owner={owner} notices={notices} onChanged={onChanged} />
-          {(!task || legacy) && tabStrip}
-          {legacy && task && <SessionChain task={task} sessions={sessions} onOpenSession={showSession} onChanged={onChanged} />}
+          {!task && tabStrip}
           {shownEnded && (
             <ReadOnlyBanner
-              onReopen={() => reopenEnded(shownEnded)}
+              onReopen={parent ? undefined : () => reopenEnded(shownEnded)}
               busy={reopening?.id === shownEnded && !reopening.error}
               error={reopening?.id === shownEnded ? reopening.error : null}
             />
@@ -885,10 +887,21 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
               onNewTask={onNewTask}
             />
           )}
-          {shown === OVERVIEW && task && taskKind(task) === "parent_task" && (
-            <SubtaskList task={task} onOpenTask={onOpenTask} onNewSubtask={onNewSubtask} onError={reportHierarchyError} onConnectJira={onConnectJira} />
+          {shown === OVERVIEW && task && parent && (
+            <SubtaskList
+              task={task}
+              onOpenTask={onOpenTask}
+              onNewSubtask={onNewSubtask}
+              onError={reportHierarchyError}
+              prs={prsOf === owner ? prs : undefined}
+              onOpenPr={prTab ? () => activate(PRS) : undefined}
+              onViewChanges={hasWorkspace ? openChanges : undefined}
+              onChanged={onChanged}
+              onConnectJira={onConnectJira}
+            />
           )}
-          {shown === OVERVIEW && task && (
+          {/* A parent task only needs the task view to recover from a failure. */}
+          {shown === OVERVIEW && task && (!parent || task.status.type === "failed" || task.status.type === "setup-failed") && (
             <TaskView
               task={task}
               projectSettings={taskProjectSettings}
@@ -1003,7 +1016,7 @@ export function TaskScreen({ online, owner, task, spec, project, projects, tasks
                         onOpenTerminal={() => chooseView(s, "terminal")}
                         onOpenFile={(path) => void openFile(path)}
                         onOpenTask={(key) => onOpenTask?.(key)}
-                        onReopen={reopen}
+                        onReopen={parent ? undefined : reopen}
                       />
                     ) : (
                       <TerminalPane

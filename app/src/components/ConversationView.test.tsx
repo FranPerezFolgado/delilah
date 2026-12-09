@@ -140,6 +140,12 @@ describe("ConversationView", () => {
     expect(onOpenTerminal).toHaveBeenCalled();
   });
 
+  it("offers no Reabrir on an ended session with nothing to reopen it", async () => {
+    const { findByText, queryByText } = setup(conv([at("1", "", "hecho")]), session({ live: false }), { onReopen: undefined });
+    await findByText("hecho");
+    expect(queryByText("Reabrir")).toBeNull();
+  });
+
   it("offers Reabrir when the session is not live", async () => {
     const onReopen = vi.fn();
     const { findByText } = setup(conv(), session({ live: false }), { onReopen });
