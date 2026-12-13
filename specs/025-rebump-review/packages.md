@@ -7,7 +7,7 @@ Shared-file policy: `pr_api/mod.rs`, the `api.rs` route table, `api.ts` and the 
 ## WP-01 Setup: migration and client contract types
 - Phase: 1 Setup
 - Tasks: T001, T002
-- Files: crates/delilah-daemon/migrations/0028_pr_merge_when_green.sql, crates/delilah-daemon/src/store_prs.rs, app/src/api.ts, app/src/api.test.ts (guess)
+- Files: crates/delilah-daemon/migrations/0031_pr_merge_when_green.sql, crates/delilah-daemon/src/store_prs.rs, app/src/api.ts, app/src/api.test.ts (guess)
 - Depends on: —
 - Parallel group: 1A
 - Acceptance: FR (merge-when-green storage), contracts/pr-review.md — the column exists and is NULL for existing rows; api.ts compiles with the new types and client functions

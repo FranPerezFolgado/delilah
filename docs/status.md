@@ -6,11 +6,14 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 
 ## Built
 
-**Empty states, errors and accessibility** (spec `027-rebump-states-a11y`, Spec J of the 2026-12 rebump; decision [#129](decisions.md)): status dots say the state by shape too (diamond error, square paused, ring done) and have an accessible name; "Conectando…" until the daemon first answers, "Reintentar" in the status bar and a re-fetch on reconnect; empty states for a board without tasks and a project without anything in the sidebar; Jira not connected says so and the import dialog leads to connecting. Usage: [usage.md](usage.md).
+**Mobile access and the phone UI** (spec `018-mobile-ui`, decisions [#112](decisions.md), 113, 114, 115; built, still to be checked on a real phone): paired devices with revocable tokens, pairing by code or QR secret, the local/remote caller rule and a permission class per route (`auth/`); the devices API and the desktop Devices panel; the mobile switch (`/api/v1/mobile`); `/m/` serving the second Vite bundle (`DELILAH_MOBILE_DIR`); the phone app itself (Inbox with answer cards, Stop all and the digest, Tasks and Task with conversation, changes, history, details and a read-only terminal, New, More, Notices, Face ID lock); web push (VAPID, subscriptions, sender, `/push/*`, the service worker, the installable manifest); the device passkey (`passkey.rs`); `POST /sessions/stop-all`, `GET /tasks/{key}/history`, `GET /projects/{name}/branches`, `POST /tasks/{key}/attachments`; project templates. How to use it: [usage](usage.md#the-phone-app-m). Checked in a preview with curl and a Playwright smoke (`app/e2e/mobile.spec.ts`: pair, answer a fake ask, the card leaves Waiting); the Tailscale path, a real phone, a real push and Face ID were not. **Pending: voice** (dictating to a task from the phone).
 
-**Review and merge (spec 025, decision [#126](decisions.md)):** line comments on the diff with a review bar that sends them to the agent (`pr_api/review.rs`); a checks block with summary, omitted count and per-check "Reintentar" (`pr_api/checks.rs`); "Merge when green", a Delilah watcher armed by a person (`pr_api/armed.rs`, column `merge_when_green`, migration 0028), pinned to the head and account at arm time; `merge_now` shared with the manual merge.
+**Empty states, errors and accessibility** (spec `027-rebump-states-a11y`, Spec J of the 2026-12 rebump; decision [#134](decisions.md)): status dots say the state by shape too (diamond error, square paused, ring done) and have an accessible name; "Conectando…" until the daemon first answers, "Reintentar" in the status bar and a re-fetch on reconnect; empty states for a board without tasks and a project without anything in the sidebar; Jira not connected says so and the import dialog leads to connecting. Usage: [usage.md](usage.md).
 
-**Task screen: sessions and terminal** (spec `023-rebump-task-sessions`, Spec B of the 2026-12 rebump; decision [#127](decisions.md), supersedes the Office tab of #95): two-row header with a phase indicator and popover, only live sessions as tabs and read-only reopened ones, Chat | Terminal | Dividir (two sessions, chat plus terminal, at least 900 px), the ⋯ menu (Office of the task, mark as done with Undo), the Autopilot chip with its trail and Pause, file icons, a Preview tab and ⌘K command, the Detalle switch and the ask card in the chat. Usage: [usage.md](usage.md).
+**Review and merge (spec 025, decision [#131](decisions.md)):** line comments on the diff with a review bar that sends them to the agent (`pr_api/review.rs`); a checks block with summary, omitted count and per-check "Reintentar" (`pr_api/checks.rs`); "Merge when green", a Delilah watcher armed by a person (`pr_api/armed.rs`, column `merge_when_green`, migration 0031), pinned to the head and account at arm time; `merge_now` shared with the manual merge.
+
+**Task screen: sessions and terminal** (spec `023-rebump-task-sessions`, Spec B of the 2026-12 rebump; decision [#132](decisions.md), supersedes the Office tab of #95): two-row header with a phase indicator and popover, only live sessions as tabs and read-only reopened ones, Chat | Terminal | Dividir (two sessions, chat plus terminal, at least 900 px), the ⋯ menu (Office of the task, mark as done with Undo), the Autopilot chip with its trail and Pause, file icons, a Preview tab and ⌘K command, the Detalle switch and the ask card in the chat. Usage: [usage.md](usage.md).
+
 
 **Project sessions in the terminal** (LIBRE-32, decision [#104](decisions.md)): project Claude sessions open in the terminal and have a view-only Chat | Terminal switch (idea conversations keep Chat).
 
@@ -159,12 +162,12 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 - The daemon copies the database to `backups/` before migrating after a version change.
 - `make release` / `make release-dry-run` and the tag workflow `.github/workflows/release.yml`.
 - **Close button on every notification** (spec `016-notification-close-button`, decision [#107](decisions.md)): a shared `Notice` and `CloseButton` in the kit and a `useDismissals` hook; every toast, task-screen bar and notice has an X (the global bars it covered were removed by [#108](decisions.md)). Dismissal is client-side, by signature, in memory. Known limits: the `keeps` bar ("not archived") in `TaskView` keeps its own close button; an A to B to A change inside one React batch is not observed, so the bar stays closed.
-- **Generic Resizer, keyboard-safe dialogs and ⌘K palette** (spec `020-generic-resizer`, decisions [#112](decisions.md) to [#115](decisions.md)):
+- **Generic Resizer, keyboard-safe dialogs and ⌘K palette** (spec `020-generic-resizer`, decisions [#117](decisions.md) to [#120](decisions.md)):
   - `Resizer` in `app/src/components/ui` (a keyboard-operable separator with drag, arrow keys, double-click reset) and the `TreeResizer` adapter for the project tree, which keeps its stored key `delilah.tree-width`; `storedWidth` holds the read/write of a width.
   - Dialogs keep Tab inside and return focus to what opened them (`ui/Dialog`); the update notice is a disclosure (`role="group"`), not a dialog.
   - The Sidebar and Inbox lists keep keyboard focus across refreshes (`useKeptFocus`).
   - ⌘K command palette over a command registry (`registerCommand` / `useCommands` in `commands.ts`), separate from ⌘P; it lists commands and tasks, and also works inside the terminal pane.
-- **Inbox and board** (spec `024-rebump-inbox-board`, decisions [#116](decisions.md) to [#120](decisions.md)):
+- **Inbox and board** (spec `024-rebump-inbox-board`, decisions [#126](decisions.md) to [#130](decisions.md)):
   - Every state that shows "Te espera" or "Error" has an Inbox item; one counting rule (`needsYou.ts`): items in the Inbox pill, sidebar badge, Dock/menu-bar badge and status bar, tasks on the board.
   - Notices expire (`expires_at`, derived by the daemon, no migration), show "caduca en N", have ✕ with "Deshacer", "Limpiar avisos" in their group header, and a 7-day "Caducados" history.
   - Keyboard triage (J/K, arrows, Enter, Esc); `A`/`D` only arm, ⌘↵ confirms and a 5 s cancel window runs before anything is sent; "Permitir siempre" shows its rule or is disabled with the reason; "Resuelto" row and focus on the next item.
@@ -185,11 +188,10 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
   - snapshots saved before the spec have `checks_total` None until the next read;
   - arms made before the head/account pinning (no `head` or `armed_by`) skip those two checks, though they still merge pinned to the snapshot head;
   - an arm merges only while Delilah runs (no `gh pr merge --auto`);
-  - migration 0028 may need renumbering when merging the parent branch (rebump-2026-12; the 016 and 018 branches also use 0028 or later).
 - **Inbox and board (spec 024), known limits:**
-  - No merge-conflict detector: the `branch` item is a creation failure only; "behind" is `base-stale`, a blocked PR is `pr-blocked` (decision 124).
+  - No merge-conflict detector: the `branch` item is a creation failure only; "behind" is `base-stale`, a blocked PR is `pr-blocked` (decision 129).
   - "Listo para revisar" shows the daemon's notice text, not the agent's own summary, and no checks data.
-  - Review comments are not armed (spec E's area); the free-text reply sends directly (decision 123). A second ⌘↵ after the window fired can re-send (404, error toast).
+  - Review comments are not armed (spec E's area); the free-text reply sends directly (decision 128). A second ⌘↵ after the window fired can re-send (404, error toast).
   - The tray still says "Te esperan" and `GlobalNotices` has its own task phrasing; the "Resuelto" row sits after the group rows.
   - The target crops `docs/redesign/objetivo/024-*.png` and the result screenshots are not produced.
 
@@ -201,6 +203,18 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
   - The dialog audit is a regex on `role="dialog"` (overlays without a role, such as InboxView, JiraView and Menu, are not checked); focus return after closing the update notice by its pill or an outside click is untested.
   - Scroll position kept across a refresh is not asserted (jsdom has no layout); `useKeptFocus` is duplicated in Sidebar and InboxView; the tree toggles in `TaskHeader` have no `aria-controls` (focus falls back to `main`), and when the last Inbox row goes, focus goes to `main`.
 
+- **Mobile, known gaps:**
+  - "Save to backlog" does not store the base branch (the task has no column for it; `POST /tasks` only validates it); a started task does use it.
+  - the agent list (`GET /agents`, spec 016) is not on this branch: the phone offers Claude only and ignores an `agent` field.
+  - Face ID and web push need a manual check on an iPhone over HTTPS: the passkey success path and a real push are not covered by tests. The VAPID subject is `mailto:delilah@example.com`, which Apple may reject.
+  - Face ID is a UI lock only (decision 115); registering a new passkey replaces the old one without an assertion, and any 409 while unlocking drops the lock. The phone refuses to re-register because the options exclude the existing credential.
+  - open sockets keep streaming after a device is revoked or expires (the token is checked when the socket opens); push subscriptions saved before the host allowlist are not re-validated on send.
+  - saving a push subscription marks the current inbox as seen, so an item that arrived just before it is never pushed; a phone left on a screen with no HTTP calls keeps retrying its live feed after a revoke instead of returning to pairing.
+  - the phone can answer permissions and questions, so a leaked phone can approve what an agent runs (by design: revoke it); any paired device can keep the Mac awake and upload images (no per-task cap).
+  - `/m` has no CSP, `nosniff`, `Referrer-Policy` or `no-store` headers while the token sits in `localStorage`.
+  - the phone cannot attach images from the conversation box (only in New); the phase sheet is not offered for queued or done tasks; stop-all answers 200 even if a stop failed.
+  - a phone shows "No remote request yet" until the first paired request, so the desktop panel looks idle during setup.
+  - the desktop build also copies `app/public/m/` into its `dist/`.
 - **Multiple PRs, known limits:**
   - the capture of `gh pr create` output works on the Bash call's output as a whole: in a chained command such as `cat f; gh pr create`, the outputs of both parts can mix, and a PR URL printed by the other part would be linked;
   - `autopilot/finish.rs` and the open-PR head check (`has_open_pr` in `pr_api/open.rs`) still look only at the repo, not the head branch, for repos that are not the parent's `.` (the fake `gh` cannot set a head branch);

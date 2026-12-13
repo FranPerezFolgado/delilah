@@ -18,6 +18,7 @@ describe("dialog audit", () => {
       .filter((f) => f.endsWith(".tsx") && !/\.test\.tsx$/.test(f))
       .filter((f) => /role=["'{]+\s*dialog/.test(readFileSync(f, "utf8")))
       .map((f) => relative(SRC, f));
-    expect(offenders).toEqual(["components/ui/Dialog.tsx"]);
+    // The phone app (a separate bundle) has its own bottom sheet.
+    expect(offenders).toEqual(["components/ui/Dialog.tsx", "mobile/components/ConfirmSheet.tsx"]);
   });
 });

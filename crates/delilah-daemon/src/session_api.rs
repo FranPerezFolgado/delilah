@@ -9,6 +9,7 @@ use delilah_core::TaskKey;
 use serde::{Deserialize, Serialize};
 
 use crate::api::ApiError;
+use crate::auth::caller::Caller;
 use crate::events::Topic;
 use crate::run::launch_session;
 use crate::sessions::LiveState;
@@ -119,14 +120,17 @@ pub async fn list_for_task(
 pub async fn open(
     State(app): State<AppState>,
     Path(key): Path<String>,
+    caller: Option<axum::Extension<Caller>>,
     Json(req): Json<OpenSession>,
 ) -> Result<(StatusCode, Json<SessionView>), ApiError> {
+    let device = is_device_caller(&caller);
+    refuse_device_shell(device, &req)?;
     let task_key = TaskKey::new(&key);
     app.store
         .get_task(&task_key)
         .await?
         .ok_or(StoreError::NotFound(task_key.clone()))?;
-    open_for(&app, key, req).await
+    open_for(&app, key, req, device).await
 }
 
 /// Opens a session in a project's own checkout, to ask about the code without a task:
@@ -134,17 +138,36 @@ pub async fn open(
 pub async fn open_in_project(
     State(app): State<AppState>,
     Path(name): Path<String>,
+    caller: Option<axum::Extension<Caller>>,
     Json(req): Json<OpenSession>,
 ) -> Result<(StatusCode, Json<SessionView>), ApiError> {
+    let device = is_device_caller(&caller);
     app.store.project(&name).await?;
-    open_for(&app, project_owner(&name), req).await
+    open_for(&app, project_owner(&name), req, device).await
+}
+
+/// A shell runs commands on the Mac: desktop only (spec 018 permission classes).
+fn refuse_device_shell(device: bool, req: &OpenSession) -> Result<(), ApiError> {
+    if device && req.kind == SessionKind::Shell {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "a shell session cannot be opened from a device",
+        ));
+    }
+    Ok(())
+}
+
+fn is_device_caller(caller: &Option<axum::Extension<Caller>>) -> bool {
+    caller.as_ref().is_some_and(|c| c.0.is_device())
 }
 
 async fn open_for(
     app: &AppState,
     key: String,
     req: OpenSession,
+    device: bool,
 ) -> Result<(StatusCode, Json<SessionView>), ApiError> {
+    refuse_device_shell(device, &req)?;
     if req.kind == SessionKind::Setup {
         return Err(ApiError::bad_request(
             "a setup session is started by the task, not opened",
@@ -177,9 +200,10 @@ async fn open_for(
     let ws = crate::owners::workspace(app, &key)
         .await
         .map_err(|_| ApiError::conflict(format!("{key} has no workspace (archived?)")))?;
+    // `allow-edits` is desktop-only, so a device cannot open an editing session either.
     let read_only = !conversation
         && req.kind == SessionKind::Claude
-        && req.read_only.unwrap_or(project_of(&key).is_some());
+        && (device || req.read_only.unwrap_or(project_of(&key).is_some()));
 
     let existing = app.store.open_sessions(Some(&key)).await?;
     // A conversation is always "Idea".
@@ -872,6 +896,95 @@ mod project_tests {
             .header("content-type", "application/json")
             .body(Body::from(body.to_string()))
             .unwrap()
+    }
+
+    fn device() -> Option<axum::Extension<Caller>> {
+        Some(axum::Extension(Caller::Device {
+            id: "d1".into(),
+            name: "phone".into(),
+        }))
+    }
+
+    #[tokio::test]
+    async fn a_device_cannot_open_a_shell_in_a_project_or_a_task() {
+        let (app, home) = project_app().await;
+        let req = || OpenSession {
+            kind: SessionKind::Shell,
+            label: None,
+            prompt: None,
+            read_only: None,
+            conversation: None,
+        };
+        let Err(err) = open_in_project(
+            State(app.clone()),
+            Path("platform".into()),
+            device(),
+            Json(req()),
+        )
+        .await
+        else {
+            panic!("a device opened a shell")
+        };
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
+        // The refusal comes before the task is looked up.
+        let Err(err) = open(
+            State(app.clone()),
+            Path("NOPE-1".into()),
+            device(),
+            Json(req()),
+        )
+        .await
+        else {
+            panic!("a device opened a shell")
+        };
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
+        std::fs::remove_dir_all(home).ok();
+    }
+
+    #[tokio::test]
+    async fn a_local_caller_still_opens_a_shell_in_a_project() {
+        let (app, home) = project_app().await;
+        let (status, s) = call(&app, post(json!({ "kind": "shell" }))).await;
+        assert_eq!(status, StatusCode::CREATED, "{s}");
+        assert_eq!(s["kind"], "shell");
+        if let Some(live) = app.sessions.get(s["id"].as_str().unwrap()) {
+            let _ = live.runtime.kill();
+        }
+        std::fs::remove_dir_all(home).ok();
+    }
+
+    #[tokio::test]
+    async fn a_device_project_claude_is_read_only_even_if_it_asks_otherwise() {
+        let (app, home) = project_app().await;
+        let Ok((status, Json(s))) = open_in_project(
+            State(app.clone()),
+            Path("platform".into()),
+            device(),
+            Json(OpenSession {
+                kind: SessionKind::Claude,
+                label: None,
+                prompt: None,
+                read_only: Some(false),
+                conversation: None,
+            }),
+        )
+        .await
+        else {
+            panic!("a device could not open a project session")
+        };
+        assert_eq!(status, StatusCode::CREATED);
+        assert!(s.record.read_only);
+        if let Some(live) = app.sessions.get(&s.record.id) {
+            let _ = live.runtime.kill();
+        }
+        // A local caller keeps the choice.
+        let (status, v) = call(&app, post(json!({ "kind": "claude", "read_only": false }))).await;
+        assert_eq!(status, StatusCode::CREATED, "{v}");
+        assert_eq!(v["read_only"], false);
+        if let Some(live) = app.sessions.get(v["id"].as_str().unwrap()) {
+            let _ = live.runtime.kill();
+        }
+        std::fs::remove_dir_all(home).ok();
     }
 
     #[tokio::test]

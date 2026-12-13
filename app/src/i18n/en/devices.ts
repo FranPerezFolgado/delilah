@@ -1,0 +1,18 @@
+export const EN: Record<string, string> = {
+  "Código QR para emparejar": "QR code to pair",
+  "Emparejar un teléfono": "Pair a phone",
+  "Código nuevo": "New code",
+  "Preparando el código…": "Preparing the code…",
+  "Escanea el código con la cámara del teléfono, o escribe el código de 6 dígitos en él.": "Scan the code with the phone's camera, or type the 6-digit code on it.",
+  "Código de emparejamiento": "Pairing code",
+  "Caduca en {time}": "Expires in {time}",
+  "El código ha caducado.": "The code has expired.",
+  "Ningún teléfono emparejado.": "No phone paired.",
+  Dispositivos: "Devices",
+  "Emparejado {date}": "Paired {date}",
+  "Visto {date}": "Last seen {date}",
+  "Sin conexiones todavía": "Not connected yet",
+  Revocar: "Revoke",
+  "¿Revocar {name}?": "Revoke {name}?",
+  "Ese teléfono perderá el acceso de inmediato y tendrás que emparejarlo otra vez.": "That phone loses access immediately and you will have to pair it again.",
+};

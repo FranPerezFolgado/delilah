@@ -50,7 +50,7 @@ export function ProjectSettings({ project, onClose, onSaved }: { project: Projec
   };
 
   const placed = (field: string) =>
-    field === "workspace" || field === "branch" || field === "setup" || field === "ci_autofix" || /^shared\[\d+\]/.test(field) || /^workflow(\.|\[|$)/.test(field) ||
+    field === "workspace" || field === "branch" || field === "setup" || field === "ci_autofix" || /^shared\[\d+\]/.test(field) || /^workflow(\.|\[|$)/.test(field) || /^templates(\.|\[|$)/.test(field) ||
     (parent && /^submodules\.(always|never)(\.|\[|$)/.test(field));
   const unplaced = errors.filter((f) => !placed(f.field));
 
@@ -66,6 +66,8 @@ export function ProjectSettings({ project, onClose, onSaved }: { project: Projec
     <>{msgs(prefix).map((f, i) => <span key={i} className="error field-error selectable" data-field={f.field}>{f.message}</span>)}</>
   );
 
+  const setTemplate = (i: number, change: Partial<{ name: string; text: string }>) =>
+    setS({ ...s, templates: (s.templates ?? []).map((e, j) => (j === i ? { ...e, ...change } : e)) });
   const setShared = (i: number, change: Partial<Settings["shared"][number]>) =>
     setS({ ...s, shared: s.shared.map((e, j) => (j === i ? { ...e, ...change } : e)) });
   const toggle = (list: "always" | "never", name: string) => {
@@ -198,6 +200,27 @@ export function ProjectSettings({ project, onClose, onSaved }: { project: Projec
           </select>
           <Help>{t("Cómo se fusiona la PR de una tarea padre. Si el repositorio no lo permite, se usa el que permita.")}</Help>
         </label>
+
+        <div className="field">
+          <span>{t("Plantillas de tarea")}</span>
+          {(s.templates ?? []).map((tpl, i) => (
+            <div key={i} className="ps-template">
+              <input className="input" name={`template-name-${i}`} aria-label={t("Nombre de la plantilla")} maxLength={40} value={tpl.name}
+                onChange={(e) => setTemplate(i, { name: e.target.value })} />
+              <textarea className="input" name={`template-text-${i}`} aria-label={t("Texto de la plantilla")} rows={3} value={tpl.text}
+                onChange={(e) => setTemplate(i, { text: e.target.value })} />
+              <button type="button" className="btn" name={`template-remove-${i}`} onClick={() => setS({ ...s, templates: (s.templates ?? []).filter((_, j) => j !== i) })}>
+                {t("Quitar")}
+              </button>
+            </div>
+          ))}
+          <button type="button" className="btn" name="template-add" disabled={(s.templates ?? []).length >= 20}
+            onClick={() => setS({ ...s, templates: [...(s.templates ?? []), { name: "", text: "" }] })}>
+            {t("Añadir plantilla")}
+          </button>
+          <Help>{t("Textos de arranque que el móvil ofrece al escribir una tarea. Hasta 20.")}</Help>
+          <GroupErr prefix="templates" />
+        </div>
 
         {parent && (["always", "never"] as const).map((list) => (
           <div className="field" key={list}>

@@ -38,7 +38,7 @@ Three additive slices, daemon + web UI, no change to existing fields:
 - UI (new `ChecksBlock.tsx`): summary pill (&quot;Checks en verde&quot; / &quot;N checks fallan&quot; / &quot;N en curso&quot;) above the existing list, &quot;Reintentar&quot; on rerunnable rows, omitted line; the auto-fix switch stays where it is today. `rerunnable` is computed once when the view is built. `detail` is only the duration the list already shows.
 
 ### D3 · Merge when green
-- Migration `0028_pr_merge_when_green.sql`: `ALTER TABLE pull_requests ADD COLUMN merge_when_green TEXT;` (nullable, additive; old binaries ignore it). Struct `MergeWhenGreen { method, armed_at, state: waiting|merging, dropped: Option&lt;{reason, at}&gt; }` serialised as JSON; a dropped arm stays stored as `dropped` until the next arm so the tab can say why, then is overwritten.
+- Migration `0031_pr_merge_when_green.sql`: `ALTER TABLE pull_requests ADD COLUMN merge_when_green TEXT;` (nullable, additive; old binaries ignore it). Struct `MergeWhenGreen { method, armed_at, state: waiting|merging, dropped: Option&lt;{reason, at}&gt; }` serialised as JSON; a dropped arm stays stored as `dropped` until the next arm so the tab can say why, then is overwritten.
 - Routes: `PUT /api/v1/tasks/{key}/prs/{id}/merge-when-green` body `{ method }` (arms; refuses like merge on `not-open`, `draft`, `account-*`, `method-not-allowed`; if checks are already green it merges now and returns the merged PR, scenario 6) and `DELETE` same path (disarms). Both emit `Topic::Prs`.
 - Shared merge: the body of `pr_api::merge::merge` after request parsing moves into `pub(crate) async fn merge_now(app, key, row, requested_method, confirm_live_subtasks) -&gt; Result&lt;Merged, ApiError&gt;` (default-method logic stays inside it); it does the guards and `gh pr merge` and does NOT refresh. The HTTP handler calls it then `refresh` as today; the watcher does not refresh (see D3b). Refusals keep merge.rs&#x27;s split (`conflict_reason` vs `Refusal::LiveSubtasks`). Parent tasks with live subtasks never auto-fire (the arm is refused while `confirm_live_subtasks` would be needed; a parent PR is spec I).
 - Watcher: after each snapshot save in `pr_loop::run_check`, `armed::evaluate(app, key)` for the task&#x27;s armed PRs: drop with reason `closed`, `merged`, `draft`, `changes-requested`; if rollup is success and the snapshot is open, non-draft → set `merging` (compare-and-set on the column so two ticks cannot both merge) → `merge_now`; on failure drop with `merge-failed` and raise the existing PR problem notice; if checks fail or run, stay `waiting` (the existing CI-failed inbox item is unchanged). Runs only while the daemon runs (decision: no `gh pr merge --auto`, FR-019).
@@ -62,7 +62,7 @@ Keep current look (tokens only, no raw colours). Screens: `docs/redesign/objetiv
 
 ```text
 crates/delilah-daemon/
-  migrations/0028_pr_merge_when_green.sql
+  migrations/0031_pr_merge_when_green.sql
   src/pr_api/{merge.rs (merge_now), dto.rs, mod.rs, armed.rs (new), checks.rs (new)}
   src/pr_api/review.rs (new), src/gh/{mod.rs,fake.rs,graphql.rs}, src/pr_loop/mod.rs, src/store_prs.rs, src/api.rs
 app/src/{api.ts, reviewDrafts.ts (new), components/{PrView.tsx,PrView.css,ChangesView.tsx,DiffRows.tsx,ReviewBar.tsx (new),ChecksBlock.tsx (new),MergeWhenGreen.tsx (new)}, i18n/en/}

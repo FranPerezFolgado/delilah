@@ -55,6 +55,16 @@ fn bundled_daemon() -> Option<PathBuf> {
     daemon.is_file().then_some(daemon)
 }
 
+/// The phone UI shipped in the bundle (`Contents/Resources/dist-mobile`, next to `MacOS/`).
+fn bundled_mobile_dir() -> Option<PathBuf> {
+    mobile_dir_for(&std::env::current_exe().ok()?)
+}
+
+fn mobile_dir_for(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?.parent()?.join("Resources/dist-mobile");
+    dir.is_dir().then_some(dir)
+}
+
 fn plist_path() -> Result<PathBuf, String> {
     Ok(home()?.join(format!("Library/LaunchAgents/{LABEL}.plist")))
 }
@@ -71,11 +81,14 @@ fn plist(daemon: &Path) -> Result<String, String> {
     let log = logs.join("delilahd.log");
     // launchd gives its agents almost no environment. The daemon reads PATH from the
     // login shell itself; the shell and the locale have to be given here.
-    let env = [
+    let mut env = vec![
         ("LANG", locale()),
         ("SHELL", login_shell()),
         ("NO_COLOR", "1".into()),
     ];
+    if let Some(dir) = bundled_mobile_dir() {
+        env.push(("DELILAH_MOBILE_DIR", dir.display().to_string()));
+    }
     let env: String = env
         .iter()
         .map(|(k, v)| format!("\t\t<key>{k}</key>\n\t\t<string>{}</string>\n", xml(v)))
@@ -256,7 +269,18 @@ fn wait_for_health(timeout: Duration) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::english_for;
+    use super::{english_for, mobile_dir_for};
+
+    #[test]
+    fn the_mobile_dir_is_the_bundled_resource_next_to_macos() {
+        let root = std::env::temp_dir().join(format!("delilah-mobile-{}", std::process::id()));
+        let exe = root.join("Delilah.app/Contents/MacOS/Delilah");
+        assert_eq!(mobile_dir_for(&exe), None);
+        let dir = root.join("Delilah.app/Contents/Resources/dist-mobile");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(mobile_dir_for(&exe), Some(dir));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     // The table of contracts/language.md, mirrored in app/src/i18n.test.ts and crates/delilah-daemon/src/lang.rs.
     fn apple(first: &str) -> String {

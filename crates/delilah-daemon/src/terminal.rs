@@ -7,6 +7,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use axum::Extension;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::response::Response;
@@ -15,6 +16,7 @@ use serde::Deserialize;
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::api::ApiError;
+use crate::auth::caller::{Caller, WS_PROTOCOL};
 use crate::sessions::Live;
 use crate::state::AppState;
 
@@ -29,42 +31,52 @@ pub async fn task_terminal(
     ws: WebSocketUpgrade,
     State(app): State<AppState>,
     Path(key): Path<String>,
+    caller: Option<Extension<Caller>>,
 ) -> Result<Response, ApiError> {
     let live = app
         .sessions
         .primary(&key)
         .ok_or_else(|| ApiError::not_found(format!("task {key} has no running agent")))?;
-    upgrade(ws, live)
+    upgrade(ws, live, read_only(caller))
 }
 
 pub async fn session_terminal(
     ws: WebSocketUpgrade,
     State(app): State<AppState>,
     Path(id): Path<String>,
+    caller: Option<Extension<Caller>>,
 ) -> Result<Response, ApiError> {
     let live = app
         .sessions
         .get(&id)
         .ok_or_else(|| ApiError::not_found(format!("session {id} is not running")))?;
-    upgrade(ws, live)
+    upgrade(ws, live, read_only(caller))
+}
+
+/// A device only watches: its keystrokes and `resize` are dropped (FR-052). A request
+/// with no caller is treated like a device, so nothing but the guard can grant input.
+fn read_only(caller: Option<Extension<Caller>>) -> bool {
+    !matches!(caller, Some(Extension(Caller::Local)))
 }
 
 /// An agent in chat mode has no terminal: a 409, before the upgrade.
-fn upgrade(ws: WebSocketUpgrade, live: Live) -> Result<Response, ApiError> {
+fn upgrade(ws: WebSocketUpgrade, live: Live, read_only: bool) -> Result<Response, ApiError> {
     let Some(pty) = live.runtime.as_pty().map(Arc::clone) else {
         return Err(ApiError::conflict(
             "the session runs in chat mode: no terminal. Switch the task to the terminal with `delilah runtime <task> terminal` or from the app",
         ));
     };
-    Ok(ws.on_upgrade(move |socket| async move {
-        live.viewers.fetch_add(1, Ordering::Relaxed);
-        let accepts_input = live.accepts_input();
-        pump(socket, pty, accepts_input).await;
-        live.viewers.fetch_sub(1, Ordering::Relaxed);
-    }))
+    Ok(ws
+        .protocols([WS_PROTOCOL])
+        .on_upgrade(move |socket| async move {
+            live.viewers.fetch_add(1, Ordering::Relaxed);
+            let accepts_input = !read_only && live.accepts_input();
+            pump(socket, pty, accepts_input, read_only).await;
+            live.viewers.fetch_sub(1, Ordering::Relaxed);
+        }))
 }
 
-async fn pump(mut socket: WebSocket, pty: Arc<PtySession>, accepts_input: bool) {
+async fn pump(mut socket: WebSocket, pty: Arc<PtySession>, accepts_input: bool, read_only: bool) {
     let (scrollback, mut output) = pty.attach();
     let mut sizes = pty.watch_size();
     // The size first, so the client draws the scrollback at the size it was made for.
@@ -95,7 +107,9 @@ async fn pump(mut socket: WebSocket, pty: Arc<PtySession>, accepts_input: bool) 
                 }
                 Some(Ok(Message::Text(text))) => match serde_json::from_str(text.as_str()) {
                     Ok(Control::Resize { cols, rows }) => {
-                        let _ = pty.resize(cols, rows);
+                        if !read_only {
+                            let _ = pty.resize(cols, rows);
+                        }
                     }
                     Err(e) => tracing::debug!("ignored control message: {e}"),
                 },
@@ -215,6 +229,74 @@ mod tests {
             .await
             .unwrap();
         next_text(&mut ws, &mut seen, "got:hola").await;
+    }
+
+    /// A device sees the output but its keystrokes and `resize` are dropped (FR-052).
+    #[tokio::test]
+    async fn a_device_watches_but_cannot_type_or_resize() {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+        let (state, base) = serve().await;
+        state.set_mobile_config(crate::auth::caller::MobileConfig {
+            enabled: true,
+            tailnet_host: Some("mac.tail1.ts.net".into()),
+        });
+        let (_, token) = state.devices.create("phone", "en").await.unwrap();
+        let mut cmd = CommandBuilder::new("bash");
+        cmd.args([
+            "--noprofile",
+            "--norc",
+            "-c",
+            "echo ready; read -t 2 line; echo got:[$line]",
+        ]);
+        let pty = PtySession::spawn(cmd, 80, 24, None).unwrap();
+        state
+            .sessions
+            .insert("s-1", "PROJ-1", SessionKind::Claude, true, pty.clone());
+        let mut req = format!("{base}/api/v1/tasks/PROJ-1/terminal")
+            .into_client_request()
+            .unwrap();
+        req.headers_mut()
+            .insert("Host", "mac.tail1.ts.net".parse().unwrap());
+        req.headers_mut().insert(
+            "Sec-WebSocket-Protocol",
+            format!("delilah.v1, {token}").parse().unwrap(),
+        );
+        let (mut ws, res) = tokio_tungstenite::connect_async(req).await.unwrap();
+        assert_eq!(res.headers()["sec-websocket-protocol"], "delilah.v1");
+        let mut seen = String::new();
+        next_text(&mut ws, &mut seen, "ready").await;
+
+        ws.send(WsMessage::Text(
+            r#"{"type":"resize","cols":100,"rows":30}"#.into(),
+        ))
+        .await
+        .unwrap();
+        ws.send(WsMessage::Binary(b"hola\r".to_vec().into()))
+            .await
+            .unwrap();
+        // The read times out empty: the keystrokes never arrived.
+        next_text(&mut ws, &mut seen, "got:[]").await;
+        assert!(!seen.contains("hola"), "{seen:?}");
+        assert_eq!(pty.size(), (80, 24));
+    }
+
+    #[tokio::test]
+    async fn a_terminal_without_a_token_from_the_tailnet_is_a_401() {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+        let (state, base) = serve().await;
+        state.set_mobile_config(crate::auth::caller::MobileConfig {
+            enabled: true,
+            tailnet_host: Some("mac.tail1.ts.net".into()),
+        });
+        let mut req = format!("{base}/api/v1/tasks/PROJ-1/terminal")
+            .into_client_request()
+            .unwrap();
+        req.headers_mut()
+            .insert("Host", "mac.tail1.ts.net".parse().unwrap());
+        let err = tokio_tungstenite::connect_async(req).await.unwrap_err();
+        assert!(err.to_string().contains("401"), "{err}");
     }
 
     #[tokio::test]

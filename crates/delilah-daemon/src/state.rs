@@ -41,6 +41,8 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub sessions: Arc<Sessions>,
     pub usage: Arc<Mutex<Option<UsageReport>>>,
+    /// Keep-awake for the phone's Más screen (`mac.rs`).
+    pub mac: Arc<crate::mac::Mac>,
     pub notifier: Notifier,
     pub secrets: Secrets,
     /// Each task's spec as last read, by task key (see `specs.rs`).
@@ -90,6 +92,19 @@ pub struct AppState {
     /// Set when the log grew without the `Activity` view changing; the watcher's tick
     /// announces it.
     pub activity_dirty: Arc<AtomicBool>,
+    /// Web Push: the VAPID key, what the inbox showed last, the sender (see `push/`).
+    pub(crate) push: Arc<crate::push::PushState>,
+    /// Face ID passkey ceremonies in flight (see `passkey.rs`).
+    pub(crate) passkeys: Arc<crate::passkey::Ceremonies>,
+    /// The paired devices (see `auth/devices.rs`).
+    pub devices: Arc<crate::auth::devices::DeviceStore>,
+    /// The open pairing and the redeem rate limit (see `auth/pairing.rs`).
+    pub(crate) pairings: Arc<Mutex<crate::auth::pairing::Pairings>>,
+    /// The mobile switch and tailnet name, as the classifier reads them on each request;
+    /// off until something sets it (see `set_mobile_config`).
+    mobile: Arc<tokio::sync::watch::Sender<crate::auth::caller::MobileConfig>>,
+    /// The built mobile app served at `/m` (`DELILAH_MOBILE_DIR`).
+    mobile_dir: Arc<std::sync::RwLock<Option<std::path::PathBuf>>>,
 }
 
 /// Marks a task's autofix as being evaluated; dropping it lets the next one run.
@@ -122,12 +137,24 @@ impl AppState {
         let secrets_in_memory = config.secrets_in_memory;
         let gh_program = config.gh_program.clone();
         let events = Events::default();
+        let devices = Arc::new(crate::auth::devices::DeviceStore::new(store.pool.clone()));
         Self {
+            devices,
+            push: Arc::default(),
+            passkeys: Arc::default(),
+            pairings: Arc::default(),
+            mobile: Arc::new(tokio::sync::watch::channel(Default::default()).0),
+            mobile_dir: Arc::new(std::sync::RwLock::new(crate::config::mobile_dir_from(
+                |k| std::env::var_os(k),
+            ))),
             store,
             config: Arc::new(config),
             previews: Arc::new(crate::preview::Previews::new(events.clone())),
             sessions: Arc::new(Sessions::new(events.clone())),
             usage: Arc::default(),
+            mac: Arc::new(crate::mac::Mac::new(crate::mac::caffeinate_from(|k| {
+                std::env::var_os(k)
+            }))),
             notifier,
             // Unit tests must never touch the real Keychain.
             secrets: if use_memory_secrets(secrets_in_memory, cfg!(test)) {
@@ -161,6 +188,36 @@ impl AppState {
             )),
             activity_dirty: Arc::default(),
         }
+    }
+
+    /// The devices' Web Push subscriptions.
+    pub(crate) fn push_subscriptions(&self) -> crate::push::subscriptions::Subscriptions {
+        crate::push::subscriptions::Subscriptions::new(self.store.pool.clone())
+    }
+
+    /// Where the built mobile app is, if anywhere.
+    pub fn mobile_dir(&self) -> Option<std::path::PathBuf> {
+        self.mobile_dir
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn set_mobile_dir(&self, dir: Option<std::path::PathBuf>) {
+        *self
+            .mobile_dir
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = dir;
+    }
+
+    /// The mobile switch as of now.
+    pub fn mobile_config(&self) -> crate::auth::caller::MobileConfig {
+        self.mobile.borrow().clone()
+    }
+
+    /// Replaces the mobile switch; the next request sees it.
+    pub fn set_mobile_config(&self, config: crate::auth::caller::MobileConfig) {
+        self.mobile.send_replace(config);
     }
 
     /// The same state talking to another `gh` (tests inject a fake).

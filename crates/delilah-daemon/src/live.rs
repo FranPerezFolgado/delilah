@@ -38,19 +38,21 @@ pub async fn session_live(
     // Subscribed before the upgrade finishes, so nothing said after the request is lost.
     let events = live.runtime.as_stream().map(|s| s.subscribe());
     let progress = live.subscribe_progress();
-    Ok(ws.on_upgrade(move |mut socket| async move {
-        match events {
-            Some(events) => relay(socket, events, progress).await,
-            None => {
-                let _ = socket
-                    .send(Message::Close(Some(CloseFrame {
-                        code: NOT_IN_CHAT_MODE,
-                        reason: "not in chat mode".into(),
-                    })))
-                    .await;
+    Ok(ws
+        .protocols([crate::auth::caller::WS_PROTOCOL])
+        .on_upgrade(move |mut socket| async move {
+            match events {
+                Some(events) => relay(socket, events, progress).await,
+                None => {
+                    let _ = socket
+                        .send(Message::Close(Some(CloseFrame {
+                            code: NOT_IN_CHAT_MODE,
+                            reason: "not in chat mode".into(),
+                        })))
+                        .await;
+                }
             }
-        }
-    }))
+        }))
 }
 
 async fn relay(
@@ -221,6 +223,53 @@ mod tests {
             });
             true
         }
+    }
+
+    /// A device on the live socket: `delilah.v1` selected, and what it sends is ignored.
+    #[tokio::test]
+    async fn a_device_gets_the_subprotocol_and_its_messages_are_ignored() {
+        use futures_util::SinkExt;
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+        let (state, base) = serve().await;
+        state.set_mobile_config(crate::auth::caller::MobileConfig {
+            enabled: true,
+            tailnet_host: Some("mac.tail1.ts.net".into()),
+        });
+        let (_, token) = state.devices.create("phone", "en").await.unwrap();
+        insert_stream(&state);
+        let mut req = format!("{base}/api/v1/sessions/s-1/live")
+            .into_client_request()
+            .unwrap();
+        req.headers_mut()
+            .insert("Host", "mac.tail1.ts.net".parse().unwrap());
+        let (mut ws, res) = {
+            let mut r = req.clone();
+            r.headers_mut().insert(
+                "Sec-WebSocket-Protocol",
+                format!("delilah.v1, {token}").parse().unwrap(),
+            );
+            tokio_tungstenite::connect_async(r).await.unwrap()
+        };
+        assert_eq!(res.headers()["sec-websocket-protocol"], "delilah.v1");
+        let err = tokio_tungstenite::connect_async(req).await.unwrap_err();
+        assert!(err.to_string().contains("401"), "{err}");
+
+        let first = next_json(&mut ws).await;
+        assert!(first.get("progress").is_some());
+        ws.send(WsMessage::Text(r#"{"text":"hello"}"#.into()))
+            .await
+            .unwrap();
+        ws.send(WsMessage::Binary(b"hello\n".to_vec().into()))
+            .await
+            .unwrap();
+        // Nothing comes back for it, and the socket stays open.
+        assert!(
+            tokio::time::timeout(Duration::from_millis(400), ws.next())
+                .await
+                .is_err(),
+            "the socket answered an inbound message"
+        );
     }
 
     #[tokio::test]

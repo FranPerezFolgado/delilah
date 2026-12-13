@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  ApiError, DAEMON_URL, DEFAULT_PROJECT_SETTINGS, api, taskKind, baseStaleNotices, isCheckoutDirty, onRequestResult,
+  ApiError, DAEMON_URL, configureApi, resetApi, liveSocket, terminalUrl, wsProtocols, DEFAULT_PROJECT_SETTINGS, api, taskKind, baseStaleNotices, isCheckoutDirty, onRequestResult,
   type Health, type HistoryEntry, type InboxItem, type InboxKind, type JiraIssue, type MergeMethod, type PermissionCardEntry,
   type PrCheck, type PrSnapshot, type ReviewComment, type Session, type SetupInfo, type Task,
 } from "./api";
@@ -247,5 +247,162 @@ describe("request() error shapes", () => {
     expect([a.message, a.reason]).toEqual(["boom", undefined]);
     failWith(409, { error: "x", reason: "has-pr" });
     expect((await api.tasks().catch((x) => x)).reason).toBe("has-pr");
+  });
+});
+
+describe("configureApi (phone base URL and auth)", () => {
+  afterEach(() => {
+    resetApi();
+    vi.unstubAllGlobals();
+  });
+  const stub = (status = 200) => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response("[]", { status }));
+    vi.stubGlobal("fetch", f);
+    return f;
+  };
+
+  it("desktop defaults: daemon URL and no headers on a GET, only content-type on a POST", async () => {
+    const f = stub();
+    await api.tasks();
+    expect(f.mock.calls[0][0]).toBe(`${DAEMON_URL}/api/v1/tasks`);
+    expect(f.mock.calls[0][1]?.headers).toBeUndefined();
+    await api.stopSession("s1");
+    expect(f.mock.calls[1][1]?.headers).toEqual({ "content-type": "application/json" });
+  });
+
+  it("usage keeps the old shape; usageAgents reads the providers", async () => {
+    const body = { at: "t", task: "P-1", rate_limits: { five_hour: { used_percentage: 5 } }, agents: [{ agent: "claude", label: "Claude", windows: null }] };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+    expect((await api.usage())?.rate_limits.five_hour.used_percentage).toBe(5);
+    expect(await api.usageAgents()).toEqual(body.agents);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"agents":[{"agent":"claude","label":"Claude","windows":null}]}', { status: 200 })));
+    expect(await api.usage()).toBeNull();
+    expect((await api.usageAgents())[0].windows).toBeNull();
+  });
+
+  it("mac reads and keep-awake posts the switch", async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"keep_awake":true,"since":"t"}', { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    expect(await api.mac()).toEqual({ keep_awake: true, since: "t" });
+    expect(f.mock.calls[0][0]).toBe(`${DAEMON_URL}/api/v1/mac`);
+    await api.setKeepAwake(false);
+    expect(f.mock.calls[1][0]).toBe(`${DAEMON_URL}/api/v1/mac/keep-awake`);
+    expect(f.mock.calls[1][1]?.body).toBe('{"on":false}');
+  });
+
+  it("stopAll posts to stop-all and returns the count", async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"stopped":2}', { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    expect(await api.stopAll()).toEqual({ stopped: 2 });
+    expect(f.mock.calls[0][0]).toBe(`${DAEMON_URL}/api/v1/sessions/stop-all`);
+    expect(f.mock.calls[0][1]?.method).toBe("POST");
+  });
+
+  it("history pages by `before` and `limit`", async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"events":[],"next":null}', { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    expect(await api.history("K-1", 40, 10)).toEqual({ events: [], next: null });
+    expect(f.mock.calls[0][0]).toBe(`${DAEMON_URL}/api/v1/tasks/K-1/history?limit=10&before=40`);
+    await api.history("K-1");
+    expect(f.mock.calls[1][0]).toBe(`${DAEMON_URL}/api/v1/tasks/K-1/history?limit=30`);
+  });
+
+  it("branches, agents (Claude-only on 404), attach and base_branch", async () => {
+    const f = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (url.endsWith("/agents")) return new Response('{"error":"nope"}', { status: 404 });
+      if (url.endsWith("/branches")) return new Response('{"default":"main","branches":["main"]}', { status: 200 });
+      if (url.endsWith("/attachments")) return new Response('{"path":"/w/a.png"}', { status: 201 });
+      return new Response("{}", { status: 201 });
+    });
+    vi.stubGlobal("fetch", f);
+    expect(await api.branches("web app")).toEqual({ default: "main", branches: ["main"] });
+    expect(f.mock.calls[0][0]).toBe(`${DAEMON_URL}/api/v1/projects/web%20app/branches`);
+    expect(await api.agents()).toEqual([{ id: "claude", name: "Claude" }]);
+    const file = new Blob(["x"], { type: "image/png" });
+    expect(await api.attachFile("K-1", file)).toEqual({ path: "/w/a.png" });
+    const call = f.mock.calls[2];
+    expect(call[0]).toBe(`${DAEMON_URL}/api/v1/tasks/K-1/attachments`);
+    expect(call[1]?.method).toBe("POST");
+    expect(call[1]?.body).toBe(file);
+    await api.createTask({ title: "t", project: "p", base_branch: "dev" });
+    expect(JSON.parse(f.mock.calls[3][1]?.body as string).base_branch).toBe("dev");
+  });
+
+  it("agents lists what the daemon offers", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('[{"id":"claude","name":"Claude"},{"id":"x","name":"X"}]', { status: 200 })));
+    expect((await api.agents()).map((a) => a.id)).toEqual(["claude", "x"]);
+  });
+
+  it("uses the configured base and adds the auth header", async () => {
+    const f = stub();
+    configureApi({ baseUrl: "", authHeaders: () => ({ Authorization: "Bearer dlh_x" }) });
+    await api.tasks();
+    expect(f.mock.calls[0][0]).toBe("/api/v1/tasks");
+    expect(f.mock.calls[0][1]?.headers).toEqual({ Authorization: "Bearer dlh_x" });
+  });
+
+  it("calls onUnauthorized on a 401", async () => {
+    stub(401);
+    const cb = vi.fn();
+    configureApi({ onUnauthorized: cb });
+    await api.tasks().catch(() => {});
+    expect(cb).toHaveBeenCalledOnce();
+  });
+
+  it("does not run onUnauthorized for a 401 from the pairing call", async () => {
+    stub(401);
+    const cb = vi.fn();
+    configureApi({ onUnauthorized: cb });
+    await api.pair({ code: "123456", name: "x", lang: "en" }).catch(() => {});
+    expect(cb).not.toHaveBeenCalled();
+  });
+
+  it("raw fetch call sites use the configured base, auth header and 401 hook", async () => {
+    const f = stub();
+    configureApi({ baseUrl: "", authHeaders: () => ({ Authorization: "Bearer dlh_x" }) });
+    await api.image("K-1", "a.png").catch(() => {});
+    await api.diff("K-1", "r", "p").catch(() => {});
+    await api.specFile("K-1", "spec.md").catch(() => {});
+    for (const c of f.mock.calls) {
+      expect((c[0] as string).startsWith("/api/v1/tasks/K-1/")).toBe(true);
+      expect(c[1]?.headers).toEqual({ Authorization: "Bearer dlh_x" });
+    }
+    const cb = vi.fn();
+    configureApi({ onUnauthorized: cb });
+    stub(401);
+    await api.diff("K-1", "r", "p").catch(() => {});
+    expect(cb).toHaveBeenCalledOnce();
+  });
+
+  it("urls follow the base; the socket carries the token as a subprotocol", () => {
+    expect(terminalUrl("s1")).toBe(`${DAEMON_URL.replace(/^http/, "ws")}/api/v1/sessions/s1/terminal`);
+    expect(wsProtocols()).toBeUndefined();
+    configureApi({ baseUrl: "", authHeaders: () => ({ Authorization: "Bearer dlh_x" }) });
+    expect(wsProtocols()).toEqual(["delilah.v1", "dlh_x"]);
+    const ws = vi.fn();
+    vi.stubGlobal("WebSocket", ws);
+    vi.stubGlobal("window", { location: { protocol: "https:", host: "phone.ts.net" } });
+    liveSocket("s1");
+    expect(ws).toHaveBeenCalledWith("wss://phone.ts.net/api/v1/sessions/s1/live", ["delilah.v1", "dlh_x"]);
+  });
+});
+
+describe("passkey ceremonies", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("posts each step to its route, the credential as the body", async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    await api.passkeyRegisterStart();
+    await api.passkeyRegisterFinish({ id: "a" });
+    await api.passkeyVerifyStart();
+    await api.passkeyVerifyFinish({ id: "b" });
+    const calls = f.mock.calls.map(([u, i]) => [new URL(u, "http://x").pathname, i?.method, i?.body]);
+    expect(calls).toEqual([
+      ["/api/v1/passkey/register/start", "POST", "{}"],
+      ["/api/v1/passkey/register/finish", "POST", '{"id":"a"}'],
+      ["/api/v1/passkey/verify/start", "POST", "{}"],
+      ["/api/v1/passkey/verify/finish", "POST", '{"id":"b"}'],
+    ]);
   });
 });

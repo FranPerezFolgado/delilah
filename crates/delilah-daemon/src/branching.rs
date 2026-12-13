@@ -31,6 +31,30 @@ impl BranchLocks {
     }
 }
 
+/// The base branch a request asks for, checked against the project's branches. Absent
+/// stays absent (the default base, as always); one that is not a branch is a 400.
+pub(crate) async fn checked_base(
+    app: &AppState,
+    project: Option<&str>,
+    base: Option<&str>,
+) -> Result<Option<String>, ApiError> {
+    let Some(base) = base.map(str::trim).filter(|b| !b.is_empty()) else {
+        return Ok(None);
+    };
+    let name = project.ok_or_else(|| ApiError::bad_request("a base branch needs a project"))?;
+    let project = app.store.project(name).await?;
+    let list = tokio::task::spawn_blocking(move || crate::projects::list_branches(&project.path))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?
+        .map_err(ApiError::unprocessable)?;
+    match list.branches.iter().any(|b| b == base) {
+        true => Ok(Some(base.to_string())),
+        false => Err(ApiError::bad_request(format!(
+            "{base} is not a branch of {name}"
+        ))),
+    }
+}
+
 /// Whether the key is a free task's (`LIBRE-n`), as opposed to a Jira ticket's.
 pub(crate) fn is_free(key: &TaskKey) -> bool {
     key.as_str().starts_with("LIBRE-")

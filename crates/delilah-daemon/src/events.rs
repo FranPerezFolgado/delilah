@@ -69,7 +69,8 @@ const PING: Duration = Duration::from_secs(25);
 
 pub async fn stream(State(app): State<AppState>, ws: WebSocketUpgrade) -> Response {
     let rx = app.events.subscribe();
-    ws.on_upgrade(move |socket| forward(socket, rx))
+    ws.protocols([crate::auth::caller::WS_PROTOCOL])
+        .on_upgrade(move |socket| forward(socket, rx))
 }
 
 async fn forward(mut socket: WebSocket, mut rx: broadcast::Receiver<Topic>) {
@@ -133,6 +134,70 @@ mod tests {
         let created = post_task(addr, r#"{"key":"PROJ-9","title":"t"}"#).await;
         assert!(created.starts_with("HTTP/1.1 201"), "{created}");
 
+        let msg = tokio::time::timeout(Duration::from_secs(3), ws.next())
+            .await
+            .expect("no event within 3 s")
+            .unwrap()
+            .unwrap();
+        assert_eq!(msg, WsMessage::Text(r#"{"type":"tasks"}"#.into()));
+    }
+
+    /// A device on the events socket: the token in the subprotocol, `delilah.v1` selected,
+    /// 401 without one, and what it sends is ignored.
+    #[tokio::test]
+    async fn a_device_token_in_the_subprotocol_opens_the_socket() {
+        use futures_util::SinkExt;
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+        let mut config = Config::test_defaults();
+        config.home = std::env::temp_dir().join(format!("delilah-events-{}", uuid::Uuid::new_v4()));
+        let state = AppState::new(Store::in_memory().await.unwrap(), config);
+        state.set_mobile_config(crate::auth::caller::MobileConfig {
+            enabled: true,
+            tailnet_host: Some("mac.tail1.ts.net".into()),
+        });
+        let (_, token) = state.devices.create("phone", "en").await.unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(axum::serve(listener, crate::api::router(state.clone())).into_future());
+        let request = |protocols: Option<String>| {
+            let mut req = format!("ws://{addr}/api/v1/events")
+                .into_client_request()
+                .unwrap();
+            req.headers_mut()
+                .insert("Host", "mac.tail1.ts.net".parse().unwrap());
+            if let Some(p) = protocols {
+                req.headers_mut()
+                    .insert("Sec-WebSocket-Protocol", p.parse().unwrap());
+            }
+            req
+        };
+
+        let err = tokio_tungstenite::connect_async(request(None))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("401"), "{err}");
+        let err = tokio_tungstenite::connect_async(request(Some("delilah.v1, dlh_nope".into())))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("401"), "{err}");
+
+        let (mut ws, res) =
+            tokio_tungstenite::connect_async(request(Some(format!("delilah.v1, {token}"))))
+                .await
+                .unwrap();
+        assert_eq!(res.headers()["sec-websocket-protocol"], "delilah.v1");
+        // Whatever a device sends changes nothing: it keeps hearing the feed.
+        ws.send(WsMessage::Text(
+            r#"{"type":"resize","cols":1,"rows":1}"#.into(),
+        ))
+        .await
+        .unwrap();
+        ws.send(WsMessage::Binary(b"rm -rf /".to_vec().into()))
+            .await
+            .unwrap();
+        let created = post_task(addr, r#"{"key":"PROJ-9","title":"t"}"#).await;
+        assert!(created.starts_with("HTTP/1.1 201"), "{created}");
         let msg = tokio::time::timeout(Duration::from_secs(3), ws.next())
             .await
             .expect("no event within 3 s")

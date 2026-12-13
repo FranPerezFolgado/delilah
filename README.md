@@ -22,6 +22,7 @@ everything stops until someone restarts it.
 ## What it does
 
 - **Isolated workspaces.** A git worktree per task, submodules included.
+- **On your phone.** Over your own Tailscale network: answer permissions and questions, follow tasks, start new ones and get push notices from a home-screen app.
 - **Pauses on usage limits** and resumes by itself when they reset.
 - **Inbox.** Questions, permission requests and finished work in one place, with notifications.
 - **Playground.** Live sessions drawn as a pixel-art office: each character shows what its

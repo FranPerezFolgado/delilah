@@ -70,7 +70,10 @@ for var in HTTPS_PROXY HTTP_PROXY NO_PROXY ALL_PROXY https_proxy http_proxy no_p
   [[ -n "${!var:-}" ]] && KEEP+=("$var=${!var}")
 done
 LOG="$HOME_DIR/delilahd.log"
-env -i "${KEEP[@]+"${KEEP[@]}"}" \
+# The phone UI (`npm --prefix app run build:mobile`), served at /m when it was built.
+MOBILE_ENV=()
+[[ -d "$ROOT/app/dist-mobile" ]] && MOBILE_ENV=("DELILAH_MOBILE_DIR=$ROOT/app/dist-mobile")
+env -i "${KEEP[@]+"${KEEP[@]}"}" "${MOBILE_ENV[@]+"${MOBILE_ENV[@]}"}" \
   HOME="$HOME" USER="$USER" SHELL="${SHELL:-/bin/zsh}" LANG="${LANG:-es_ES.UTF-8}" \
   PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" \
   DELILAH_HOME="$HOME_DIR" DELILAH_ADDR="127.0.0.1:$API_PORT" DELILAH_UI_ORIGIN="$UI_URL" \

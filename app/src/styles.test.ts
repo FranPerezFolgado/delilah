@@ -161,6 +161,7 @@ const INTENTIONAL_BD2 = new Set([
   ".md blockquote", ".md hr", ".md :is(th, td)", // Markdown quote, rule, table
   ".pr-comments li", // quoted comment rail
   ".conv-user", // message bubble
+  ".m-sheet", // phone bottom sheet edge
   ".dialog", ".menu", ".toast", // floating surfaces (their items are the controls)
   ".javatar.none", // avatar placeholder
   ".ntd-dirty", // notice box
