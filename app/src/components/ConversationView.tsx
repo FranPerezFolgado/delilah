@@ -394,8 +394,10 @@ export function ConversationView({
           }
           if (e.ask_kind === "permission") {
             const ask = { id: e.ask, tool: e.tool, summary: e.summary, suggestion: e.suggestion, rule: e.rule };
+            // Keyed by the ask: the daemon sends a live card ("perm:…") before the stored one
+            // replaces it, and a remount would drop the choice already armed.
             return (
-              <div key={e.id} className="conv-card">
+              <div key={`perm:${e.ask}`} className="conv-card">
                 <AskCard
                   variant="chat"
                   permission={{

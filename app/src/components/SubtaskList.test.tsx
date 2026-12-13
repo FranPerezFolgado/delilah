@@ -245,3 +245,15 @@ it("closes the new-subtasks banner with the X, shows it again for a different co
   fireEvent.click(getByRole("button", { name: "Añadir" }));
   await findByText("Añadir subtareas de P-1");
 });
+
+it("passes «Conectar Jira» on to the import dialog", async () => {
+  const spy = vi.spyOn(api, "jiraImportPreview").mockResolvedValue(prev([jrow({})]));
+  vi.spyOn(api, "projects").mockResolvedValue([]);
+  const onConnectJira = vi.fn();
+  const { findByText, getByRole, findByRole } = render(<SubtaskList task={parent} onConnectJira={onConnectJira} />);
+  await findByText("1 subtarea nueva de Jira");
+  spy.mockResolvedValue({ linked: false, reason: "not-connected" });
+  fireEvent.click(getByRole("button", { name: "Añadir" }));
+  fireEvent.click(await findByRole("button", { name: "Conectar Jira" }));
+  expect(onConnectJira).toHaveBeenCalled();
+});

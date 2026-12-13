@@ -472,6 +472,13 @@ when you reopen the screen, and on restart. While the daemon is offline the disc
 bar still shows the lost connection. Inbox cards keep their own buttons and native
 notifications are not affected.
 
+**States without colour and empty screens.** Status dots also differ in shape: a diamond is an
+error, a square is paused, a ring is done or passed, a filled circle is anything else; hovering
+(or VoiceOver) names the state. Until the daemon first answers, the status bar says
+"Conectando…"; while it is unreachable it offers "Reintentar", and the data is fetched again
+as soon as it comes back. A board with projects but no tasks offers "Nueva tarea" and "Traer de
+Jira", and a project with nothing in it says "Sin tareas" in the sidebar.
+
 **Pull requests.** Delilah uses your own `gh` (signed in as you; it stores no
 token) and checks every 30 s. Every PR a task opens is tracked, one card each: those of
 the task's branch (per submodule, and the parent repo itself, for a parent), several in
@@ -898,6 +905,9 @@ submodules.)
 - **Not supported.** A subtask based on another subtask (stacked PRs) and more than two levels.
 
 ## Jira
+
+Until it is connected the Jira view says so above the form, and the import dialog offers
+"Conectar Jira". If the view cannot load, it shows the error with "Reintentar".
 
 Connect it from the app's Jira view: Jira Cloud (email + API token),
 Server/Data Center (personal access token) or built-in sample data. The token is

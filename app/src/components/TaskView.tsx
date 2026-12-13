@@ -4,12 +4,12 @@ import { api, ApiError, hhmm, isActive, reviewPrompt, taskKind, type EventRecord
 import { SetupBanner } from "./SetupBanner";
 import { isSetupRunning, kindLabel } from "./sessionLabels";
 import { on } from "../live";
-import { Button, ConfirmDialog, dismissToast, Icon, Menu, Notice, pushToast, useDismissals, Skeleton, StatusBadge } from "./ui";
+import { Button, ConfirmDialog, dismissToast, Icon, Menu, Notice, pushToast, useDismissals, Skeleton, StatusBadge, StatusDot } from "./ui";
 import { SpecPanel } from "./SpecPanel";
 import { AskCard } from "./AskCard";
 import { historyEntry } from "../history";
 import { relativeTime } from "../time";
-import { sessionDot } from "../vocab";
+import { sessionDot, sessionDotLabel } from "../vocab";
 import { t } from "../i18n";
 import { sessionName } from "../chain";
 import "./TaskView.css";
@@ -283,7 +283,7 @@ export function TaskView({ task, sessions, asks = [], onOpenSession, onNewSessio
           <div className="tv-card tv-sessions">
             {sessions.map((x) => (
               <div className="tv-srow" key={x.id}>
-                <span className={`tv-dot tv-dot-${sessionDot(x)}`} aria-hidden="true" />
+                <StatusDot tone={sessionDot(x)} label={sessionDotLabel(x)} className={`tv-dot tv-dot-${sessionDot(x)}`} />
                 <span className="tv-sname">{sessionName(x)}</span>
                 <span className="tv-skind">{kindLabel(x)}</span>
                 {x.live ? (

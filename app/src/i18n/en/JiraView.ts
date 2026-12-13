@@ -28,4 +28,6 @@ export const EN: Record<string, string> = {
   "Falta el token": "The token is missing",
   Conexión: "Connection",
   "Crear tarea padre": "Create parent task",
+  "Jira no está conectado": "Jira is not connected",
+  "Delilah solo lee; el token se guarda en el llavero.": "Delilah only reads; the token is kept in the Keychain.",
 };

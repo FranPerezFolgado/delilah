@@ -116,3 +116,24 @@ it("the CSS folds the counters and usage at <= 860 px and never shrinks the pinn
   expect(css).toMatch(/\.sb-pinned\s*{[^}]*flex:\s*none/);
   expect(media).not.toMatch(/\.sb-pinned[^{]*{[^}]*display:\s*none/);
 });
+
+it("says «Conectando…», not «Conectado», before the first answer", () => {
+  render(<StatusBar status="up" connecting tasks={[]} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} onRetry={noop} />);
+  expect(screen.getByRole("status").textContent).toBe("Conectando…");
+  expect(screen.queryByText("Conectado")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+});
+it("offers «Reintentar» while disconnected, outside the live region", () => {
+  const onRetry = vi.fn();
+  render(<StatusBar status="down" tasks={[]} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} onRetry={onRetry} />);
+  const retry = screen.getByRole("button", { name: "Reintentar" });
+  expect(screen.getByRole("status").contains(retry)).toBe(false);
+  fireEvent.click(retry);
+  expect(onRetry).toHaveBeenCalled();
+  expect(document.querySelector(".sb-down")!.classList.contains("err")).toBe(true);
+});
+it("the connected dot is a ring and has no retry", () => {
+  render(<StatusBar status="up" tasks={[]} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} onRetry={noop} />);
+  expect(document.querySelector(".sb-ok")!.classList.contains("ok")).toBe(true);
+  expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+});

@@ -16,4 +16,5 @@ export const EN: Record<string, string> = {
   "Filtrar tareas": "Filter tasks",
   "Ninguna tarea coincide.": "No task matches.",
   "Eliminar tarea…": "Delete task…",
+  "Sin tareas": "No tasks",
 };

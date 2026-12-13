@@ -116,3 +116,29 @@ it("keeps the new-session group out of the tab strip", () => {
   expect(within(list).queryByText("+ Sesión")).toBeNull();
   expect(list.contains(screen.getByRole("button", { name: "+ Sesión" }))).toBe(false);
 });
+
+it("names each session dot from its state", () => {
+  const session = (id: string, over: Partial<TaskTabItem>): TaskTabItem => ({ id, kind: "session", label: id, ...over });
+  render(
+    <TaskTabs
+      tabs={[
+        session("w", { dot: "wait" }),
+        session("r", { dot: "run" }),
+        session("p", { dot: "pause" }),
+        session("i", { dot: "neutral" }),
+        session("e", { dot: "neutral", ended: true }),
+        session("s", {}),
+      ]}
+      active="w"
+      onSelect={() => {}}
+      onClose={() => {}}
+      onNewSession={() => {}}
+    />,
+  );
+  const dot = (id: string) => document.querySelector(`[data-tab="${id}"] .ttab-dot`)!;
+  expect(["w", "r", "p", "i", "e", "s"].map((id) => dot(id).getAttribute("aria-label"))).toEqual([
+    "Te espera", "Trabajando", "En pausa", "Inactiva", "Terminada", null,
+  ]);
+  expect(dot("p").className).toContain("sdot");
+  expect(dot("s").getAttribute("aria-hidden")).toBe("true");
+});

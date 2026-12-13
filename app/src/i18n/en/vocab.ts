@@ -14,4 +14,6 @@ export const EN: Record<string, string> = {
   Abierta: "Open",
   "Checks fallan": "Checks failing",
   Fusionada: "Merged",
+  Terminada: "Ended",
+  Inactiva: "Idle",
 };

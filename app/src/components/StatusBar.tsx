@@ -4,6 +4,7 @@ import type { ConnectionStatus } from "../connection";
 import { t } from "../i18n";
 import { itemsUnit, needsYou, tasksUnit } from "../needsYou";
 import { statusOf, type StatusTone } from "../vocab";
+import { StatusDot } from "./ui";
 import "./StatusBar.css";
 
 /** The task groups the statusbar counts; clicking one filters the board by it. */
@@ -20,6 +21,10 @@ const clock = (at: number) =>
 
 export interface StatusBarProps {
   status: ConnectionStatus;
+  /** No answer from the daemon yet: neither connected nor down. */
+  connecting?: boolean;
+  /** Offered while disconnected, so it is there once the banner is closed. */
+  onRetry?: () => void;
   tasks: Task[];
   /** The Inbox: its needs-you count shows apart from the tasks, in its own unit. */
   inbox?: InboxItem[];
@@ -34,7 +39,7 @@ export interface StatusBarProps {
   children?: ReactNode;
 }
 
-export function StatusBar({ status, tasks, inbox = [], usage, onFilter, onLogs, onSettings, onOpenInbox, children }: StatusBarProps) {
+export function StatusBar({ status, connecting, onRetry, tasks, inbox = [], usage, onFilter, onLogs, onSettings, onOpenInbox, children }: StatusBarProps) {
   const up = status === "up";
   const counts: Record<StatusFilter, number> = { run: 0, wait: 0, pause: 0, err: 0 };
   for (const task of tasks) {
@@ -53,9 +58,15 @@ export function StatusBar({ status, tasks, inbox = [], usage, onFilter, onLogs, 
   return (
     <footer className="statusbar">
       <span className="sb-conn" role="status">
-        <span className={up ? "dot sb-ok" : "dot sb-down"} />
-        {up ? t("Conectado") : t("Sin conexión con delilahd · reintentando…")}
+        <StatusDot
+          tone={!up ? "err" : connecting ? "neutral" : "ok"}
+          className={!up ? "dot sb-down" : connecting ? "dot sb-wait" : "dot sb-ok"}
+        />
+        {!up ? t("Sin conexión con delilahd · reintentando…") : connecting ? t("Conectando…") : t("Conectado")}
       </span>
+      {!up && onRetry && (
+        <button type="button" className="sb-btn" onClick={onRetry}>{t("Reintentar")}</button>
+      )}
       {up && (
         <span className="sb-counts">
           {COUNTED.filter((k) => counts[k] > 0).map((k) => (

@@ -3,7 +3,7 @@
 .pr-problem-body { display: flex; flex-direction: column; gap: 4px; }
 .pr-problem-actions { display: flex; gap: 8px; margin-top: 6px; }
 .pr-card .pr-chip { display: inline-flex; padding: 0; border: 0; }
-.pr-checks .pr-dot.pr-ci-pending { background: var(--neutral); }
+.pr-checks .pr-dot.pr-ci-pending { background: var(--wait); }
 .pr-checks li .mono { margin-left: auto; font-size: 12px; }
 .pr-comments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
 .pr-comments li { border-left: 2px solid var(--bd2); padding-left: 10px; }
@@ -38,10 +38,6 @@
 .pr-checks-head { display: flex; align-items: baseline; gap: 10px; font-size: 12px; }
 .pr-checks-title { font-weight: 600; }
 .pr-checks-omitted { font-size: 12px; }
-/* Shape as well as colour: failed is a diamond, running a ring, skipped a dash. */
-.pr-checks .pr-dot[data-ci="failure"] { border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); width: 9px; height: 9px; }
-.pr-checks .pr-dot[data-ci="pending"] { background: transparent; border: 2px solid var(--wait); width: 9px; height: 9px; box-sizing: border-box; }
-.pr-checks .pr-dot[data-ci="neutral"] { border-radius: 0; height: 2px; width: 9px; }
 .pr-checks li .btn { margin-left: 4px; }
 .pr-armed { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--bd); border-radius: 10px; background: var(--wait-bg); color: var(--wait-tx); font-size: 12px; }
 .pr-armed-dropped { font-size: 12px; }

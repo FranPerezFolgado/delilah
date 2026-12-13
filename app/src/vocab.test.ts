@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BLOCKING, NEEDS_YOU, type InboxKind, type PullRequest, type Session } from "./api";
 import { setLanguage } from "./i18n";
-import { kindOf, prStateOf, sessionDot, statusOf } from "./vocab";
+import { ciTone, kindOf, prStateOf, sessionDot, sessionDotLabel, statusOf } from "./vocab";
 
 setLanguage("es");
 
@@ -80,7 +80,7 @@ describe("sessionDot", () => {
     expect(sessionDot(s("waiting"))).toBe("wait");
     expect(sessionDot(s("working"))).toBe("run");
     expect(sessionDot(s("starting"))).toBe("run");
-    expect(sessionDot(s("paused"))).toBe("neutral");
+    expect(sessionDot(s("paused"))).toBe("pause");
     expect(sessionDot(s(null))).toBe("neutral");
     expect(sessionDot(s("working", false))).toBe("neutral");
   });
@@ -123,5 +123,22 @@ describe("one vocabulary", () => {
   it("uses the new words", () => {
     expect(readFileSync("src/components/ProjectsView.tsx", "utf8")).toContain("Copia aislada");
     expect(readFileSync("src/i18n/en/WherePicker.ts", "utf8")).toContain("Isolated copy");
+  });
+});
+
+describe("sessionDotLabel", () => {
+  const s = (state: Session["state"], live = true) => ({ state, live }) as Session;
+  it("says what the dot shows", () => {
+    expect(sessionDotLabel(s("waiting"))).toBe("Te espera");
+    expect(sessionDotLabel(s("working"))).toBe("Trabajando");
+    expect(sessionDotLabel(s("paused"))).toBe("En pausa");
+    expect(sessionDotLabel(s(null))).toBe("Inactiva");
+    expect(sessionDotLabel(s("working", false))).toBe("Terminada");
+  });
+});
+
+describe("ciTone", () => {
+  it("maps CI states to tones", () => {
+    expect((["failure", "success", "pending", "neutral", "none"] as const).map(ciTone)).toEqual(["err", "ok", "run", "neutral", "neutral"]);
   });
 });

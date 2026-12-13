@@ -153,6 +153,17 @@ describe("ConversationView", () => {
     expect(onReopen).toHaveBeenCalled();
   });
 
+  it("keeps the armed choice when the stored permission card replaces the live one", async () => {
+    const live: ConversationEntry = { id: "perm:p1", at: "", kind: "card", ask_kind: "permission", ask: "p1", tool: "Bash", summary: "git diff", suggestion: null, rule: "Bash(git diff:*)", outcome: "pending" };
+    const { findByText, getByText } = setup(conv([live]));
+    fireEvent.click(await findByText("Permitir siempre en esta tarea"));
+    // The daemon has now recorded the card: same ask, another entry id.
+    vi.mocked(api.conversation).mockResolvedValue(conv([{ ...live, id: "7", summary: "git diff HEAD" }]));
+    await emit("conversations");
+    await findByText("git diff HEAD");
+    expect(getByText("Confirmar").closest("button")!.disabled).toBe(false);
+  });
+
   it("renders a permission card and answers it through the session", async () => {
     const perm: ConversationEntry = { id: "perm:p1", at: "", kind: "card", ask_kind: "permission", ask: "p1", tool: "Bash", summary: "npm test", suggestion: null, rule: "Bash(npm test)", outcome: "pending" };
     const answer = vi.spyOn(api, "answerPermission").mockResolvedValue(null);

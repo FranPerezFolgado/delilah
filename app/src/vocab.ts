@@ -54,10 +54,25 @@ export function prStateOf(pr: Pick<PullRequest, "snapshot">): { state: PrState; 
   return { state, label };
 }
 
-export type SessionDot = "wait" | "run" | "neutral";
+export type SessionDot = "wait" | "run" | "pause" | "neutral";
 
 export function sessionDot(s: Pick<Session, "state" | "live">): SessionDot {
   if (!s.live) return "neutral";
   if (s.state === "waiting") return "wait";
+  if (s.state === "paused") return "pause";
   return s.state === "working" || s.state === "starting" ? "run" : "neutral";
+}
+
+export function sessionDotLabel(s: Pick<Session, "state" | "live">): string {
+  return s.live ? dotLabel(sessionDot(s)) : t("Terminada");
+}
+
+/** What a live session's dot says. */
+export function dotLabel(dot: SessionDot): string {
+  return dot === "wait" ? t("Te espera") : dot === "run" ? t("Trabajando") : dot === "pause" ? t("En pausa") : t("Inactiva");
+}
+
+/** The dot tone of a CI state, for a PR's summary or one of its checks. */
+export function ciTone(ci: "pending" | "success" | "failure" | "neutral" | "none"): StatusTone {
+  return ci === "failure" ? "err" : ci === "success" ? "ok" : ci === "pending" ? "run" : "neutral";
 }

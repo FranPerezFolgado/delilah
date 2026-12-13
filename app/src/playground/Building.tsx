@@ -39,7 +39,10 @@ export function Building({ onOpenFloor, online, headerExtra }: Props) {
       )}
       <div className="view-body bld-body">
         {sorted.length === 0 ? (
-          <p className="bld-empty">{t("Ningún agente trabajando")}</p>
+          <div className="bld-empty">
+            <p>{t("Ningún agente trabajando")}</p>
+            <p>{t("Cuando haya agentes trabajando aparecerán sentados en su mesa.")}</p>
+          </div>
         ) : (
           <div className="bld-floors">
             {sorted.map((f) => (

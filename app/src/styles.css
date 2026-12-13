@@ -116,5 +116,7 @@ textarea.input { height: 64px; padding: 8px 10px; resize: vertical; }
 .chev { width: 12px; flex: none; color: var(--tx3); font-size: 13.5px; line-height: 1; transition: transform 0.1s; display: inline-block; text-align: center; }
 .chev.open { transform: rotate(90deg); }
 .jdot-indeterminate { border-color: var(--run); background: linear-gradient(90deg, var(--run) 50%, transparent 50%); }
-.jdot-done { border-color: var(--ok); background: var(--ok); }
+/* Done is the shared ring (StatusDot): without the border, so it keeps its hole. To do is filled, so the two differ by shape. */
+.jdot.jdot-done { border: 0; }
+.jdot-new { background: var(--tx3); }
 .pr-open { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }

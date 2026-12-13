@@ -1,5 +1,6 @@
 export const EN: Record<string, string> = {
   Conectado: "Connected",
+  "Conectando…": "Connecting…",
   "Sin conexión con delilahd · reintentando…": "No connection to delilahd · retrying…",
   "{n} trabajando": "{n} working",
   "{n} en pausa": "{n} paused",

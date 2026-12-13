@@ -1,10 +1,10 @@
 import { Fragment, useLayoutEffect, useRef, useState, type FocusEvent, type RefObject } from "react";
 import { taskKind, type Project, type PrSummary, type Session, type Task } from "../api";
 import { keyOf, type ActionId } from "../shortcuts";
-import { ConfirmDialog, Count, Icon, IconButton, type IconName, Menu, Row } from "./ui";
+import { ConfirmDialog, Count, Icon, IconButton, type IconName, Menu, Row, StatusDot } from "./ui";
 import { focusProgrammatically } from "./ui/focus";
-import { PrBadge } from "./PrBadge";
-import { sessionDot, statusOf } from "../vocab";
+import { PrBadge, prBadgeLabel } from "./PrBadge";
+import { sessionDot, sessionDotLabel, statusOf } from "../vocab";
 import { t, tn } from "../i18n";
 import "./Sidebar.css";
 
@@ -166,6 +166,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
     const st = statusOf(task.status);
     const pr = prOf.get(task.key);
     const tooltip = `${task.key} · ${task.title} · ${st.label}`;
+    const rowName = pr ? `${tooltip} · ${prBadgeLabel(pr, !!task.ci_autofix)}` : tooltip;
     const menu = (
       <Menu
         key={task.key}
@@ -188,9 +189,9 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
               className="sb-row sb-taskrow"
               data-key={task.key}
               current={selected === task.key}
-              aria-label={`${task.key} · ${task.title}`}
+              aria-label={rowName}
               onClick={() => onSelect(task.key)}
-              leading={<span className={`sb-dot ${st.tone}`} />}
+              leading={<StatusDot tone={st.tone} label={st.label} className="sb-dot" />}
               title={<span className="sb-title" title={tooltip}>{task.title}</span>}
               trailing={
                 <>
@@ -380,7 +381,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
         const id = g.owner ?? "none";
         const folded = collapsed.has(id);
         const count = g.sessions.length + g.allTasks.length;
-        const tones = [...new Set(g.allTasks.map((t) => statusOf(t.status).tone))].slice(0, 4);
+        const states = new Map(g.allTasks.map((x) => statusOf(x.status)).map((s) => [s.tone, s.label]));
         const open = showAll.has(id) || !!q;
         // Past the cap the current task still shows, so the row you are on never disappears.
         const shown = open ? g.tasks : g.tasks.filter((x, i) => i < VISIBLE_TASKS || x.key === selected);
@@ -393,6 +394,9 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
         const others = g.sessions.filter((s) => !s.conversation);
         const ideasLabel = g.project ? t("Ideas de {name} ({n})", { name: g.project.name, n: ideas.length }) : "";
         const waitingHere = waitsIn(g);
+        // Folded, the header's name says what its dots and count colour say.
+        const said = [...states.values(), ...(waitingHere && !states.has("wait") ? [t("Te espera")] : [])];
+        const headName = folded && said.length > 0 ? `${name} · ${said.join(", ")}` : name;
         const chevron = (
           <IconButton
             className={`sb-chev ${folded ? "" : "open"}`}
@@ -405,8 +409,8 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
         const countBadge = folded && count > 0 && (
           <>
             <span className="sb-dots">
-              {tones.map((tone) => (
-                <span key={tone} className={`sb-dot ${tone}`} />
+              {[...states].slice(0, 4).map(([tone, label]) => (
+                <StatusDot key={tone} tone={tone} label={label} className="sb-dot" />
               ))}
             </span>
             <span className={`sb-count mono ${waitingHere ? "hot" : ""}`}>{count}</span>
@@ -419,7 +423,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
                 {chevron}
                 <Row
                   className="sb-main"
-                  aria-label={name}
+                  aria-label={headName}
                   current={selected === owner}
                   onClick={() => onSelect(owner!)}
                   title={<span className="sb-title" title={name}>{name}</span>}
@@ -445,6 +449,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
                 {chevron}
                 <Row
                   className="sb-main sb-muted"
+                  aria-label={headName}
                   title={<span className="sb-title" title={name}>{name}</span>}
                   onClick={() => toggle(id)}
                   trailing={countBadge || undefined}
@@ -454,7 +459,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
             {!folded && owner && ideas.length > 0 && (
               <Row
                 className="sb-row ideas"
-                aria-label={ideasLabel}
+                aria-label={ideas.some((s) => s.state === "waiting") ? `${ideasLabel} · ${t("Te espera")}` : ideasLabel}
                 onClick={() => onOpenIdeas(owner, ideas)}
                 leading={<Icon name="idea" className="idea" />}
                 title={<span className="sb-title" title={ideasLabel}>{t("Ideas · {n}", { n: ideas.length })}</span>}
@@ -467,7 +472,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
                   key={s.id}
                   className="sb-row"
                   onClick={() => onOpenSession(s.task, s.id)}
-                  leading={<span className={`sb-dot ${sessionDot(s)}`} />}
+                  leading={<StatusDot tone={sessionDot(s)} label={sessionDotLabel(s)} className="sb-dot" />}
                   title={<span className="sb-title" title={s.read_only ? t("Claude en solo lectura") : s.label}>{s.label}</span>}
                   trailing={s.read_only ? <Icon name="lock" className="sb-lock" /> : undefined}
                 />
@@ -499,6 +504,9 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
                 />
                 {backlogOpen && g.backlog.map(taskRow)}
               </>
+            )}
+            {!folded && !q && g.project && g.sessions.length + g.allTasks.length + g.backlog.length + g.done === 0 && (
+              <div className="sb-done">{t("Sin tareas")}</div>
             )}
             {!folded && g.done > 0 && <div className="sb-done">{tn(g.done, "{n} hecha", "{n} hechas")}</div>}
           </div>
