@@ -87,7 +87,11 @@ pub const CLASSES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/tasks/{key}/review-comments", Dest),
     ("POST", "/api/v1/tasks/{key}/prs/{id}/checks/rerun", Dest),
     ("PUT", "/api/v1/tasks/{key}/prs/{id}/merge-when-green", Dest),
-    ("DELETE", "/api/v1/tasks/{key}/prs/{id}/merge-when-green", Dest),
+    (
+        "DELETE",
+        "/api/v1/tasks/{key}/prs/{id}/merge-when-green",
+        Dest,
+    ),
     ("POST", "/api/v1/tasks/{key}/push-branch", Dest),
     ("GET", "/api/v1/tasks/{key}/base-status", Read),
     ("POST", "/api/v1/tasks/{key}/update-branch", Dest),

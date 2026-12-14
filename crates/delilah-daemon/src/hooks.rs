@@ -1465,8 +1465,10 @@ mod tests {
         assert_eq!(status(&state).await, TaskStatus::Running);
 
         post(&state, URL, ended("a2")).await;
+        // The replayed Stop marks the session waiting before it saves the task's status,
+        // so the status is what tells that it applied.
         let mut waited = 0;
-        while live.state() != LiveState::Waiting && waited < 50 {
+        while status(&state).await != TaskStatus::WaitingForUser && waited < 100 {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
             waited += 1;
         }
