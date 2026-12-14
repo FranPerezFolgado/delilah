@@ -1,6 +1,6 @@
 // The one vocabulary for task status, inbox item kinds, PR state and session dots
 // (docs/archive/ui-redesign.md §3). Labels are Spanish `t()` keys; the kit renders what these return.
-import { BLOCKING, type InboxKind, type PullRequest, type Session, type TaskStatus } from "./api";
+import { BLOCKING, NEEDS_YOU, type InboxKind, type PullRequest, type Session, type TaskStatus } from "./api";
 import { locale, t } from "./i18n";
 
 export type StatusTone = "neutral" | "run" | "wait" | "pause" | "ok" | "err";
@@ -36,9 +36,10 @@ export interface KindView { kind: "Pregunta" | "Permiso" | "Aviso"; blocking: bo
 
 /** `kind` is the Spanish name (a stable key); show it with `kindLabel`. */
 export function kindOf(k: InboxKind): KindView {
+  // Not a counter (that is needsYou.ts). A notice is what is NOT in NEEDS_YOU: only those can be cleared or dismissed.
   const blocking = BLOCKING.includes(k);
   const kind: KindView["kind"] = k === "permission" ? "Permiso" : k === "question" || k === "waiting" ? "Pregunta" : "Aviso";
-  return { kind, blocking, clearable: !blocking };
+  return { kind, blocking, clearable: !NEEDS_YOU.includes(k) };
 }
 
 export const kindLabel = (k: KindView["kind"]): string =>
@@ -53,10 +54,25 @@ export function prStateOf(pr: Pick<PullRequest, "snapshot">): { state: PrState; 
   return { state, label };
 }
 
-export type SessionDot = "wait" | "run" | "neutral";
+export type SessionDot = "wait" | "run" | "pause" | "neutral";
 
 export function sessionDot(s: Pick<Session, "state" | "live">): SessionDot {
   if (!s.live) return "neutral";
   if (s.state === "waiting") return "wait";
+  if (s.state === "paused") return "pause";
   return s.state === "working" || s.state === "starting" ? "run" : "neutral";
+}
+
+export function sessionDotLabel(s: Pick<Session, "state" | "live">): string {
+  return s.live ? dotLabel(sessionDot(s)) : t("Terminada");
+}
+
+/** What a live session's dot says. */
+export function dotLabel(dot: SessionDot): string {
+  return dot === "wait" ? t("Te espera") : dot === "run" ? t("Trabajando") : dot === "pause" ? t("En pausa") : t("Inactiva");
+}
+
+/** The dot tone of a CI state, for a PR's summary or one of its checks. */
+export function ciTone(ci: "pending" | "success" | "failure" | "neutral" | "none"): StatusTone {
+  return ci === "failure" ? "err" : ci === "success" ? "ok" : ci === "pending" ? "run" : "neutral";
 }

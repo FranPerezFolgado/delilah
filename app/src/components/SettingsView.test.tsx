@@ -28,7 +28,7 @@ const meta = (over: Partial<UpdateMeta> = {}): UpdateMeta => ({
 function setup(updates?: Parameters<typeof SettingsView>[0]["updates"], bindings = { ...DEFAULTS }) {
   return render(
     <SettingsView bindings={bindings} onChange={() => {}} language="es" onLanguage={() => {}}
-      askPosition="bottom" onAskPosition={() => {}} updates={updates} />,
+      theme="auto" onTheme={() => {}} askPosition="bottom" onAskPosition={() => {}} updates={updates} />,
   );
 }
 
@@ -257,5 +257,38 @@ describe("SettingsView agent model", () => {
     fireEvent.click(toggle());
     await waitFor(() => expect(api.setPreference).toHaveBeenCalledWith("model-suggestion", true));
     await waitFor(() => expect(toggle().getAttribute("aria-pressed")).toBe("true"));
+  });
+});
+
+describe("SettingsView theme", () => {
+  it("shows the Tema radio group under Idioma with the current value", () => {
+    setup();
+    const group = screen.getByRole("radiogroup", { name: "Tema" });
+    expect(group).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Automático" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "Claro" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Oscuro" })).toBeTruthy();
+    const lang = screen.getByRole("radiogroup", { name: "Idioma" });
+    expect(lang.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("calls onTheme on click and with the arrow keys", () => {
+    const onTheme = vi.fn();
+    render(
+      <SettingsView bindings={{ ...DEFAULTS }} onChange={() => {}} language="es" onLanguage={() => {}}
+        theme="auto" onTheme={onTheme} askPosition="bottom" onAskPosition={() => {}} />,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Oscuro" }));
+    expect(onTheme).toHaveBeenLastCalledWith("dark");
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Automático" }), { key: "ArrowRight" });
+    expect(onTheme).toHaveBeenLastCalledWith("light");
+  });
+
+  it("translates the labels to English", () => {
+    setLanguage("en");
+    setup();
+    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Light" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Dark" })).toBeTruthy();
   });
 });

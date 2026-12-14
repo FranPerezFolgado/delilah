@@ -7,9 +7,9 @@ export const EN: Record<string, string> = {
   "Elige al menos un submódulo": "Pick at least one submodule",
   "Ahorro: una sesión de Claude nueva por fase, para gastar menos contexto": "Saving: a fresh Claude session per phase, to spend less context",
   "Opciones avanzadas": "Advanced options",
-  "Tu checkout tiene cambios sin guardar. Guárdalos o descártalos, o inicia la tarea en un worktree aislado.":
-    "Your checkout has unsaved changes. Save or discard them, or start the task in an isolated worktree.",
-  "Iniciar en un worktree": "Start in a worktree",
+  "Tu carpeta tiene cambios sin guardar. Guárdalos o descártalos, o inicia la tarea en una copia aislada.":
+    "Your folder has unsaved changes. Save or discard them, or start the task in an isolated copy.",
+  "Iniciar en copia aislada": "Start in an isolated copy",
   "Ahorro y autopiloto solo están disponibles con un flujo por fases (configúralo en los ajustes del proyecto).":
     "Saving mode and autopilot are only available with a phased workflow (set it in the project settings).",
   "Ahorro y autopiloto solo están disponibles con el flujo del proyecto, no con un prompt propio.":

@@ -357,6 +357,7 @@ pub(crate) mod tests {
             comments: vec![],
             review_comments: vec![],
             merge_methods: vec![],
+            checks_total: None,
         }
     }
 

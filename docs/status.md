@@ -8,6 +8,12 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 
 **Mobile access and the phone UI** (spec `018-mobile-ui`, decisions [#112](decisions.md), 113, 114, 115; built, still to be checked on a real phone): paired devices with revocable tokens, pairing by code or QR secret, the local/remote caller rule and a permission class per route (`auth/`); the devices API and the desktop Devices panel; the mobile switch (`/api/v1/mobile`); `/m/` serving the second Vite bundle (`DELILAH_MOBILE_DIR`); the phone app itself (Inbox with answer cards, Stop all and the digest, Tasks and Task with conversation, changes, history, details and a read-only terminal, New, More, Notices, Face ID lock); web push (VAPID, subscriptions, sender, `/push/*`, the service worker, the installable manifest); the device passkey (`passkey.rs`); `POST /sessions/stop-all`, `GET /tasks/{key}/history`, `GET /projects/{name}/branches`, `POST /tasks/{key}/attachments`; project templates. How to use it: [usage](usage.md#the-phone-app-m). Checked in a preview with curl and a Playwright smoke (`app/e2e/mobile.spec.ts`: pair, answer a fake ask, the card leaves Waiting); the Tailscale path, a real phone, a real push and Face ID were not. **Pending: voice** (dictating to a task from the phone).
 
+**Empty states, errors and accessibility** (spec `027-rebump-states-a11y`, Spec J of the 2026-12 rebump; decision [#134](decisions.md)): status dots say the state by shape too (diamond error, square paused, ring done) and have an accessible name; "Conectando…" until the daemon first answers, "Reintentar" in the status bar and a re-fetch on reconnect; empty states for a board without tasks and a project without anything in the sidebar; Jira not connected says so and the import dialog leads to connecting. Usage: [usage.md](usage.md).
+
+**Review and merge (spec 025, decision [#131](decisions.md)):** line comments on the diff with a review bar that sends them to the agent (`pr_api/review.rs`); a checks block with summary, omitted count and per-check "Reintentar" (`pr_api/checks.rs`); "Merge when green", a Delilah watcher armed by a person (`pr_api/armed.rs`, column `merge_when_green`, migration 0031), pinned to the head and account at arm time; `merge_now` shared with the manual merge.
+
+**Task screen: sessions and terminal** (spec `023-rebump-task-sessions`, Spec B of the 2026-12 rebump; decision [#132](decisions.md), supersedes the Office tab of #95): two-row header with a phase indicator and popover, only live sessions as tabs and read-only reopened ones, Chat | Terminal | Dividir (two sessions, chat plus terminal, at least 900 px), the ⋯ menu (Office of the task, mark as done with Undo), the Autopilot chip with its trail and Pause, file icons, a Preview tab and ⌘K command, the Detalle switch and the ask card in the chat. Usage: [usage.md](usage.md).
+
 
 **Project sessions in the terminal** (LIBRE-32, decision [#104](decisions.md)): project Claude sessions open in the terminal and have a view-only Chat | Terminal switch (idea conversations keep Chat).
 
@@ -33,7 +39,7 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 **UI v2** (spec `007-ui-v2`, the redesign of [ui-redesign.md](archive/ui-redesign.md); decisions [#68](decisions.md) to [#78](decisions.md), and [#84](decisions.md) for the toasts):
 - **Tokens and themes:** `styles.css` holds only the tokens (dark and light, following the OS) and the base; every component has its own CSS. The terminal and the editor read the same tokens (`theme.ts`) and change theme live. Guards in `tokens.test.ts` (contrast), `styles.test.ts` (type/radius scale, allowed colours) and `inline-style.test.ts` (inline-style ratchet).
 - **Kit** (`components/ui/`, one barrel): Button, IconButton, Toggle, Segmented, Menu, Dialog, ConfirmDialog, Toast (store with keyed/merged toasts, "×N", collapsed stack with "+N" and "Close all", timers paused while expanded: hover, focus or "+N"), Skeleton, Row, OptionCard, StatusBadge, InboxKind, PrChip, PhaseBars, Icon.
-- **Shell:** the sidebar (collapses to a rail with ⌘\ or below 1300 px, a task filter, the 6 most urgent tasks per project with "Show N more"), the statusbar (connection, "N working · N waiting for you · N paused · N with errors", usage, "Logs"), and the disconnected state (a banner over the content with the age of the data and "Retry now"; `connection.ts`). Logs, first run ("Getting started") and the notices: no bars over the views; the waiting toast (8 s) bottom-right, and quota, paused autopilots and the update pill in the statusbar ([#108](decisions.md)).
+- **Shell:** the sidebar (spec `022-rebump-sidebar-shell`: fold button at the top, width resizable 180–380 px with drag, double click and keys and remembered, titles on one line with ellipsis and tooltip, rail count badges and waiting marks; collapses to a rail with ⌘\ or below 1300 px, a task filter, the 6 most urgent tasks per project with "Show N more"), the statusbar (connection, "N working · N waiting for you · N paused · N with errors", usage, "Logs"), and the disconnected state (a banner over the content with the age of the data and "Retry now"; `connection.ts`). Logs, first run ("Getting started") and the notices: no bars over the views; the waiting toast (8 s) bottom-right, and quota, paused autopilots and the update pill in the statusbar ([#108](decisions.md)).
 - **Every screen redone:** Inbox, board, task screen (header with phase and PR chip, task tab, Chat / Terminal tab, Changes, PR, setup), Jira, projects and project view, settings (with the auto-update preference), "New task", backlog task, project settings, quick open, delete task, idea proposals.
 - **Inbox:** the three-axis vocabulary (`vocab.ts`), notices you can remove one by one or all with "Clear notices" and bring back with "Undo" (`inbox_dismissals`), the new notices "Finished its turn" (a secondary session finished its turn) and PR opened, and the empty state with the last activity.
 - **Chat | Terminal per session**, with `sessions.runtime` as the session's own override (`POST /sessions/{id}/runtime`, `delilah runtime --session`); inline answers to questions and permissions; a pending permission makes the task "Waiting for you".
@@ -156,8 +162,46 @@ page when a feature lands or a decision is taken. Last updated: 2026-10-26
 - The daemon copies the database to `backups/` before migrating after a version change.
 - `make release` / `make release-dry-run` and the tag workflow `.github/workflows/release.yml`.
 - **Close button on every notification** (spec `016-notification-close-button`, decision [#107](decisions.md)): a shared `Notice` and `CloseButton` in the kit and a `useDismissals` hook; every toast, task-screen bar and notice has an X (the global bars it covered were removed by [#108](decisions.md)). Dismissal is client-side, by signature, in memory. Known limits: the `keeps` bar ("not archived") in `TaskView` keeps its own close button; an A to B to A change inside one React batch is not observed, so the bar stays closed.
+- **Generic Resizer, keyboard-safe dialogs and ⌘K palette** (spec `020-generic-resizer`, decisions [#117](decisions.md) to [#120](decisions.md)):
+  - `Resizer` in `app/src/components/ui` (a keyboard-operable separator with drag, arrow keys, double-click reset) and the `TreeResizer` adapter for the project tree, which keeps its stored key `delilah.tree-width`; `storedWidth` holds the read/write of a width.
+  - Dialogs keep Tab inside and return focus to what opened them (`ui/Dialog`); the update notice is a disclosure (`role="group"`), not a dialog.
+  - The Sidebar and Inbox lists keep keyboard focus across refreshes (`useKeptFocus`).
+  - ⌘K command palette over a command registry (`registerCommand` / `useCommands` in `commands.ts`), separate from ⌘P; it lists commands and tasks, and also works inside the terminal pane.
+- **Inbox and board** (spec `024-rebump-inbox-board`, decisions [#126](decisions.md) to [#130](decisions.md)):
+  - Every state that shows "Te espera" or "Error" has an Inbox item; one counting rule (`needsYou.ts`): items in the Inbox pill, sidebar badge, Dock/menu-bar badge and status bar, tasks on the board.
+  - Notices expire (`expires_at`, derived by the daemon, no migration), show "caduca en N", have ✕ with "Deshacer", "Limpiar avisos" in their group header, and a 7-day "Caducados" history.
+  - Keyboard triage (J/K, arrows, Enter, Esc); `A`/`D` only arm, ⌘↵ confirms and a 5 s cancel window runs before anything is sent; "Permitir siempre" shows its rule or is disabled with the reason; "Resuelto" row and focus on the next item.
+  - Board: columns of at least 164 px, edge indicators with the waiting count, one banner, "N esperan" chip. Sidebar: attention first and "Ver las N tareas…". Status bar folds at 860 px and keeps Logs and "Ajustes".
+
+- **Parent tasks and subtasks on the new design (spec 026):** the parent task screen with a Subtasks tab and no agent controls, "↳ PARENT" in a subtask's header, hierarchy on board cards, "N commits behind" in a subtask's PR tab, and convert/attach/detach (`delilah detach`).
 
 ## Pending and known problems
+
+- **Parent tasks (spec 026), known limits:** the parent's subtask list does not show "N commits behind" per row; a started subtask cannot be detached.
+
+- **Task screen (spec 023), known limits:**
+  - "Detalle" hides only tool rows; the Autopilot chip shows no step times; "Ver logs" is not wired in `TerminalPane`.
+  - No e2e for 8 sessions or Dividir at 360 px (needs real sessions); `TaskScreen.tsx` is about 1080 lines and `ContextPanel` hosts the preview hooks.
+  - "Eliminar tarea…" has no separator before it (the `ui/Menu` has none); the Dividir disabled reason wording differs from the spec.
+- **Review and merge (spec 025), known limits:**
+  - the `merge-failed` message of an arm is only logged, not stored on the drop;
+  - snapshots saved before the spec have `checks_total` None until the next read;
+  - arms made before the head/account pinning (no `head` or `armed_by`) skip those two checks, though they still merge pinned to the snapshot head;
+  - an arm merges only while Delilah runs (no `gh pr merge --auto`);
+- **Inbox and board (spec 024), known limits:**
+  - No merge-conflict detector: the `branch` item is a creation failure only; "behind" is `base-stale`, a blocked PR is `pr-blocked` (decision 129).
+  - "Listo para revisar" shows the daemon's notice text, not the agent's own summary, and no checks data.
+  - Review comments are not armed (spec E's area); the free-text reply sends directly (decision 128). A second ⌘↵ after the window fired can re-send (404, error toast).
+  - The tray still says "Te esperan" and `GlobalNotices` has its own task phrasing; the "Resuelto" row sits after the group rows.
+  - The target crops `docs/redesign/objetivo/024-*.png` and the result screenshots are not produced.
+
+- **Generic resizer, known limits** (spec 020, open MEDIUM/LOW review findings):
+  - ⌘K: a user who already bound another action to Mod+K gets a silent clash (the first match wins).
+  - The sidebar now adopts `Resizer` (spec 022); the tree and the sidebar use it.
+  - The built-in palette commands register only while the palette is open and duplicate the `App` action switch; command ids are free strings that can collide with an `ActionId` (namespace new ones, e.g. `resize.*`); the modal guard reads `document.querySelector('[aria-modal]')`.
+  - `session.ts` (editor layer) imports `components/ui/storedWidth`: the layering is inverted; `Resizer`'s focus rescue is hard-wired (the `aria-controls` toggle, then `main`) and needs a positioned parent.
+  - The dialog audit is a regex on `role="dialog"` (overlays without a role, such as InboxView, JiraView and Menu, are not checked); focus return after closing the update notice by its pill or an outside click is untested.
+  - Scroll position kept across a refresh is not asserted (jsdom has no layout); `useKeptFocus` is duplicated in Sidebar and InboxView; the tree toggles in `TaskHeader` have no `aria-controls` (focus falls back to `main`), and when the last Inbox row goes, focus goes to `main`.
 
 - **Mobile, known gaps:**
   - "Save to backlog" does not store the base branch (the task has no column for it; `POST /tasks` only validates it); a started task does use it.

@@ -1,4 +1,4 @@
-import { boardCard, clickToastButton, expect, test } from "./fixtures";
+import { answerQuestion, boardCard, clickToastButton, expect, test } from "./fixtures";
 
 test.use({ locale: "en-GB" });
 
@@ -31,7 +31,7 @@ test("a question is answered from the Task tab, without the Inbox", async ({ pag
   const card = page.locator(".ac-inline");
   await expect(card).toContainText("Which flavour?", { timeout: 30_000 });
   await expect(header(page).getByText("Waiting for you", { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: /mint/ }).click();
+  await answerQuestion(card, /mint/);
 
   await expect(header(page).getByText("Working", { exact: true })).toBeVisible();
   await expect(card).toHaveCount(0);
@@ -69,9 +69,9 @@ test("a very long title keeps the key on one line", async ({ page, project, api 
   await expect(key).toBeVisible();
   const kb = (await key.boundingBox())!;
   const hb = (await head.boundingBox())!;
-  // One line: as tall as a line of text, and inside a header that did not grow.
+  // One line: as tall as a line of text, and inside a two-row header that did not grow.
   expect(kb.height).toBeLessThan(26);
-  expect(hb.height).toBeLessThan(80);
+  expect(hb.height).toBeLessThan(90);
   const tb = (await head.getByRole("heading").boundingBox())!;
   expect(tb.height).toBeLessThan(40);
   expect(tb.x + tb.width).toBeLessThanOrEqual(hb.x + hb.width + 1);

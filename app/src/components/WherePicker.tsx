@@ -34,7 +34,7 @@ export function WherePicker({ value, onChange, project, withDefault }: {
           name="where"
           checked={current === "checkout"}
           onClick={() => onChange(withDefault ? null : "checkout")}
-          title={t("En tu checkout") + mark("checkout")}
+          title={t("En mi carpeta") + mark("checkout")}
           description={
             t("Crea la rama en {path}", { path: project?.path ?? t("tu carpeta") }) +
             (project?.kind === "parent" ? t(" (en los submódulos elegidos)") : "") +
@@ -45,7 +45,7 @@ export function WherePicker({ value, onChange, project, withDefault }: {
           name="where"
           checked={current === "worktree"}
           onClick={() => onChange("worktree")}
-          title={t("Aislado (worktree)") + mark("worktree")}
+          title={t("Copia aislada") + mark("worktree")}
           description={t("Copia aparte. Varias tareas en paralelo sin tocar tu carpeta; la primera vez clona los submódulos.")}
         />
       </div>

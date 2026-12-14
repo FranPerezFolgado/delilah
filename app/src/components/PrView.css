@@ -3,7 +3,7 @@
 .pr-problem-body { display: flex; flex-direction: column; gap: 4px; }
 .pr-problem-actions { display: flex; gap: 8px; margin-top: 6px; }
 .pr-card .pr-chip { display: inline-flex; padding: 0; border: 0; }
-.pr-checks .pr-dot.pr-ci-pending { background: var(--neutral); }
+.pr-checks .pr-dot.pr-ci-pending { background: var(--wait); }
 .pr-checks li .mono { margin-left: auto; font-size: 12px; }
 .pr-comments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
 .pr-comments li { border-left: 2px solid var(--bd2); padding-left: 10px; }
@@ -31,3 +31,14 @@
 .pr-base-warning { font-size: 12px; color: var(--wait); }
 .pr-draft { font-size: 12px; padding: 1px 8px; border-radius: 7px; background: var(--neutral-bg); color: var(--neutral-tx); }
 .pr-ready-hint { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.pr-base-strip { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+
+/* Checks block and merge when green (spec 025). */
+.pr-checks-block { display: flex; flex-direction: column; gap: 6px; }
+.pr-checks-head { display: flex; align-items: baseline; gap: 10px; font-size: 12px; }
+.pr-checks-title { font-weight: 600; }
+.pr-checks-omitted { font-size: 12px; }
+.pr-checks li .btn { margin-left: 4px; }
+.pr-armed { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--bd); border-radius: 10px; background: var(--wait-bg); color: var(--wait-tx); font-size: 12px; }
+.pr-armed-dropped { font-size: 12px; }
+.pr-actions { flex-wrap: wrap; }

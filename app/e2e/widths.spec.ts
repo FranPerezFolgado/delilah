@@ -75,7 +75,7 @@ test("at 1024 no screen scrolls sideways and the details are overlays; at 1280 t
   await nav(page).getByRole("button", { name: /^Projects/ }).click();
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
   await noPageScroll(page, "Projects");
-  await nav(page).getByRole("button", { name: p.name, exact: true }).click();
+  await nav(page).getByRole("button", { name: new RegExp(`^${p.name}(,|$)`) }).click();
   await expect(page.getByRole("tab", { name: "Project", exact: true })).toBeVisible();
   await noPageScroll(page, "Project");
   await nav(page).getByRole("button", { name: /^Settings/ }).click();

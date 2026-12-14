@@ -33,7 +33,7 @@ describe("ProjectsView", () => {
     expect(queryByText("Tipo")).toBeNull();
     const rows = container.querySelectorAll("tbody tr");
     expect(rows[0].textContent).toContain("Repo · 1 tarea activa");
-    expect(rows[0].textContent).toContain("Aislado (worktree)");
+    expect(rows[0].textContent).toContain("Copia aislada");
     expect(rows[0].textContent).toContain("/dev/app");
     expect(rows[1].textContent).toContain("Multi-repo · 0 tareas activas");
     expect(getAllByRole("button", { name: "Ajustes" }).length).toBe(2);

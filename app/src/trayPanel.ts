@@ -1,8 +1,9 @@
 // What the menu bar popover shows (TrayWindow.tsx): the items you can answer right
 // there as cards, the rest of what waits on you as lines, what is working and what is
 // paused. Pure, so it is tested here.
-import { BLOCKING, type InboxItem, type Task } from "./api";
-import { t, tn } from "./i18n";
+import { type InboxItem, type Task } from "./api";
+import { t } from "./i18n";
+import { itemsUnit, needing } from "./needsYou";
 
 /** Cards at most: a popover taller than this stops being a glance. */
 export const MAX_CARDS = 3;
@@ -26,13 +27,13 @@ export const answerable = (i: InboxItem): boolean =>
   !!i.ask || (i.kind === "permission" && !!i.permission && !!i.session?.live);
 
 export function trayPanel(inbox: InboxItem[], tasks: Task[]): TrayPanel {
-  const blocking = inbox.filter((i) => BLOCKING.includes(i.kind));
+  const blocking = needing(inbox);
   const cards = blocking.filter(answerable).slice(0, MAX_CARDS);
   const waiting = blocking.filter((i) => !cards.includes(i));
   const working = tasks.filter((x) => WORKING.includes(x.status.type));
   const paused = tasks.filter((x) => x.status.type === "paused-by-limit");
   const parts = [
-    blocking.length && tn(blocking.length, "{n} te espera", "{n} te esperan"),
+    blocking.length && itemsUnit(blocking.length),
     working.length && t("{n} trabajando", { n: working.length }),
     paused.length && t("{n} en pausa", { n: paused.length }),
   ].filter(Boolean) as string[];

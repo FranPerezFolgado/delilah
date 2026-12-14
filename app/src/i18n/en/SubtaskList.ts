@@ -18,4 +18,9 @@ export const EN: Record<string, string> = {
   "Deshacer {key}": "Undo {key}",
   Deshacer: "Undo",
   "ya no está en Jira": "not in Jira any more",
+  "Sin agente: la tarea padre solo integra": "No agent: the parent task only integrates",
+  "Abrir PR (borrador)": "Open PR (draft)",
+  "Marcar PR como lista": "Mark PR as ready",
+  "Disponible cuando todas las subtareas estén integradas.": "Available once every subtask is merged.",
+  "Abrir cambios": "Open changes",
 };

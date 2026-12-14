@@ -111,6 +111,35 @@ describe("Sidebar nav", () => {
     expect(container.querySelector('[title^="Plegar barra lateral ("]')).not.toBeNull();
     expect(getByRole("button", { name: /^Ajustes/ })).toBeTruthy();
   });
+
+  it("puts the fold button first and keeps it out of the foot, wide and rail", () => {
+    for (const rail of [false, true]) {
+      const { container, getByRole, onToggleRail, unmount } = setup([], [], { rail });
+      const label = rail ? "Desplegar barra lateral" : "Plegar barra lateral";
+      const first = container.querySelector<HTMLElement>("nav button, nav [tabindex]");
+      expect(first?.getAttribute("aria-label")).toBe(label);
+      expect(first?.closest(".sb-top")).not.toBeNull();
+      expect(first?.getAttribute("title")).toMatch(new RegExp(`^${label} \\(`));
+      expect(container.querySelector(".sb-foot")?.textContent).not.toContain("barra lateral");
+      expect(container.querySelector(`.sb-foot [aria-label="${label}"]`)).toBeNull();
+      expect(within(container.querySelector<HTMLElement>(".sb-foot")!).getByRole("button", { name: /^Ajustes/ })).toBeTruthy();
+      fireEvent.click(getByRole("button", { name: label }));
+      expect(onToggleRail).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
+  it("keeps the focus on the fold button across the flip", () => {
+    const base = {
+      view: "tasks" as const, onView: () => {}, tasks: [], projects: [web], sessions: [], selected: null,
+      onSelect: () => {}, onOpenSession: () => {}, onAsk: () => {}, onIdea: () => {}, onOpenIdeas: () => {},
+      onDelete: () => {}, onDone: () => {}, onToggleRail: () => {}, waiting: 0,
+    };
+    const { getByRole, rerender } = render(<Sidebar {...base} />);
+    getByRole("button", { name: "Plegar barra lateral" }).focus();
+    rerender(<Sidebar {...base} rail />);
+    expect(document.activeElement).toBe(getByRole("button", { name: "Desplegar barra lateral" }));
+  });
 });
 
 describe("Sidebar project and task rows", () => {
@@ -151,6 +180,13 @@ describe("Sidebar project and task rows", () => {
     const orphan = { ...task("PROJ-5", { type: "running" }), project: null };
     const { getByRole } = setup([orphan]);
     expect(getByRole("button", { name: "Sin proyecto" })).toBeTruthy();
+  });
+
+  it("says the states of the folded «Sin proyecto» group in its name", () => {
+    const orphan = { ...task("PROJ-5", { type: "running" }), project: null };
+    const { getByRole } = setup([orphan]);
+    fireEvent.click(getByRole("button", { name: "Sin proyecto" }));
+    expect(getByRole("button", { name: /^Sin proyecto · / })).toBeTruthy();
   });
 
   it("asks Claude about the project from its hover action", () => {
@@ -230,8 +266,8 @@ describe("Sidebar rail", () => {
   it("renders the 56 px rail with icons named by their label and the project initial", () => {
     const { container, getByRole, onToggleRail, onSelect } = setup([task("PROJ-1", { type: "waiting-for-user" })], [], { rail: true, waiting: 1 });
     expect(container.querySelector("nav.sidebar.rail")).not.toBeNull();
-    for (const name of ["Bandeja", "Tareas", "Jira", "Proyectos", "Ajustes"]) expect(getByRole("button", { name })).toBeTruthy();
-    const initial = getByRole("button", { name: "web" });
+    for (const name of ["Bandeja, 1 pendientes", "Tareas, 1 pendientes", "Jira", "Proyectos", "Ajustes"]) expect(getByRole("button", { name })).toBeTruthy();
+    const initial = getByRole("button", { name: "web, 1 tareas, espera respuesta" });
     expect(initial.textContent).toBe("W");
     expect(initial.querySelector(".sb-hot")).not.toBeNull();
     fireEvent.click(initial);
@@ -239,6 +275,49 @@ describe("Sidebar rail", () => {
     expect(container.querySelector(".sb-taskrow")).toBeNull();
     fireEvent.click(getByRole("button", { name: "Desplegar barra lateral" }));
     expect(onToggleRail).toHaveBeenCalled();
+  });
+});
+
+describe("Sidebar rail badges", () => {
+  const badge = (c: HTMLElement, name: string) => c.querySelector(`[aria-label^="${name}"]`)!.parentElement!.querySelector(".cnt");
+
+  it("shows a hot Inbox badge with the count, 99+ from 100, none at 0", () => {
+    const a = setup([], [], { rail: true, waiting: 6 });
+    const b = badge(a.container, "Bandeja")!;
+    expect(b.textContent).toBe("6");
+    expect(b.classList.contains("hot")).toBe(true);
+    a.unmount();
+    const c = setup([], [], { rail: true, waiting: 100 });
+    expect(badge(c.container, "Bandeja")!.textContent).toBe("99+");
+    c.unmount();
+    const d = setup([], [], { rail: true, waiting: 0 });
+    expect(badge(d.container, "Bandeja")).toBeNull();
+  });
+
+  it("shows a neutral Tareas badge with the total, none at 0", () => {
+    const a = setup(Array.from({ length: 8 }, (_, i) => task(`PROJ-${i + 1}`, { type: "running" })), [], { rail: true });
+    const b = badge(a.container, "Tareas")!;
+    expect(b.textContent).toBe("8");
+    expect(b.classList.contains("hot")).toBe(false);
+    a.unmount();
+    const c = setup([], [], { rail: true });
+    expect(badge(c.container, "Tareas")).toBeNull();
+  });
+
+  it("names items with counts in aria-label and title, others keep the plain name", () => {
+    const { getByRole } = setup([task("PROJ-1", { type: "waiting-for-user" })], [], { rail: true, waiting: 6 });
+    const inbox = getByRole("button", { name: "Bandeja, 6 pendientes" });
+    expect(inbox.getAttribute("title")).toContain("Bandeja, 6 pendientes");
+    const proj = getByRole("button", { name: "web, 1 tareas, espera respuesta" });
+    expect(proj.getAttribute("title")).toBe("web, 1 tareas, espera respuesta");
+    expect(proj.getAttribute("data-n")).toBe("1");
+    expect(proj.querySelector(".sb-hot")).not.toBeNull();
+    expect(getByRole("button", { name: "Jira" })).toBeTruthy();
+  });
+
+  it("keeps the project name plain when nothing waits", () => {
+    const { getByRole } = setup([task("PROJ-1", { type: "running" })], [], { rail: true });
+    expect(getByRole("button", { name: "web" })).toBeTruthy();
   });
 });
 
@@ -274,7 +353,7 @@ describe("Sidebar ideas", () => {
 
   it("opens the project's ideas, only the ideas and in list order", () => {
     const { getByRole, onOpenIdeas } = setup([], [idea("a"), ro, idea("b"), idea("c")]);
-    fireEvent.click(getByRole("button", { name: "Ideas de web (3)" }));
+    fireEvent.click(getByRole("button", { name: "Ideas de web (3) · Te espera" }));
     expect(onOpenIdeas).toHaveBeenCalledTimes(1);
     expect(onOpenIdeas).toHaveBeenCalledWith("@web", [idea("a"), idea("b"), idea("c")]);
   });
@@ -326,6 +405,37 @@ describe("Sidebar at scale", () => {
     expect(keys()).toEqual(["PROJ-1", "PROJ-2", "PROJ-3", "PROJ-4", "PROJ-5", "PROJ-6", "PROJ-8"]);
     fireEvent.click(getByRole("button", { name: "Mostrar 1 más" }));
     expect(keys().length).toBe(8);
+  });
+
+  it("lists tasks that need you first, then running, then the rest, however late they arrive", () => {
+    const list = [
+      task("PROJ-1", { type: "failed", reason: "x" } as TaskStatus),
+      task("PROJ-2", { type: "running" }),
+      task("PROJ-3", { type: "waiting-for-user" }),
+      task("PROJ-4", { type: "running" }),
+      task("PROJ-5", { type: "waiting-for-user" }),
+    ];
+    const { keys } = setup(list);
+    expect(keys()).toEqual(["PROJ-3", "PROJ-5", "PROJ-2", "PROJ-4", "PROJ-1"]);
+  });
+
+  it("shows the most urgent ones and a «Ver las N tareas…» row that opens the board", () => {
+    const late = [...many, task("PROJ-9", { type: "waiting-for-user" })];
+    const { keys, getByRole, onView } = setup(late);
+    expect(keys()[0]).toBe("PROJ-9");
+    expect(keys().length).toBe(6);
+    fireEvent.click(getByRole("button", { name: "Ver las 3 tareas…" }));
+    expect(onView).toHaveBeenCalledWith("board");
+  });
+
+  it("reads «Ver la tarea…» when a single task is left out", () => {
+    const { getByRole } = setup(many.slice(0, 7));
+    expect(getByRole("button", { name: "Ver la tarea…" })).toBeTruthy();
+  });
+
+  it("has no «Ver las N tareas…» row when every task fits", () => {
+    const { queryByRole } = setup(many.slice(0, 3));
+    expect(queryByRole("button", { name: /Ver las/ })).toBeNull();
   });
 
   it("filters tasks by title or key", () => {
@@ -389,5 +499,149 @@ describe("Sidebar parent tasks and subtasks", () => {
     const { container, keys } = setup([sub("S-1", "GONE-1")]);
     expect(keys()).toEqual(["S-1"]);
     expect(container.querySelector(".sb-subtasks")).toBeNull();
+  });
+});
+
+describe("Sidebar task list focus", () => {
+  const props = (tasks: Task[]) => ({
+    view: "tasks" as const, onView: () => {}, tasks, projects: [web], sessions: [], selected: null,
+    onSelect: () => {}, onOpenSession: () => {}, onAsk: () => {}, onIdea: () => {}, onOpenIdeas: () => {},
+    onDelete: () => {}, onDone: () => {}, onToggleRail: () => {}, waiting: 0,
+  });
+  const rowOf = (c: HTMLElement, key: string) =>
+    [...c.querySelectorAll<HTMLElement>(".sb-taskrow")].find((r) => r.querySelector(".sb-key")?.textContent === key)!;
+  const three = [task("A-1", { type: "running" }), task("A-2", { type: "running" }), task("A-3", { type: "running" })];
+
+  it("keeps focus on the same task when a refresh reorders the rows", () => {
+    const { container, rerender } = render(<Sidebar {...props(three)} />);
+    rowOf(container, "A-2").focus();
+    rerender(<Sidebar {...props([three[2], three[1], three[0]])} />);
+    expect(document.activeElement).toBe(rowOf(container, "A-2"));
+  });
+
+  it("moves focus to the next row when the focused one disappears", () => {
+    const { container, rerender } = render(<Sidebar {...props(three)} />);
+    rowOf(container, "A-2").focus();
+    rerender(<Sidebar {...props([three[0], three[2]])} />);
+    expect(document.activeElement).toBe(rowOf(container, "A-3"));
+  });
+
+  it("moves focus to the previous row when the last one disappears", () => {
+    const { container, rerender } = render(<Sidebar {...props(three)} />);
+    rowOf(container, "A-3").focus();
+    rerender(<Sidebar {...props([three[0], three[1]])} />);
+    expect(document.activeElement).toBe(rowOf(container, "A-2"));
+  });
+
+  it("moves focus to the container when the only row disappears", () => {
+    const { container, rerender } = render(<Sidebar {...props([three[0]])} />);
+    rowOf(container, "A-1").focus();
+    rerender(<Sidebar {...props([])} />);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(container.contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe("Sidebar single-line titles", () => {
+  const long = "T".repeat(120);
+  const titled = (key: string, status: TaskStatus, extra: Partial<Task> = {}): Task => ({ ...task(key, status), title: long, ...extra });
+  const withTitle = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(".sb-title[title]")];
+
+  it("gives every nav item a title equal to its label (plus shortcut)", () => {
+    const { container } = setup([]);
+    for (const name of ["Bandeja", "Tareas", "Jira", "Proyectos", "Ajustes"]) {
+      const el = withTitle(container).find((e) => e.textContent === name);
+      expect(el, name).toBeTruthy();
+      expect(el!.title.startsWith(name)).toBe(true);
+    }
+  });
+
+  it("titles the project head and «Sin proyecto» with their full text", () => {
+    const { container } = setup([task("A-1", { type: "running" }), { ...task("B-1", { type: "running" }), project: null }]);
+    const texts = withTitle(container).filter((e) => e.closest(".sb-head"));
+    expect(texts.map((e) => e.title)).toEqual(["web", "Sin proyecto"]);
+    for (const e of texts) expect(e.title).toBe(e.textContent);
+  });
+
+  it("titles session, idea, task and subtask rows with the full text", () => {
+    const idea = { id: "i1", task: "@web", kind: "claude", label: long, primary: false, closed: false, live: true, read_only: false, state: "idle", conversation: true } as unknown as Session;
+    const ro = { ...idea, id: "r1", conversation: false, read_only: true } as unknown as Session;
+    const sess = { ...ro, id: "s1", read_only: false } as unknown as Session;
+    const parent = titled("P-1", { type: "running" }, { kind: "parent_task", subtask_progress: { merged: 1, counted: 2, dropped: 0, ready: false } });
+    const kid = titled("P-2", { type: "running" }, { kind: "subtask", parent_task: "P-1" });
+    const { container } = setup([parent, kid], [idea, sess]);
+    const titles = withTitle(container).map((e) => e.title);
+    expect(titles.some((x) => x.includes("Ideas"))).toBe(true);
+    expect(titles).toContain(long);
+    expect(titles.filter((x) => x.includes(long) && x.startsWith("P-")).length).toBe(2);
+    for (const e of withTitle(container)) expect(e.title.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the trailing lock and count next to a 120-character title", () => {
+    const ro = { id: "r1", task: "@web", kind: "claude", label: long, primary: false, closed: false, live: true, read_only: true, state: "idle", conversation: false } as unknown as Session;
+    const parent = titled("P-1", { type: "running" }, { kind: "parent_task", subtask_progress: { merged: 1, counted: 2, dropped: 0, ready: false } });
+    const { container } = setup([parent], [ro]);
+    expect(container.querySelector(".sb-row .sb-lock")).not.toBeNull();
+    expect(container.querySelector(".sb-taskrow .sb-count")!.textContent).toBe("1/2");
+  });
+});
+
+describe("Sidebar status without colour", () => {
+  const session = (over: Partial<Session> = {}): Session => ({
+    effective_runtime: "pty", runtime_override: null, last_activity_at: null, last_message: null, id: "s1", task: "@web", kind: "claude", label: "Claude", primary: true, closed: false, live: true, read_only: false,
+    state: "waiting", conversation: false, step: null, ...over,
+  });
+  const pr = { task: "PROJ-1", number: 1, state: "open" as const, draft: false, ci: "failure" as const, review_decision: null, count: 1 };
+
+  it("names a task row with its key, title and status", () => {
+    const { getByRole } = setup([task("PROJ-1", { type: "failed", reason: "x" })]);
+    const row = getByRole("button", { name: "PROJ-1 · PROJ-1 · Error" });
+    expect(row.querySelector(".sdot.sb-dot.err")).not.toBeNull();
+  });
+
+  it("adds the PR badge's label to the row name", () => {
+    const { getByRole } = setup([task("PROJ-1", { type: "running" })], [], { prs: [pr] });
+    expect(getByRole("button", { name: "PROJ-1 · PROJ-1 · Trabajando · Abierta · CI fallido" })).toBeTruthy();
+  });
+
+  it("names session dots", () => {
+    const { getByRole } = setup([], [session()]);
+    expect(getByRole("img", { name: "Te espera" }).className).toContain("sb-dot");
+  });
+
+  it("names the folded summary dots and says the states in the project header", () => {
+    const { getByRole } = setup([task("PROJ-1", { type: "running" }), task("PROJ-2", { type: "failed", reason: "x" })]);
+    fireEvent.click(getByRole("button", { name: "Plegar web" }));
+    const head = getByRole("button", { name: "web · Trabajando, Error" });
+    expect(within(head).getByTitle("Trabajando").className).toContain("sdot");
+    expect(within(head).getByTitle("Error").className).toContain("err");
+  });
+
+  it("says a waiting session in the folded project header", () => {
+    const { getByRole } = setup([], [session()]);
+    fireEvent.click(getByRole("button", { name: "Plegar web" }));
+    expect(getByRole("button", { name: "web · Te espera" })).toBeTruthy();
+  });
+
+  it("says in the ideas row that an idea waits", () => {
+    const { getByRole } = setup([], [session({ conversation: true })]);
+    expect(getByRole("button", { name: "Ideas de web (1) · Te espera" })).toBeTruthy();
+  });
+});
+
+describe("Sidebar empty project", () => {
+  it("says «Sin tareas» when the project has nothing", () => {
+    const { getByText } = setup([]);
+    expect(getByText("Sin tareas")).toBeTruthy();
+  });
+
+  it.each([
+    ["an active task", [task("PROJ-1", { type: "running" })], []],
+    ["a backlog task", [task("PROJ-1", { type: "queued" })], []],
+    ["a done task", [task("PROJ-1", { type: "done" })], []],
+    ["a session", [], [{ id: "s1", task: "@web", label: "Claude", live: true, state: "working", conversation: false } as Session]],
+  ])("does not with %s", (_, tasks, sessions) => {
+    const { queryByText } = setup(tasks as Task[], sessions as Session[]);
+    expect(queryByText("Sin tareas")).toBeNull();
   });
 });

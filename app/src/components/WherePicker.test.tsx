@@ -11,14 +11,14 @@ const checked = (re: RegExp) => screen.getByRole("radio", { name: re }).getAttri
 it("labels the checkout as the default and the worktree as the alternative", () => {
   render(<WherePicker value="checkout" onChange={() => {}} project={proj(null)} />);
   expect(screen.getByRole("radiogroup")).toBeTruthy();
-  expect(screen.getByRole("radio", { name: /In your checkout · default/ })).toBeTruthy();
-  expect(screen.getByRole("radio", { name: /Isolated \(worktree\)/ }).textContent).not.toMatch(/default/);
+  expect(screen.getByRole("radio", { name: /In my folder · default/ })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: /Isolated copy/ }).textContent).not.toMatch(/default/);
   expect(checked(/checkout/)).toBe("true");
   expect(checked(/Isolated/)).toBe("false");
 });
 it("marks the project's own choice as project default", () => {
   render(<WherePicker value="worktree" onChange={() => {}} project={proj("worktree")} />);
-  expect(screen.getByRole("radio", { name: /Isolated \(worktree\) · project default/ })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: /Isolated copy · project default/ })).toBeTruthy();
   expect(checked(/Isolated/)).toBe("true");
 });
 it("unset in the project settings selects the checkout and no longer says isolated", () => {

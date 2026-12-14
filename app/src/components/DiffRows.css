@@ -10,3 +10,6 @@
 .dl.del .sign { color: var(--err); }
 .dl.hunk { background: var(--hunk-bg); color: var(--run-tx); margin-top: 6px; }
 .dl.note { color: var(--tx3); font-style: italic; }
+.dl { position: relative; }
+.dl-comment { position: absolute; left: 2px; top: 1px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 7px; background: var(--sel); color: var(--tx); font: inherit; font-size: 12px; line-height: 18px; text-align: center; cursor: pointer; opacity: 0; }
+.dl:hover .dl-comment, .dl-comment:focus-visible { opacity: 1; }

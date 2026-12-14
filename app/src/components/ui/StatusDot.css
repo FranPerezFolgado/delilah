@@ -1,0 +1,4 @@
+/* Shape says the state without colour. `span.` beats the caller's `.x-dot.tone` rules. */
+span.sdot.err { border-radius: 1px; transform: rotate(45deg) scale(0.85); }
+span.sdot.pause { border-radius: 1px; }
+span.sdot.ok { background: transparent; box-shadow: inset 0 0 0 2px var(--ok); }

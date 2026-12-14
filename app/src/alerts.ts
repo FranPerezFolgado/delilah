@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 import { BLOCKING, type InboxItem, type PrSummary, type Task } from "./api";
 import { SAYS } from "./inboxSays";
+import { needsYou } from "./needsYou";
 import { notify, onTrayPick, popUpTrayPanel, setBadge, setTray } from "./platform";
 import { answerable } from "./trayPanel";
 import { t } from "./i18n";
@@ -67,7 +68,7 @@ export function useDesktopAlerts(
   }, []);
 
   useEffect(() => {
-    setBadge(inbox.filter((i) => BLOCKING.includes(i.kind)).length).catch(() => {});
+    setBadge(needsYou(inbox)).catch(() => {});
     const ids = new Set(inbox.map(idOf));
     // What was already there when the app opened is not news.
     if (seen.current) {
@@ -77,6 +78,8 @@ export function useDesktopAlerts(
         notify(`${item.task} ${t(SAYS[item.kind])}`, gist(item.text, item.title)).catch(() => {});
         pending.current = { item, at: Date.now() };
         // A permission or a question with options is answered right there: the popover comes down.
+        // BLOCKING (an agent is stuck) and not NEEDS_YOU on purpose: only what holds an agent up
+        // is worth interrupting for; the rest is counted in the badge but arrives quietly.
         if (BLOCKING.includes(item.kind) && answerable(item)) popUp = true;
       }
       if (popUp) popUpTrayPanel().catch((e) => console.warn("menu bar popover", e));

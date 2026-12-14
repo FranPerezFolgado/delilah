@@ -3,12 +3,13 @@
 
 use chrono::{DateTime, Utc};
 use delilah_core::{TaskKey, TaskStatus};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
 use crate::autofix::PrAutofix;
-use crate::pr_types::{Marks, PrState, Snapshot};
+use crate::pr_types::{Marks, MergeMethod, PrState, Snapshot};
 use crate::store::{Store, StoreError};
 
 /// One PR linked to a task. A repo can have several (spec 015); a URL is linked once.
@@ -34,6 +35,43 @@ pub(crate) struct PrRow {
     pub autofix: Option<PrAutofix>,
     /// Id of the PR that replaced this closed one; `None` = a counted PR.
     pub replaced_by: Option<i64>,
+}
+
+/// A person's "merge when green" on one PR (`pull_requests.merge_when_green`, JSON). It
+/// is written only by the arm and disarm routes and the watcher.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct MergeWhenGreen {
+    pub method: MergeMethod,
+    pub armed_at: String,
+    pub state: ArmState,
+    /// Why the arm stopped; it stays stored until the next arm so the tab can say so.
+    #[serde(default)]
+    pub dropped: Option<ArmDropped>,
+    /// When the watcher moved it to `merging`; a stale one is retried (spec 025 D3b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merging_at: Option<String>,
+    /// The PR head the person armed on; the merge is pinned to it and the arm is dropped
+    /// when the head moves. Empty on arms stored before it existed.
+    #[serde(default)]
+    pub head: String,
+    /// The gh login signed in when the arm was made; empty on older arms.
+    #[serde(default)]
+    pub armed_by: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ArmState {
+    Waiting,
+    Merging,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ArmDropped {
+    /// `closed`, `merged`, `draft`, `changes-requested`, `account-changed`,
+    /// `head-changed`, `method-not-allowed`, `merge-failed` or `cancelled`.
+    pub reason: String,
+    pub at: String,
 }
 
 /// The PRs that count (not replaced by a newer one).
@@ -291,6 +329,82 @@ impl Store {
             .await?;
         tx.commit().await?;
         Ok(true)
+    }
+
+    /// Arms, rewrites or clears (`None`) the PR's merge-when-green. Touches only that
+    /// column; `false` when the PR is gone.
+    pub(crate) async fn set_merge_when_green(
+        &self,
+        pr_id: i64,
+        arm: Option<&MergeWhenGreen>,
+    ) -> Result<bool, StoreError> {
+        let done = sqlx::query("UPDATE pull_requests SET merge_when_green = ? WHERE id = ?")
+            .bind(arm.map(serde_json::to_string).transpose()?)
+            .bind(pr_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// The PR's merge-when-green; `None` when never armed (or unreadable, which is
+    /// logged and treated as never armed).
+    pub(crate) async fn get_merge_when_green(
+        &self,
+        pr_id: i64,
+    ) -> Result<Option<MergeWhenGreen>, StoreError> {
+        let raw: Option<Option<String>> =
+            sqlx::query_scalar("SELECT merge_when_green FROM pull_requests WHERE id = ?")
+                .bind(pr_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(raw.flatten().and_then(|raw| match serde_json::from_str(&raw) {
+            Ok(arm) => Some(arm),
+            Err(e) => {
+                tracing::warn!(pr = pr_id, error = %e, "unreadable merge-when-green, treating it as none");
+                None
+            }
+        }))
+    }
+
+    /// Compare-and-set `waiting` to `merging` (stamping `merging_at`), so two ticks never
+    /// both merge. Trusted only through `rows_affected`: `true` for the one writer that won.
+    pub(crate) async fn cas_merge_when_green_waiting_to_merging(
+        &self,
+        pr_id: i64,
+    ) -> Result<bool, StoreError> {
+        let done = sqlx::query(
+            "UPDATE pull_requests
+             SET merge_when_green = json_set(merge_when_green, '$.state', 'merging', '$.merging_at', ?)
+             WHERE id = ? AND json_extract(merge_when_green, '$.state') = 'waiting'
+               AND json_extract(merge_when_green, '$.dropped') IS NULL",
+        )
+        .bind(Utc::now().to_rfc3339())
+        .bind(pr_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Compare-and-set a `merging` seen at `merging_at` back to `waiting` (an abandoned
+    /// merge being retried). Only for an arm that is still not dropped and still has the
+    /// same stamp, so a cancel in between is never written over.
+    pub(crate) async fn cas_merge_when_green_reset_stale(
+        &self,
+        pr_id: i64,
+        merging_at: &str,
+    ) -> Result<bool, StoreError> {
+        let done = sqlx::query(
+            "UPDATE pull_requests
+             SET merge_when_green = json_remove(json_set(merge_when_green, '$.state', 'waiting'), '$.merging_at')
+             WHERE id = ? AND json_extract(merge_when_green, '$.state') = 'merging'
+               AND json_extract(merge_when_green, '$.merging_at') = ?
+               AND json_extract(merge_when_green, '$.dropped') IS NULL",
+        )
+        .bind(pr_id)
+        .bind(merging_at)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
     }
 
     /// Links a PR to a task. A repo can hold several PRs: the row is keyed by URL, so
@@ -1497,5 +1611,127 @@ mod tests {
                 .await
                 .unwrap()
         );
+    }
+
+    #[tokio::test]
+    async fn merge_when_green_column_exists_and_is_null_for_existing_rows() {
+        let store = store_with(&["PROJ-1"]).await;
+        let pr = link(&store, "PROJ-1", ".", 1).await;
+        let arm: Option<String> =
+            sqlx::query_scalar("SELECT merge_when_green FROM pull_requests WHERE id = ?")
+                .bind(pr.id)
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+        assert_eq!(arm, None);
+    }
+
+    fn arm() -> MergeWhenGreen {
+        MergeWhenGreen {
+            method: MergeMethod::Squash,
+            armed_at: "2026-12-03T10:00:00Z".into(),
+            state: ArmState::Waiting,
+            dropped: None,
+            merging_at: None,
+            head: String::new(),
+            armed_by: String::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn merge_when_green_round_trips_and_clears() {
+        let store = store_with(&["PROJ-1"]).await;
+        let pr = link(&store, "PROJ-1", ".", 1).await;
+        assert_eq!(store.get_merge_when_green(pr.id).await.unwrap(), None);
+        assert!(
+            store
+                .set_merge_when_green(pr.id, Some(&arm()))
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            store.get_merge_when_green(pr.id).await.unwrap(),
+            Some(arm())
+        );
+        assert!(store.set_merge_when_green(pr.id, None).await.unwrap());
+        assert_eq!(store.get_merge_when_green(pr.id).await.unwrap(), None);
+        assert!(
+            !store
+                .set_merge_when_green(9999, Some(&arm()))
+                .await
+                .unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn save_check_never_writes_merge_when_green() {
+        let store = store_with(&["PROJ-1"]).await;
+        let pr = link(&store, "PROJ-1", ".", 1).await;
+        store
+            .set_merge_when_green(pr.id, Some(&arm()))
+            .await
+            .unwrap();
+        let snapshot = crate::prs::tests::snapshot(PrState::Open, vec![]);
+        store
+            .save_check(pr.id, &snapshot, &Marks::default(), Utc::now(), &[], &[])
+            .await
+            .unwrap();
+        assert_eq!(
+            store.get_merge_when_green(pr.id).await.unwrap(),
+            Some(arm())
+        );
+    }
+
+    #[tokio::test]
+    async fn unlinking_a_pr_removes_its_arm() {
+        let store = store_with(&["PROJ-1"]).await;
+        let pr = link(&store, "PROJ-1", ".", 1).await;
+        store
+            .set_merge_when_green(pr.id, Some(&arm()))
+            .await
+            .unwrap();
+        store.unlink_pr(pr.id).await.unwrap();
+        assert_eq!(store.get_merge_when_green(pr.id).await.unwrap(), None);
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pull_requests WHERE merge_when_green IS NOT NULL",
+        )
+        .fetch_one(&store.pool)
+        .await
+        .unwrap();
+        assert_eq!(rows, 0);
+    }
+
+    #[tokio::test]
+    async fn the_cas_to_merging_trusts_rows_affected() {
+        let store = store_with(&["PROJ-1"]).await;
+        let pr = link(&store, "PROJ-1", ".", 1).await;
+        // Never armed: nothing to move.
+        assert!(
+            !store
+                .cas_merge_when_green_waiting_to_merging(pr.id)
+                .await
+                .unwrap()
+        );
+        store
+            .set_merge_when_green(pr.id, Some(&arm()))
+            .await
+            .unwrap();
+        assert!(
+            store
+                .cas_merge_when_green_waiting_to_merging(pr.id)
+                .await
+                .unwrap()
+        );
+        // The second tick loses.
+        assert!(
+            !store
+                .cas_merge_when_green_waiting_to_merging(pr.id)
+                .await
+                .unwrap()
+        );
+        let now = store.get_merge_when_green(pr.id).await.unwrap().unwrap();
+        assert_eq!(now.state, ArmState::Merging);
+        assert!(now.merging_at.is_some());
+        assert_eq!((now.method, now.armed_at), (arm().method, arm().armed_at));
     }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { focusProgrammatically } from "./focus";
 import "./Dialog.css";
 
 export interface DialogProps {
@@ -22,7 +23,18 @@ export function Dialog({ title, onClose, footer, size, children }: DialogProps) 
     const from = opener.current as HTMLElement | null;
     const el = box.current;
     if (el && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
-    return () => from?.focus?.();
+    return () => {
+      if (from?.isConnected) {
+        from.focus?.();
+        return;
+      }
+      // Opener gone: fall back to <main>, unless focus already went somewhere real (an outer
+      // dialog restored its opener first).
+      const at = document.activeElement;
+      if (at && at !== document.body && !el?.contains(at)) return;
+      const main = document.querySelector<HTMLElement>("main");
+      if (main) focusProgrammatically(main);
+    };
   }, []);
 
   const place = (el: HTMLDivElement | null) => {
@@ -38,6 +50,7 @@ export function Dialog({ title, onClose, footer, size, children }: DialogProps) 
       e.stopPropagation();
       onClose();
     } else if (e.key === "Tab") {
+      e.stopPropagation(); // a nested dialog's Tab is not the outer one's
       const items = [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
       if (items.length === 0) {
         e.preventDefault();

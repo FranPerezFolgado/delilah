@@ -10,9 +10,9 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const JIRA_KEY = /^[A-Z][A-Z0-9]+-\d+$/;
 
 const CI: Record<string, () => string> = {
-  success: () => t("CI correcto"),
+  success: () => t("Correcto"),
   failure: () => t("CI fallando"),
-  pending: () => t("CI en curso"),
+  pending: () => t("En curso"),
   none: () => t("Sin CI"),
 };
 const PR_STATE: Record<string, () => string> = {

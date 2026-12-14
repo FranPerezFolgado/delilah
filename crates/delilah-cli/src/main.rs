@@ -328,6 +328,9 @@ enum Command {
         #[arg(long)]
         parent: Option<String>,
     },
+    /// Detaches a never-started subtask from its parent task: it becomes a normal task
+    /// of the same project.
+    Detach { key: String },
     /// Moves a task's live agent between chat (experimental) and the terminal, keeping
     /// the conversation. Refused while the agent works or waits for an answer.
     /// With `--session <ID>` it moves only that session (no key needed).
@@ -1368,6 +1371,10 @@ fn run(api: &Api, command: Command) -> Result<(), String> {
             )?;
             println!("{} is now a subtask of {parent}.", task.key);
         }
+        Command::Detach { key } => {
+            let task: Task = api.post(&format!("/api/v1/tasks/{key}/detach"), &json!({}))?;
+            println!("{} is no longer a subtask.", task.key);
+        }
         Command::Resume { key } => {
             let task: Task = api.post(&format!("/api/v1/tasks/{key}/resume"), &json!({}))?;
             println!("{} is {} again.", task.key, status_label(&task.status));
@@ -2270,6 +2277,15 @@ mod tests {
         let mut argv = vec!["delilah"];
         argv.extend_from_slice(args);
         Cli::try_parse_from(argv).map(|c| c.command)
+    }
+
+    #[test]
+    fn detach_takes_a_task_key() {
+        assert!(matches!(
+            parse_cmd(&["detach", "K-1"]),
+            Ok(Command::Detach { key }) if key == "K-1"
+        ));
+        assert!(parse_cmd(&["detach"]).is_err());
     }
 
     #[test]

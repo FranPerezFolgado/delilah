@@ -22,8 +22,8 @@ const isActive = (tk: Task) => tk.status.type !== "done" && tk.status.type !== "
 const holdsWorkspace = (tk: Task) => isActive(tk) && tk.branch != null;
 
 function where(p: Project): string {
-  if (p.settings.workspace === "checkout") return t("Tu checkout");
-  if (p.settings.workspace === "worktree") return t("Aislado (worktree)");
+  if (p.settings.workspace === "checkout") return t("En mi carpeta");
+  if (p.settings.workspace === "worktree") return t("Copia aislada");
   return t("Por defecto");
 }
 

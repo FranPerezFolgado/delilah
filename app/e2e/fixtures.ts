@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { ENV_FILE, type E2eEnv } from "./setup";
 
 const E2E_ENV_BIN = path.resolve(import.meta.dirname, "..", "..", "target", "debug", "e2e-env");
@@ -114,16 +114,28 @@ export async function startFreeTask(page: Page, project: Project, title: string,
   await expect(dialog).toBeHidden();
 }
 
+/** Picks a question's option and sends it; the daemon gets it after the 5 s cancel window. */
+export async function answerQuestion(card: Locator, option: string | RegExp) {
+  await card.getByRole("button", { name: option }).click();
+  await card.getByRole("button", { name: /^(Send|Enviar)/ }).click();
+}
+
+/** Arms a permission choice and confirms it; it is sent after the 5 s cancel window. */
+export async function answerPermission(card: Locator, choice: string) {
+  await card.getByRole("button", { name: choice, exact: true }).click();
+  await card.getByRole("button", { name: /^(Confirm|Confirmar)/ }).click();
+}
+
 /**
  * The board card of a task. The daemon is shared by every spec, so a column may hold more
  * cards than it shows: expand the «N more» buttons first.
  */
 export async function boardCard(page: Page, title: string | RegExp) {
-  const link = page.getByRole("link", { name: typeof title === "string" ? new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) : title });
+  const card = page.getByRole("article", { name: typeof title === "string" ? new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) : title });
   const more = page.getByRole("button", { name: /^\d+ (more|más)$/ });
   await expect(page.getByRole("region").first()).toBeVisible();
-  for (let i = 0; i < 20 && (await link.count()) === 0 && (await more.count()) > 0; i++) await more.first().click();
-  return link;
+  for (let i = 0; i < 20 && (await card.count()) === 0 && (await more.count()) > 0; i++) await more.first().click();
+  return card;
 }
 
 /**

@@ -51,6 +51,7 @@ describe("Building", () => {
     office([]);
     const { getByText, queryAllByTestId } = render(<Building onOpenFloor={() => {}} />);
     expect(getByText(t("Ningún agente trabajando"))).toBeTruthy();
+    expect(getByText(t("Cuando haya agentes trabajando aparecerán sentados en su mesa."))).toBeTruthy();
     expect(queryAllByTestId("floor")).toHaveLength(0);
   });
 

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { api, type Conversation, type ConversationEntry, type Session } from "../api";
 import { setLanguage } from "../i18n";
-import { ConversationView } from "./ConversationView";
+import { ConversationView, DetailSwitch, readChatDetail } from "./ConversationView";
 
 const live = vi.hoisted(() => ({ handlers: new Map<string, Set<() => void>>() }));
 vi.mock("../live", () => ({
@@ -18,6 +18,8 @@ const emit = (topic: string) => act(() => live.handlers.get(topic)?.forEach((cb)
 beforeEach(() => {
   setLanguage("es");
   live.handlers.clear();
+  // The tests about tool rows read the full detail; the default (summary) has its own tests.
+  localStorage.setItem("delilah.chat-detail", "full");
 });
 
 afterEach(() => {
@@ -138,11 +140,28 @@ describe("ConversationView", () => {
     expect(onOpenTerminal).toHaveBeenCalled();
   });
 
+  it("offers no Reabrir on an ended session with nothing to reopen it", async () => {
+    const { findByText, queryByText } = setup(conv([at("1", "", "hecho")]), session({ live: false }), { onReopen: undefined });
+    await findByText("hecho");
+    expect(queryByText("Reabrir")).toBeNull();
+  });
+
   it("offers Reabrir when the session is not live", async () => {
     const onReopen = vi.fn();
     const { findByText } = setup(conv(), session({ live: false }), { onReopen });
     fireEvent.click(await findByText("Reabrir"));
     expect(onReopen).toHaveBeenCalled();
+  });
+
+  it("keeps the armed choice when the stored permission card replaces the live one", async () => {
+    const live: ConversationEntry = { id: "perm:p1", at: "", kind: "card", ask_kind: "permission", ask: "p1", tool: "Bash", summary: "git diff", suggestion: null, rule: "Bash(git diff:*)", outcome: "pending" };
+    const { findByText, getByText } = setup(conv([live]));
+    fireEvent.click(await findByText("Permitir siempre en esta tarea"));
+    // The daemon has now recorded the card: same ask, another entry id.
+    vi.mocked(api.conversation).mockResolvedValue(conv([{ ...live, id: "7", summary: "git diff HEAD" }]));
+    await emit("conversations");
+    await findByText("git diff HEAD");
+    expect(getByText("Confirmar").closest("button")!.disabled).toBe(false);
   });
 
   it("renders a permission card and answers it through the session", async () => {
@@ -152,7 +171,15 @@ describe("ConversationView", () => {
     expect(await findByText("npm test")).toBeTruthy();
     expect(await findByText("Bash(npm test)")).toBeTruthy();
     fireEvent.click(await findByText("Permitir una vez"));
-    await waitFor(() => expect(answer).toHaveBeenCalledWith("s1", "p1", "allow_once", undefined));
+    const confirm = (await findByText("Confirmar")).closest("button")!;
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(confirm);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(answer).toHaveBeenCalledWith("s1", "p1", "allow_once", undefined);
   });
 
   it("exposes the log as Conversación and a skeleton while loading", async () => {
@@ -423,9 +450,16 @@ describe("ConversationView", () => {
     const ans = vi.spyOn(api, "answerAsk").mockResolvedValue(null as never);
     const { findByText, container } = setup(conv([card(3)]), session({ conversation: false }));
     fireEvent.click(await findByText("A"));
-    const submit = [...container.querySelectorAll("button")].find((b) => /Responder|Enviar|Crear/.test(b.textContent ?? "") && b.closest(".ask"));
-    if (submit) fireEvent.click(submit);
-    await waitFor(() => expect(ans).toHaveBeenCalled());
+    const submit = [...container.querySelectorAll("button")].find((b) => /Enviar/.test(b.textContent ?? "") && b.closest(".ask"));
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(submit!);
+      expect(ans).not.toHaveBeenCalled();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(ans).toHaveBeenCalled();
   });
 
   it("refetches on an inbox event and shows a card answered elsewhere as answered", async () => {
@@ -730,3 +764,30 @@ describe("ConversationView chat mode", () => {
   });
 });
 
+
+describe("ConversationView detail (FR-015)", () => {
+  afterEach(() => localStorage.removeItem("delilah.chat-detail"));
+  const entries = () => [claude(1, "hola"), tool("t:x1", "2024-01-01T00:00:01Z")];
+
+  it("hides tool and thinking rows by default (summary)", async () => {
+    localStorage.removeItem("delilah.chat-detail");
+    const { container } = setup(conv(entries()));
+    await screen.findByText("hola");
+    expect(screen.queryByText("Leyó main.rs")).toBeNull();
+    expect(container.querySelector(".conv-msg")).not.toBeNull();
+  });
+
+  it("shows them when the stored preference is full", async () => {
+    localStorage.setItem("delilah.chat-detail", "full");
+    setup(conv(entries()));
+    await screen.findByText("hola");
+    expect(screen.getByText("Leyó main.rs")).toBeTruthy();
+  });
+
+  it("DetailSwitch persists the choice", () => {
+    render(<DetailSwitch />);
+    fireEvent.click(screen.getByRole("button", { name: "Completo" }));
+    expect(localStorage.getItem("delilah.chat-detail")).toBe("full");
+    expect(readChatDetail()).toBe("full");
+  });
+});

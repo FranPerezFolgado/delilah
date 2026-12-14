@@ -65,6 +65,11 @@ describe("DeleteTaskDialog", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("says nothing about an agent for a parent task", () => {
+    const { getByRole } = render(<DeleteTaskDialog task={{ ...running, kind: "parent_task" }} onClose={() => {}} onDeleted={() => {}} />);
+    expect(getByRole("dialog").textContent).not.toContain("agente");
+  });
+
   it("startForced opens at «Eliminar igualmente» and forces on the first click", async () => {
     const del = vi.spyOn(api, "deleteTask").mockResolvedValueOnce(null);
     const onDeleted = vi.fn();

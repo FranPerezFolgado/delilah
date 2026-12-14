@@ -1,0 +1,7 @@
+/* Dividir. Off, the wrapper lays nothing out so the panes behave as before. */
+.split { display: contents; }
+.split.split-on { display: flex; position: relative; flex: 1; min-width: 0; min-height: 0; }
+.split.split-on > .split-left { flex: 0 0 var(--split-left, 50%); min-width: 0; }
+.split.split-on > .split-right { flex: 1 1 0; min-width: 0; }
+/* The divider sits on the border between the panes. */
+.split-handle { position: absolute; top: 0; bottom: 0; left: var(--split-left, 50%); width: 0; z-index: 5; }

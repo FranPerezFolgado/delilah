@@ -8,7 +8,10 @@ import { readFileSync } from "node:fs";
 const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 
 const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
-const LIGHT_RE = /@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root\s*\{([^}]*)\}\s*\}/;
+// Light lives twice (identical): under the OS preference unless dark is forced, and forced.
+const LIGHT_MEDIA_RE =
+  /@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root:not\(\[data-theme="dark"\]\)\s*\{([^}]*)\}\s*\}/;
+const LIGHT_FORCED_RE = /^:root\[data-theme="light"\]\s*\{([^}]*)\}/m;
 
 function parse(block: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -16,8 +19,10 @@ function parse(block: string): Record<string, string> {
   return out;
 }
 
-const lightBlock = src.match(LIGHT_RE)?.[1] ?? "";
-const darkBlock = [...src.replace(LIGHT_RE, "").matchAll(/:root\s*\{([^}]*)\}/g)]
+const lightMediaBlock = src.match(LIGHT_MEDIA_RE)?.[1] ?? "";
+const lightForcedBlock = src.match(LIGHT_FORCED_RE)?.[1] ?? "";
+const lightBlock = lightMediaBlock;
+const darkBlock = [...src.replace(LIGHT_MEDIA_RE, "").replace(LIGHT_FORCED_RE, "").matchAll(/:root\s*\{([^}]*)\}/g)]
   .map((m) => m[1])
   .find((b) => /--bg\s*:/.test(b)) ?? "";
 const THEMES: Record<string, Record<string, string>> = {
@@ -52,21 +57,20 @@ const PAIRS: [string, string][] = [
   ["--wait-on", "--wait"],
 ];
 
+// Non-text marks (control borders, state dots, focus ring) need 3:1 (WCAG 1.4.11). Excluded on
+// purpose: --sel/--hov (selection and hover fills, not marks) and disabled controls (exempt).
+const MARK_SURFACES = ["--bg", "--side", "--panel", "--card", "--dialog"];
+const MARKS: [string, string][] = [
+  ...["--ctl", "--wait", "--neutral", "--focus"].flatMap((f) => MARK_SURFACES.map((s): [string, string] => [f, s])),
+];
+
 const NAMES = [
-  ...SURFACES, "--hov", "--bd", "--bd2", "--tx", "--tx-strong", "--tx2", "--tx3",
+  ...SURFACES, "--hov", "--bd", "--bd2", "--ctl", "--tx", "--tx-strong", "--tx2", "--tx3",
   "--primary", "--primary-hov", "--primary-tx", "--focus",
   ...["wait", "run", "pause", "ok", "err", "neutral"].flatMap((n) => [`--${n}`, `--${n}-bg`, `--${n}-tx`]),
   "--wait-on", "--add-bg", "--add-tx", "--del-bg", "--del-tx", "--hunk-bg",
   "--term-bg", "--term-tx", "--shadow", "--scrim",
 ];
-
-/**
- * PENDING owner decision: pairs of the design under 4.5:1. Reported, not changed here; the
- * entry must still be below 4.5 (so it is deleted when the design value is fixed).
- */
-const KNOWN_LOW: Record<string, string> = {
-  "light --tx3 on --side": "#6b6e75 on #efefec is 4.43:1 in the appendix values",
-};
 
 describe("v2 tokens", () => {
   for (const [theme, tokens] of Object.entries(THEMES)) {
@@ -82,22 +86,29 @@ describe("v2 tokens", () => {
     it(`${theme}: contrast >= 4.5:1 on every text pair`, () => {
       const low = PAIRS.flatMap(([fg, bg]) => {
         const r = ratio(tokens[fg], tokens[bg]);
-        return r >= 4.5 || `${theme} ${fg} on ${bg}` in KNOWN_LOW ? [] : [`${fg} on ${bg}: ${r.toFixed(2)}`];
+        return r >= 4.5 ? [] : [`${fg} on ${bg}: ${r.toFixed(2)}`];
+      });
+      expect(low).toEqual([]);
+    });
+
+    it(`${theme}: contrast >= 3:1 on every non-text mark (controls, state marks, focus)`, () => {
+      const low = MARKS.flatMap(([fg, bg]) => {
+        const r = ratio(tokens[fg], tokens[bg]);
+        return r >= 3 ? [] : [`${fg} on ${bg}: ${r.toFixed(2)}`];
       });
       expect(low).toEqual([]);
     });
   }
 
-  it("pending: known-low pairs are still below 4.5:1", () => {
-    const stale = Object.keys(KNOWN_LOW).filter((k) => {
-      const [theme, fg, , bg] = k.split(" ");
-      return ratio(THEMES[theme][fg], THEMES[theme][bg]) >= 4.5;
-    });
-    expect(stale).toEqual([]);
+  it("both light blocks exist and declare identical tokens", () => {
+    expect(lightMediaBlock).not.toBe("");
+    expect(lightForcedBlock).not.toBe("");
+    expect(parse(lightForcedBlock)).toEqual(parse(lightMediaBlock));
   });
 
   it("declares color-scheme in each block", () => {
     expect(darkBlock).toMatch(/color-scheme:\s*dark/);
     expect(lightBlock).toMatch(/color-scheme:\s*light/);
+    expect(lightForcedBlock).toMatch(/color-scheme:\s*light/);
   });
 });

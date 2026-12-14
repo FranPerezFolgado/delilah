@@ -1,0 +1,69 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Plan 022</title><style>body{font:15px/1.55 -apple-system,system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1d1d1f;background:#fff}
+@media(prefers-color-scheme:dark){body{background:#17181a;color:#e6e6e8}code{background:#2a2c30}th{background:#222}}
+code{background:#eee;padding:1px 4px;border-radius:4px;font-size:.9em}h1{font-size:1.6rem}h2{margin-top:2rem;border-bottom:1px solid #8884}h3{margin-top:1.6rem}
+table{border-collapse:collapse}td,th{border:1px solid #8884;padding:4px 8px;text-align:left}hr{border:0;border-top:1px solid #8884}</style></head><body>
+<h1>Implementation Plan: Shell and sidebar</h1>
+<p><strong>Branch</strong>: <code>022-rebump-sidebar-shell</code> | <strong>Date</strong>: 2026-12-03 | <strong>Spec</strong>: <a href="spec.md">spec.md</a></p>
+<p><strong>Input</strong>: Feature specification from <code>specs/022-rebump-sidebar-shell/spec.md</code>; decisions and alternatives in <a href="research.md">research.md</a>.</p>
+<h2>Summary</h2>
+<p>Frontend only. (1) <code>App.tsx</code> owns the sidebar width (remembered, 180–380, default 248) and wraps <code>Sidebar</code> in a small shell element that also carries the generic <code>Resizer</code> of spec C on its right edge (wide mode only). (2) <code>Sidebar.tsx</code> moves the fold button to a top row in both modes (same position) and drops the two bottom fold controls. (3) Every row title is single-line with ellipsis and tooltip (CSS plus the few rows that lack the <code>title</code>). (4) The rail gets count badges on Inbox and Tareas, a top-right "waiting" mark on project avatars, and accessible names with counts. No daemon, API, migration, token or version change.</p>
+<h2>Technical Context</h2>
+<p><strong>Language/Version</strong>: TypeScript, React (Vite) in <code>app/</code></p>
+<p><strong>Primary Dependencies</strong>: none new (<code>ui/Resizer</code>, <code>ui/storedWidth</code>, <code>ui/Count</code>, <code>ui/IconButton</code>, all in the parent branch)</p>
+<p><strong>Storage</strong>: <code>localStorage</code> key <code>delilah.sidebar-width</code> (new; the rail/wide choice keeps <code>delilah:rail</code>)</p>
+<p><strong>Testing</strong>: <code>cd app &amp;&amp; npx tsc --noEmit &amp;&amp; npx vitest related --run &lt;files&gt;</code>; <code>Sidebar.test.tsx</code> extended; Playwright captures via <code>DELILAH_SCREENS</code> in <code>app/e2e/screens.spec.ts</code></p>
+<p><strong>Target Platform</strong>: macOS Tauri app and the same UI in a browser preview (<code>scripts/preview.sh</code>)</p>
+<p><strong>Project Type</strong>: desktop app (web UI part only)</p>
+<p><strong>Performance Goals</strong>: no React re-render per pointer move while dragging (the Resizer moves only a CSS variable)</p>
+<p><strong>Constraints</strong>: touch only <code>App.tsx</code>, <code>Sidebar.tsx</code>, <code>Sidebar.css</code> and the new <code>SidebarShell.tsx</code> (+ tests, docs); no new colours (existing tokens: <code>--wait</code>, <code>--tx3</code>, <code>--neutral-bg</code>…); Spanish strings through <code>t()</code>; keep Sidebar.tsx edits local to the nav head/foot and rail so spec D's ordering edits merge cleanly</p>
+<p><strong>Scale/Scope</strong>: 1 width constant + state, 1 shell wrapper, 1 top row, 1 badge component inside Sidebar, CSS, tests, 3 docs</p>
+<h2>Constitution Check</h2>
+<p><code>.specify/memory/constitution.md</code> is the unfilled template: no gates. Project rules (CLAUDE.md) are respected: tests first, no version bump, docs updated (<code>docs/status.md</code>, <code>docs/usage.md</code>, <code>docs/decisions.md</code>), no touching the installed daemon (verification in <code>scripts/preview.sh</code>). Re-check after design: no violations.</p>
+<h2>Design decisions (details in research.md)</h2>
+<ol>
+<li><strong><code>SidebarShell.tsx</code> (new, like <code>TreeResizer.tsx</code>)</strong> owns the wrapper <code>&lt;div className="side-shell" id="sidebar-panel"&gt;</code>, the width state/hook, the constants <code>SIDEBAR_WIDTH = { min: 180, default: 248, max: 380, mainMin: 640 }</code>, persistence (<code>readWidth</code>/<code>writeWidth</code>, key <code>delilah.sidebar-width</code>) and the <code>Resizer</code> (<code>grows="right"</code>, <code>scope=".body"</code>, <code>cssVar="--side-w"</code>, <code>room = body.clientWidth − mainMin</code>, <code>fallbackFocus=".sb-top button"</code>). <code>App.tsx</code> only renders <code>&lt;SidebarShell rail={rail}&gt;&lt;Sidebar …/&gt;&lt;/SidebarShell&gt;</code> (children), and sets nothing else; the nav's <code>overflow-y: auto</code> would clip a strip on its own edge, which is why the strip lives on the wrapper. The wrapper sets <code>--side-w</code> on itself (inline, stable across re-renders so a drag is not reset); <code>scope</code> is the wrapper's closest <code>.side-shell</code>'s own element, <code>cssVar</code> is written there.</li>
+<li><strong>Layout contract of the shell</strong>: <code>.side-shell { position: relative; flex: none; display: flex; width: var(--side-w); min-width: 180px; max-width: calc(100% - 640px); }</code> with <code>max-width</code> winning over the stored width (FR-006 also at startup, on window resize and when ⌘\ forces wide mode in a narrow window; the minimum still wins when the room is smaller). No <code>overflow: hidden</code> (the strip protrudes 3 px). <code>.side-shell.rail { width: 56px; min-width: 0; max-width: none }</code>. <code>nav.sidebar</code> fills it (<code>flex: 1; width: auto; min-width: 0</code>); the old <code>.sidebar</code> block (<code>flex: none</code>, <code>background</code>, <code>border-right</code>, <code>overflow-y: auto</code>, column layout) is merged deliberately with the <code>nav.sidebar</code> 248 px rule into one rule, and the 56 px rail rule is kept.</li>
+<li><strong>Width model</strong>: <code>useState(() =&gt; readWidth(KEY, SIDEBAR_WIDTH))</code>; <code>onChange</code> sets state and writes.</li>
+<li><strong>Fold button at the top</strong>: a <code>.sb-top</code> row as first child of both navs (wide and rail) holding the existing <code>toggleBtn</code> (same label/tooltip/⌘\ hint). Both rows use the same left offset so the button's centre is at x = 28 px in both modes (rail: centred in 56 px; wide: left padding computed to match). The bottom "Plegar barra lateral" <code>Row</code> and the rail's <code>toggleBtn</code> in <code>.sb-foot</code> are removed. ⌘\ handler in <code>App.tsx</code> unchanged. When the mode flips, focus moves to the new top button if the old one had it (small effect keyed on <code>rail</code>).</li>
+<li><strong>Titles</strong>: done mostly in <code>Sidebar.css</code> (<code>.sb-title</code> as the shared class, <code>min-width: 0</code> on flex rows, trailing items <code>flex: none</code>); the TSX is touched only to add the missing <code>title=</code> on project heads and "Sin proyecto" (the rows spec D regroups, so those edits are small and kept in their own commit, as is the nav head/foot change). <code>overflow-x: hidden</code> on the nav is applied only if the rail's avatar mark (offset −2 px, covered by the rail's 6 px padding) is verified not to clip in the capture. Before deleting <code>.sb-foot</code>'s fold controls, check what else the block holds (Ajustes stays).</li>
+<li><strong>Rail badges</strong>: a local <code>RailBadge</code> (inside <code>Sidebar.tsx</code>, built on the existing <code>Count</code> classes) positioned top-right of the IconButton wrapper: Inbox <code>hot</code>, Tareas neutral, <code>99+</code> cap, absent at 0. Project avatar: existing <code>.sb-hot</code> dot moved to the avatar's top-right corner outside the letter box (<code>top:-2px; right:-2px</code>, 8 px, with a 2 px <code>--side</code> ring); per-project count stays (<code>data-n</code>). Accessible names: <code>t("{label}, {n} pendientes")</code>, <code>t("{name}, {n} tareas, espera respuesta")</code>, via <code>aria-label</code> and <code>title</code>.</li>
+<li><strong>Focus</strong>: nothing carries <code>aria-controls="sidebar-panel"</code> as a non-separator, so the Resizer falls back to <code>fallbackFocus=".sb-top button"</code>; the wide and rail navs are different branches, so the fold button remounts on a flip: an effect keyed on <code>rail</code> re-focuses the new top button when the old one (or the resizer) had focus. Both are tested (focus the separator, press ⌘\ → rail's unfold button has focus).</li>
+<li><strong>Docs &amp; captures</strong>: <code>docs/usage.md</code> (sidebar section), <code>docs/status.md</code>, <code>docs/decisions.md</code> (shell owns width; button at the top), Playwright captures wide/rail/narrow in light and dark into <code>specs/022-rebump-sidebar-shell/captures/</code> for the "After" section (docs/redesign stays untracked in the main checkout).</li>
+</ol>
+<h2>Project Structure</h2>
+<h3>Documentation (this feature)</h3>
+<pre>
+specs/022-rebump-sidebar-shell/
+├── spec.md · spec.html
+├── plan.md · plan.html
+├── research.md
+├── data-model.md
+├── quickstart.md
+├── checklists/requirements.md
+└── tasks.md          # /speckit-tasks
+</pre>
+<h3>Source Code</h3>
+<pre>
+app/src/
+├── App.tsx                       # renders &lt;SidebarShell rail&gt; around &lt;Sidebar&gt; (a few lines)
+└── components/
+    ├── Sidebar.tsx               # .sb-top row, bottom fold controls removed, rail badges, title tooltips
+    ├── Sidebar.css               # widths, .sb-top, badges, ellipsis rules
+    ├── SidebarShell.tsx          # wrapper div, width state/constants, Resizer (new)
+    ├── SidebarShell.test.tsx     # width, storage, clamp at startup, focus (new)
+    └── Sidebar.test.tsx          # extended; App-level width test in App.test or Sidebar shell test
+app/e2e/screens.spec.ts           # captures (wide, narrow 180 px, rail)
+app/e2e/sidebar.spec.ts           # FR-006 layout test (new)
+docs/{usage,status,decisions}.md
+</pre>
+<p><strong>Structure Decision</strong>: single web UI; the width lives in the shell (<code>App.tsx</code>) because it needs to wrap the nav with a non-clipping resize strip; <code>Sidebar</code> stays a presentational nav that only receives <code>rail</code>.</p>
+<h2>Test strategy (test-first)</h2>
+<ul>
+<li>Stored width wider than the room (e.g. 380 in a 900 px window) → CSS <code>max-width</code> keeps the main column ≥ 640 (computed style / layout test in the browser capture); focus handoff on fold.</li>
+<li>Resizer wiring: width read from storage (valid, invalid, out of range → 248), drag via keyboard (←/→, Home/End) updates storage, double-click resets, rail has no separator.</li>
+<li>Top button: present first in both modes, same label rules, none at the bottom, ⌘\ flow unchanged; focus kept across the flip.</li>
+<li>Titles: each row kind has <code>title</code> equal to the full text; long title keeps trailing count in DOM.</li>
+<li>Rail: badge text for Inbox (<code>6</code>, <code>99+</code>, absent at 0), Tareas count, avatar mark class, accessible names.</li>
+<li>Existing Sidebar tests keep passing (they query the old bottom button label: updated to the same label at the top).</li>
+</ul>
+</body></html>

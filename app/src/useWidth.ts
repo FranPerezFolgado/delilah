@@ -2,12 +2,19 @@
 // compact mode depends on the width of the main area, not of the window, so it is measured.
 import { type RefObject, useEffect, useState } from "react";
 
+/** Below this window width the sidebar becomes a rail. */
 export const RAIL_BELOW = 1300;
+/** Below this window width the detail panels become overlays/drawers. */
 export const OVERLAYS_BELOW = 1200;
+/** Below this window width the Jira filter chips collapse into one «Filtros · N» menu. */
+export const FILTERS_COLLAPSE_BELOW = 1024;
 /** The main area is compact at this width or less. */
 export const COMPACT_MAIN = 960;
 
-const query = (below: number) => `(max-width: ${below - 1}px)`;
+/** Every breakpoint in one place. */
+export const BREAKPOINTS = { RAIL_BELOW, OVERLAYS_BELOW, FILTERS_COLLAPSE_BELOW, COMPACT_MAIN } as const;
+
+export const query = (below: number) => `(max-width: ${below - 1}px)`;
 const matches = (below: number) => typeof window !== "undefined" && !!window.matchMedia?.(query(below)).matches;
 
 export function useBreakpoints(): { rail: boolean; overlays: boolean } {

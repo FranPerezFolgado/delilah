@@ -144,4 +144,26 @@ describe("PreviewControl", () => {
     await findByText("La tarea aún no tiene espacio de trabajo");
     expect(queryByText(/the task has no workspace/)).toBeNull();
   });
+
+  it("panel layout: Iniciar vista previa starts, Detener stops", async () => {
+    vi.spyOn(api, "projects").mockResolvedValue([proj("npm run dev")]);
+    const get = vi.spyOn(api, "getPreview").mockResolvedValue(null);
+    const start = vi.spyOn(api, "startPreview").mockResolvedValue(view({ url: "http://localhost:5173" }));
+    const stop = vi.spyOn(api, "stopPreview").mockResolvedValue(undefined as never);
+    const { findByRole } = render(<PreviewControl taskKey="T-1" project="app" layout="panel" />);
+    fireEvent.click(await findByRole("button", { name: "Iniciar vista previa" }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith("T-1"));
+    fireEvent.click(await findByRole("button", { name: "Detener" }));
+    await waitFor(() => expect(stop).toHaveBeenCalledWith("T-1"));
+    expect(get).toHaveBeenCalled();
+  });
+
+  it("default layout is unchanged (no panel class, icon button start)", async () => {
+    vi.spyOn(api, "projects").mockResolvedValue([proj("npm run dev")]);
+    vi.spyOn(api, "getPreview").mockResolvedValue(null);
+    const { container, findByRole } = render(<PreviewControl taskKey="T-1" project="app" />);
+    await findByRole("button", { name: "Preview" });
+    expect(container.querySelector(".preview-ctl.panel")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Iniciar vista previa" })).toBeNull();
+  });
 });

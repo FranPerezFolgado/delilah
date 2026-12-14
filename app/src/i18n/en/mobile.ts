@@ -77,9 +77,7 @@ export const EN: Record<string, string> = {
   "Volver a los archivos": "Back to the files",
   "Aún no hay cambios.": "No changes yet.",
   // Tarea: detalles
-  "CI correcto": "Passing",
   "CI fallando": "Failing",
-  "CI en curso": "Running",
   "Sin CI": "No CI",
   "PR y CI": "PR and CI",
   "Sin PR todavía.": "No PR yet.",
@@ -97,6 +95,8 @@ export const EN: Record<string, string> = {
   Cambios: "Changes",
   Historial: "History",
   Detalles: "Details",
+  "Correcto": "Passing",
+  "En curso": "Running",
   "Cargando…": "Loading…",
   "Esta tarea ya no existe.": "This task no longer exists.",
   "Rama base": "Base branch",

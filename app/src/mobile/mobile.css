@@ -3,7 +3,7 @@
 
 body { overscroll-behavior: none; }
 button { min-height: 44px; }
-input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px solid var(--bd2); border-radius: 10px; }
+input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px solid var(--ctl); border-radius: 10px; }
 
 .m-shell { display: flex; flex-direction: column; height: 100%; padding-top: env(safe-area-inset-top); }
 .m-header {
@@ -38,7 +38,7 @@ input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px
 .m-inbox h2, .m-inbox h3 { margin: 0; font-size: 15px; color: var(--tx-strong); }
 .m-inbox p { margin: 0; }
 .m-filter { display: flex; gap: 8px; overflow-x: auto; }
-.m-filter button { flex: none; padding: 0 14px; border: 1px solid var(--bd2); border-radius: 10px; background: var(--card); color: var(--tx2); font-size: 13.5px; }
+.m-filter button { flex: none; padding: 0 14px; border: 1px solid var(--ctl); border-radius: 10px; background: var(--card); color: var(--tx2); font-size: 13.5px; }
 .m-filter button.on, .m-filter button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-tx); font-weight: 600; }
 .m-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--card); border: 1px solid var(--bd); border-radius: 14px; }
 .m-card h2, .m-card h3 { margin: 0; font-size: 15px; color: var(--tx-strong); }
@@ -76,7 +76,7 @@ input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px
 .m-choices { display: flex; flex-direction: column; gap: 8px; }
 .m-choices label, .m-switch { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13.5px; }
 .m-tabstrip { display: flex; gap: 8px; overflow-x: auto; }
-.m-tabstrip button { flex: none; padding: 0 14px; border: 1px solid var(--bd2); border-radius: 10px; background: var(--card); color: var(--tx2); font-size: 13.5px; }
+.m-tabstrip button { flex: none; padding: 0 14px; border: 1px solid var(--ctl); border-radius: 10px; background: var(--card); color: var(--tx2); font-size: 13.5px; }
 .m-tabstrip button[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-tx); font-weight: 600; }
 .m-conversation { display: flex; flex-direction: column; gap: 10px; }
 .m-log { display: flex; flex-direction: column; gap: 8px; }
@@ -90,7 +90,7 @@ input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px
 .m-md a { color: var(--primary); text-decoration: underline; }
 .m-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .m-composer { display: flex; gap: 8px; align-items: flex-end; }
-.m-composer textarea { flex: 1; box-sizing: border-box; padding: 10px 12px; background: var(--panel); border: 1px solid var(--bd2); border-radius: 10px; color: var(--tx); font: inherit; font-size: 13.5px; }
+.m-composer textarea { flex: 1; box-sizing: border-box; padding: 10px 12px; background: var(--panel); border: 1px solid var(--ctl); border-radius: 10px; color: var(--tx); font: inherit; font-size: 13.5px; }
 .m-toast { margin: 0; padding: 8px 12px; border-radius: 7px; background: var(--ok-bg); color: var(--ok-tx); font-size: 13.5px; }
 .m-term { min-height: 320px; overflow: auto; background: var(--term-bg); border-radius: 10px; padding: 8px; }
 .m-file { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 12px; border: 1px solid var(--bd); border-radius: 10px; background: var(--card); color: var(--tx); text-align: left; font-size: 13.5px; }
@@ -101,7 +101,7 @@ input { min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px
 .m-new { display: flex; flex-direction: column; gap: 12px; }
 .m-new h2 { margin: 0; font-size: 15px; color: var(--tx-strong); }
 .m-new label { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--tx2); }
-.m-new input[type="text"], .m-new textarea, .m-new select, .m-sheet input[type="text"], .m-sheet select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--bd2); border-radius: 10px; color: var(--tx); font: inherit; font-size: 13.5px; }
+.m-new input[type="text"], .m-new textarea, .m-new select, .m-sheet input[type="text"], .m-sheet select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--ctl); border-radius: 10px; color: var(--tx); font: inherit; font-size: 13.5px; }
 .m-attach { display: flex; gap: 8px; flex-wrap: wrap; }
 .m-review { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; font-size: 13.5px; }
 .m-review dt { color: var(--tx2); }

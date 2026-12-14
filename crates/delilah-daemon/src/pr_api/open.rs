@@ -429,7 +429,10 @@ pub async fn open(
     )
     .await?;
     let ctx = TaskContext::of(&app, &key).await?;
-    Ok((StatusCode::CREATED, Json(PrView::with(&row, &ctx))))
+    Ok((
+        StatusCode::CREATED,
+        Json(PrView::of(&app, &row, &ctx).await?),
+    ))
 }
 
 #[cfg(test)]

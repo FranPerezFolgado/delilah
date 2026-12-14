@@ -142,6 +142,7 @@ pub fn refusal_reason(r: Refusal) -> &'static str {
         Refusal::LiveSubtasks => "live-subtasks",
         Refusal::NoCommits => "no-commits",
         Refusal::EmptyCommitNotAllowed => "empty-commit-not-allowed",
+        Refusal::NotASubtask => "not-a-subtask",
     }
 }
 
@@ -222,8 +223,8 @@ pub fn refusal_message(lang: Lang, r: Refusal, detail: &Value) -> String {
             .to_string(),
         Refusal::AlreadyStarted => lang
             .pick(
-                "La tarea ya se ha ejecutado; solo una tarea sin empezar puede adjuntarse a una tarea padre.",
-                "The task has already run; only a never-started task can be attached to a parent task.",
+                "La tarea ya se ha ejecutado; solo una tarea sin empezar puede adjuntarse a una tarea padre o separarse de ella.",
+                "The task has already run; only a never-started task can be attached to or detached from a parent task.",
             )
             .to_string(),
         Refusal::LiveSubtasks => {
@@ -243,6 +244,9 @@ pub fn refusal_message(lang: Lang, r: Refusal, detail: &Value) -> String {
                 "La rama no tiene commits que proponer.",
                 "The branch has no commits to propose.",
             )
+            .to_string(),
+        Refusal::NotASubtask => lang
+            .pick("La tarea no es una subtarea.", "The task is not a subtask.")
             .to_string(),
         Refusal::EmptyCommitNotAllowed => lang
             .pick(
@@ -374,7 +378,7 @@ mod tests {
         assert_eq!(Lang::En.pick("hola", "hello"), "hello");
     }
 
-    const ALL_REFUSALS: [Refusal; 13] = [
+    const ALL_REFUSALS: [Refusal; 14] = [
         Refusal::NotAParentTask,
         Refusal::ParentTaskArchived,
         Refusal::Nesting,
@@ -388,6 +392,7 @@ mod tests {
         Refusal::LiveSubtasks,
         Refusal::NoCommits,
         Refusal::EmptyCommitNotAllowed,
+        Refusal::NotASubtask,
     ];
 
     #[test]

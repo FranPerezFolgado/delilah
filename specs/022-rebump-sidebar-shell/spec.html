@@ -1,0 +1,130 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Spec 022 · Shell and sidebar</title><style>body{font:15px/1.55 -apple-system,system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1d1d1f;background:#fff}
+@media(prefers-color-scheme:dark){body{background:#17181a;color:#e6e6e8}code{background:#2a2c30}th{background:#222}}
+code{background:#eee;padding:1px 4px;border-radius:4px;font-size:.9em}h1{font-size:1.6rem}h2{margin-top:2rem;border-bottom:1px solid #8884}h3{margin-top:1.6rem}
+table{border-collapse:collapse}td,th{border:1px solid #8884;padding:4px 8px;text-align:left}hr{border:0;border-top:1px solid #8884}</style></head><body>
+<h1>Feature Specification: Shell and sidebar (Spec A of the 2026-12 rebump)</h1>
+<p><strong>Feature Branch</strong>: <code>022-rebump-sidebar-shell</code></p>
+<p><strong>Created</strong>: 2026-12-03</p>
+<p><strong>Status</strong>: Draft</p>
+<p><strong>Input</strong>: Row "A · Shell y barra lateral" of <code>docs/redesign/specs-plan.md</code> (untracked, kept in the main checkout): "Botón de plegar arriba y visible también en el carril, ancho arrastrable 180–380 px (doble clic restablece, recordado), título corto + elipsis + tooltip, badge en el carril", plus finding P1-2 of <code>audit-findings.md</code> (the Inbox loses its count in rail mode; project avatars are ambiguous).</p>
+<p><strong>Fidelity rule</strong> (section "Fidelidad al aspecto actual"): the mock <code>rebump-2026-12.html</code> is a structure-and-flow mock, not a pixel guide. Where it differs from the app on something this spec does not ask to change, <strong>the current app wins</strong>: same rows, same dots, same colours, same density. Colours come from the tokens of spec 019 (already in the parent branch).</p>
+<p><strong>Boundaries</strong>: only the shell and the sidebar (<code>App.tsx</code>, <code>Sidebar.tsx</code>, <code>Sidebar.css</code>). It reuses the generic <code>Resizer</code> of spec C. It does <strong>not</strong> touch the task screen (spec B), the inbox or board (spec D/E), the ordering of tasks inside the sidebar ("attention first", spec D: that spec edits <code>Sidebar.tsx</code> too, so changes here stay confined to the shell, the resizer and the rail badge), tokens or i18n infrastructure. No version bump.</p>
+<h2>User Scenarios &amp; Testing <em>(mandatory)</em></h2>
+<h3>User Story 1 - Fold and unfold from the top, in both modes (Priority: P1)</h3>
+<p>A person who wants more room for the work folds the sidebar to the icon rail, and brings it back, with a button that is always in the same place: the top of the sidebar, in the wide sidebar and in the rail. Today the only button is at the bottom, below a long list of projects, so it is easy to lose and sits far from where people look first. The ⌘\ shortcut and the remembered choice keep working.</p>
+<p><strong>Why this priority</strong>: it is the core of the shell change and the entry point for the other stories (rail badge only matters if the rail is reachable).</p>
+<p><strong>Independent Test</strong>: open the app wide, click the button at the top; the rail shows and the same button is still in the same corner; click again; the wide sidebar is back. Reload: the last choice is kept.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> the wide sidebar, <strong>When</strong> the person looks at its top, <strong>Then</strong> there is a fold button (tooltip "Plegar barra lateral" with its shortcut) and no fold row at the bottom.</li>
+<li><strong>Given</strong> the rail, <strong>When</strong> the person looks at its top, <strong>Then</strong> the unfold button ("Desplegar barra lateral") is there, aligned with the fold button of the wide mode so the pointer does not have to move to flip it back.</li>
+<li><strong>Given</strong> either mode, <strong>When</strong> the person presses ⌘\ or uses the palette command, <strong>Then</strong> it flips exactly as before and the choice is remembered across reloads.</li>
+<li><strong>Given</strong> a narrow window with no remembered choice, <strong>Then</strong> the rail is used automatically, as today.</li>
+</ol>
+<hr>
+<h3>User Story 2 - Choose how wide the sidebar is (Priority: P1)</h3>
+<p>A person with long task names, or a small screen, drags the sidebar's right edge to make it wider or narrower between 180 and 380 px. A double click on the edge restores the default width. The width is remembered. The edge also works with the keyboard like every other resizable panel (arrows, Home, End).</p>
+<p><strong>Why this priority</strong>: the second explicit ask of the row; it is what makes long titles readable.</p>
+<p><strong>Independent Test</strong>: drag the edge, check the limits, reload, double-click.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> the wide sidebar at its default width, <strong>When</strong> the person drags its right edge, <strong>Then</strong> the width follows the pointer and stops at 180 px and at 380 px.</li>
+<li><strong>Given</strong> a custom width, <strong>When</strong> the person double-clicks the edge, <strong>Then</strong> the width goes back to the default and that is remembered.</li>
+<li><strong>Given</strong> a custom width, <strong>When</strong> the app is reloaded or the sidebar is folded and unfolded, <strong>Then</strong> the same width is used.</li>
+<li><strong>Given</strong> the rail, <strong>Then</strong> it has a fixed width and no resize edge; unfolding returns to the remembered width.</li>
+<li><strong>Given</strong> a window so narrow that the main column would get too little room, <strong>Then</strong> the sidebar never takes the room the main column needs (the resizer's "room" rule).</li>
+<li><strong>Given</strong> the keyboard focus on the edge, <strong>When</strong> the person uses arrows, Shift+arrows, Home or End, <strong>Then</strong> the width changes as in the file tree; a screen reader announces a vertical separator with min, max and current value.</li>
+</ol>
+<hr>
+<h3>User Story 3 - Short titles that never break the layout (Priority: P2)</h3>
+<p>At any width, every row of the sidebar (navigation, project, session, task, subtask, idea) shows its title on one line, cut with an ellipsis, and shows the full title in a tooltip. Counts, state dots and the lock icon stay visible; only the title gives way. No row makes the sidebar scroll sideways.</p>
+<p><strong>Why this priority</strong>: it is what makes the narrow end of the width range usable, and it fixes long titles today.</p>
+<p><strong>Independent Test</strong>: with a task whose title is 120 characters, set the sidebar to 180 px: single line, ellipsis, tooltip with the full text, trailing items visible.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> a long title, <strong>When</strong> the sidebar is at 180 px, <strong>Then</strong> the row stays on one line, ends in an ellipsis and its tooltip shows the whole title.</li>
+<li><strong>Given</strong> a row with trailing items (count, lock, state), <strong>Then</strong> they are never cut or pushed out.</li>
+<li><strong>Given</strong> any row, <strong>Then</strong> there is no horizontal scrollbar in the sidebar at any width in range.</li>
+</ol>
+<hr>
+<h3>User Story 4 - The rail still tells you what needs you (Priority: P2)</h3>
+<p>In the rail, the Inbox and Tasks icons show their number (as the wide sidebar does), and a project's avatar shows a clear "waiting for you" mark in its top-right corner without covering the letter. Every item has a full name for screen readers and tooltips, including the count.</p>
+<p><strong>Why this priority</strong>: finding P1-2 of the audit; the rail is what small windows get automatically, and it hides the thing the app exists to surface.</p>
+<p><strong>Independent Test</strong>: with 6 inbox items and a project that waits on you, fold the sidebar: the Inbox icon shows 6, the project avatar has the mark top-right, the letter is readable.</p>
+<p><strong>Acceptance Scenarios</strong>:</p>
+<ol>
+<li><strong>Given</strong> items waiting in the inbox, <strong>When</strong> the rail is shown, <strong>Then</strong> the Inbox icon carries a numeric badge with that number (the "hot" colour, as in the wide sidebar); with none, no badge.</li>
+<li><strong>Given</strong> tasks exist, <strong>Then</strong> the Tasks icon carries its total as a quieter badge.</li>
+<li><strong>Given</strong> a project whose tasks wait on the person, <strong>Then</strong> its avatar shows the mark in the top-right corner, outside the letter.</li>
+<li><strong>Given</strong> a screen reader or a hover, <strong>Then</strong> each rail item exposes its name and count (e.g. "Bandeja, 6 pendientes"; "Proyecto X, 3 tareas, espera respuesta").</li>
+<li><strong>Given</strong> counts of 100 or more, <strong>Then</strong> the badge shows "99+" and does not widen the button.</li>
+</ol>
+<hr>
+<h3>Edge Cases</h3>
+<ul>
+<li>Stored width missing, invalid or out of range → default; storage unavailable → default, nothing breaks.</li>
+<li>Dragging while the window is resized, or the sidebar folds mid-drag → the drag ends cleanly (the resizer already guarantees it).</li>
+<li>Zero projects/tasks: empty states keep today's text; the fold button is still at the top.</li>
+<li>Keyboard focus on the fold button when the mode flips → focus stays on the equivalent button in the new mode.</li>
+<li>RTL/zoom: not supported by the app today; out of scope.</li>
+</ul>
+<h2>Requirements <em>(mandatory)</em></h2>
+<h3>Functional Requirements</h3>
+<ul>
+<li><strong>FR-001</strong>: The fold/unfold button MUST be at the top of the sidebar in wide mode and at the top of the rail, in the same screen position in both; the bottom fold row is removed.</li>
+<li><strong>FR-002</strong>: ⌘\, the palette command and the remembered choice (per viewer, falling back to the window width) MUST keep working unchanged.</li>
+<li><strong>FR-003</strong>: The wide sidebar MUST be resizable from its right edge between 180 and 380 px, using the generic <code>Resizer</code> of spec C, with pointer, keyboard and double-click-to-default.</li>
+<li><strong>FR-004</strong>: The default width MUST be 248 px (today's effective width) and the chosen width MUST be remembered per viewer under its own storage key, independent of the file tree's.</li>
+<li><strong>FR-005</strong>: The rail MUST keep its fixed 56 px width and have no resize edge.</li>
+<li><strong>FR-006</strong>: The sidebar MUST NOT take more room than leaves the main column its minimum (640 px, a default recorded in <code>docs/decisions.md</code>), whether the width came from a drag, from storage at startup, from a window resize or from ⌘\ in a narrow window.</li>
+<li><strong>FR-007</strong>: Every sidebar row title MUST be single-line with ellipsis and a tooltip with the full text; trailing items MUST stay visible; the sidebar MUST NOT scroll horizontally.</li>
+<li><strong>FR-008</strong>: In the rail, the Inbox and Tasks icons MUST show numeric badges (Inbox in the "waiting" colour, Tasks neutral; none when zero; "99+" cap).</li>
+<li><strong>FR-009</strong>: In the rail, a project avatar that waits on the person MUST show its mark in the top-right corner, not overlapping the letter; today's per-project task number stays readable.</li>
+<li><strong>FR-010</strong>: Every rail item MUST have an accessible name and tooltip that include its count/state.</li>
+<li><strong>FR-011</strong>: All new visible strings MUST be Spanish through <code>t()</code>; colours MUST come from existing tokens; the look of rows, dots and spacing MUST stay as today.</li>
+<li><strong>FR-012</strong>: Changes MUST stay inside <code>App.tsx</code>, <code>Sidebar.tsx</code>, <code>Sidebar.css</code> and one new wrapper component <code>SidebarShell.tsx</code> that owns the width (plus tests and docs); ordering and grouping logic of tasks is untouched.</li>
+<li><strong>FR-013</strong>: <code>docs/usage.md</code>, <code>docs/status.md</code> and <code>docs/decisions.md</code> MUST describe the new behaviour.</li>
+<li><strong>FR-014</strong>: This spec MUST carry the Before / Target / After captures required by "Pantallazos de referencia" (see below).</li>
+</ul>
+<h3>Key Entities</h3>
+<ul>
+<li><strong>Sidebar mode</strong>: wide or rail; chosen by the person, otherwise by window width.</li>
+<li><strong>Sidebar width</strong>: a number between 180 and 380, default 248, remembered per viewer.</li>
+<li><strong>Rail badge</strong>: a count attached to a rail item (inbox waiting, total tasks) and a "waiting" mark on a project avatar.</li>
+</ul>
+<h2>Reference captures <em>(required by the rebump plan)</em></h2>
+<ul>
+<li><strong>Before</strong>: <code>docs/redesign/despues/Tablero-claro.png</code>, <code>Tablero-oscuro.png</code>, <code>Tablero1280-<em>.png</code>, <code>Tarea-chat-</em>.png</code> (sidebar visible), and a new capture of the rail at 1100 px from <code>app/e2e/screens.spec.ts</code>.</li>
+<li><strong>Target</strong> (structure only): crops of <code>rebump-2026-12.html</code> for the wide sidebar with the top fold button, the rail with badges, light and dark, and the 180 px narrow state with a long title.</li>
+<li><strong>After</strong>: the same captures generated with Playwright (<code>DELILAH_SCREENS</code>) once implemented; any difference from the target is annotated with its reason (the current look wins).</li>
+</ul>
+<table><thead><tr><th>State</th><th>Before (<code>captures/before/</code>)</th><th>Target (mock <code>rebump-2026-12.html</code>, structure only)</th><th>After (<code>captures/after/</code>)</th></tr></thead><tbody>
+<tr><td>Wide 1440 px, light / dark</td><td><code>Barra1440-claro.png</code>, <code>Barra1440-oscuro.png</code></td><td>wide sidebar with the fold button at the top</td><td><code>Barra1440-claro.png</code>, <code>Barra1440-oscuro.png</code></td></tr>
+<tr><td>Rail 1100 px, light / dark</td><td><code>Rail1100-claro.png</code>, <code>Rail1100-oscuro.png</code></td><td>rail with count badges and waiting marks</td><td><code>Rail1100-claro.png</code>, <code>Rail1100-oscuro.png</code></td></tr>
+<tr><td>180 px with a 120-character title, light / dark</td><td>none (new state)</td><td>narrow sidebar, one-line rows</td><td><code>Barra180-claro.png</code>, <code>Barra180-oscuro.png</code></td></tr>
+</tbody></table>
+<p>Differences from the mock (the current look wins):</p>
+<ul>
+<li>Wide sidebar: the fold button sits in its own top row above the nav items and the resize edge is a thin line; colours, spacing and row content are those of the app today, not of the mock. Nothing else moves against Before.</li>
+<li>Rail: the Inbox and Tasks badges are small pills at the top right of their icons and a project avatar carries its waiting count at the bottom right plus an amber dot at the top right; sizes and colours follow the app tokens, not the mock. The Tasks count in the 1100 px capture (9) is taken before the 180 px capture adds its long-title task, so it differs by one from the wide captures (10).</li>
+<li>180 px: titles are cut with an ellipsis and the trailing items (count, state dot) stay visible; no horizontal scroll and no clipping of the badges seen in the capture.</li>
+</ul>
+<h2>Success Criteria <em>(mandatory)</em></h2>
+<h3>Measurable Outcomes</h3>
+<ul>
+<li><strong>SC-001</strong>: From any screen, folding or unfolding the sidebar takes one click on a button that is in the same place in both modes.</li>
+<li><strong>SC-002</strong>: The sidebar can be set to any width from 180 to 380 px and returns to the default with one double click; after a reload the width is the same.</li>
+<li><strong>SC-003</strong>: With a 120-character task title at 180 px, 100 % of rows stay on one line with their trailing items visible and no horizontal scroll.</li>
+<li><strong>SC-004</strong>: In the rail, a person can tell how many inbox items wait and which projects wait, without opening the sidebar (verified in light and dark at 1100 px).</li>
+<li><strong>SC-005</strong>: Every item of the rail has a non-empty accessible name that includes its count or state.</li>
+<li><strong>SC-006</strong>: No visual change in the wide sidebar other than the moved button and the resize edge, checked against the "before" captures.</li>
+</ul>
+<h2>Assumptions</h2>
+<ul>
+<li>The default width is 248 px: <code>Sidebar.css</code> has two competing rules (<code>nav.sidebar</code> 248 and <code>.sidebar</code> 232) and the more specific 248 is the one that wins today (the spec 020 resizer test uses 232 only as an example).</li>
+<li>The rail width stays 56 px and the 1100 px automatic switch (<code>useBreakpoints</code>) is unchanged.</li>
+<li>The Tasks badge shows all tasks (the same number the wide sidebar shows next to "Tareas").</li>
+<li>Keyboard focus rules of the resizer (focus handoff when it disappears) are those of spec C; the fallback focus is the fold button.</li>
+<li>Specs B, D and E run in parallel; conflicts in <code>Sidebar.tsx</code> are resolved at merge time, which is why this spec avoids touching ordering, grouping and row content beyond the title truncation.</li>
+</ul>
+</body></html>

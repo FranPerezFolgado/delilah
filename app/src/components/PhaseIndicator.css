@@ -1,0 +1,20 @@
+.phase-ind { position: relative; display: inline-flex; }
+.phase-btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent;
+  color: var(--tx2); font: inherit; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+.phase-btn:hover, .phase-btn[aria-expanded="true"] { background: var(--hov); color: var(--tx); }
+.phase-btn svg.i { width: 12px; height: 12px; }
+.phase-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 70; min-width: 260px; padding: 6px; border-radius: 10px;
+  background: var(--dialog); border: 1px solid var(--ctl); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px; }
+.phase-list { display: flex; flex-direction: column; gap: 2px; }
+.phase-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; color: var(--tx3); }
+.phase-row.is-done { color: var(--tx2); }
+.phase-row.is-current { color: var(--tx-strong); font-weight: 600; }
+.phase-name { flex: 1; }
+.phase-mark { width: 14px; text-align: center; }
+.phase-row .btn { height: 22px; padding: 0 8px; font-size: 12px; }
+.phase-pop .chain { flex-direction: column; align-items: stretch; border-bottom: 0; background: transparent; padding: 4px 8px; }
+.phase-pop .chain-arrow { display: none; }
+.ro-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; flex: none; padding: 6px 14px; background: var(--panel);
+  border-bottom: 1px solid var(--bd); color: var(--tx2); font-size: 13.5px; }
+.ro-banner .btn { height: 24px; padding: 0 10px; }
+.ro-text { flex: 1; }

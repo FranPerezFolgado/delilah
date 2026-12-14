@@ -22,6 +22,8 @@ export { ToastHost, useToast, pushToast, dismissToast, dismissToastByKey, clearT
 export type { ToastInput, ToastItem } from "./Toast";
 export { StatusBadge } from "./StatusBadge";
 export type { StatusBadgeProps } from "./StatusBadge";
+export { StatusDot } from "./StatusDot";
+export type { StatusDotProps } from "./StatusDot";
 export { InboxKind } from "./InboxKind";
 export { PrChip } from "./PrChip";
 export type { PrChipProps } from "./PrChip";
@@ -30,3 +32,9 @@ export type { PhaseBarsProps } from "./PhaseBars";
 export { Icon } from "./Icon";
 export type { IconName } from "./Icon";
 export { CloseButton, Notice, useDismissals, useDismissal } from "./Notice";
+export { Resizer } from "./Resizer";
+export type { ResizerProps } from "./Resizer";
+export { readWidth, writeWidth, clampWidth } from "./storedWidth";
+export type { WidthLimits } from "./storedWidth";
+export { Palette } from "./Palette";
+export type { PaletteEntry, PaletteProps } from "./Palette";

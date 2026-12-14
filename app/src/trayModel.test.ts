@@ -41,13 +41,13 @@ describe("trayModel", () => {
     expect(m.sections).toEqual([]);
   });
 
-  it("counts what blocks an agent, the same as the Dock badge", () => {
-    const inbox = [item("permission", "D-1"), item("pr-failed", "D-2"), item("turn-done", "D-3"), item("review", "D-4")];
+  it("counts what needs you, the same as the Dock badge", () => {
+    const inbox = [item("permission", "D-1"), item("pr-failed", "D-2"), item("turn-done", "D-3"), item("review", "D-4"), item("failed", "D-5")];
     const m = trayModel(inbox, []);
     expect(m.state).toBe("attention");
-    expect(m.count).toBe(2);
-    expect(m.sections[0].title).toBe("Te esperan (2)");
-    expect(m.sections[0].entries.map((e) => e.label)).toEqual(["D-1 · necesita un permiso", "D-2 · CI falló"]);
+    expect(m.count).toBe(3);
+    expect(m.sections[0].title).toBe("Por resolver (3)");
+    expect(m.sections[0].entries.map((e) => e.label)).toEqual(["D-1 · necesita un permiso", "D-2 · CI falló", "D-5 · ha fallado"]);
     expect(m.sections[0].entries[0].target).toEqual({ item: inbox[0] });
   });
 
@@ -70,7 +70,7 @@ describe("trayModel", () => {
   it("attention wins over working", () => {
     const m = trayModel([item("question", "D-1")], [task("D-2", { type: "running" })]);
     expect(m.state).toBe("attention");
-    expect(m.sections.map((s) => s.title)).toEqual(["Te esperan (1)", "Trabajando (1)"]);
+    expect(m.sections.map((s) => s.title)).toEqual(["Por resolver (1)", "Trabajando (1)"]);
   });
 
   it("shows paused tasks with the time they resume", () => {
@@ -99,15 +99,15 @@ describe("trayModel", () => {
   it("speaks English when the app does", () => {
     setLanguage("en");
     const m = trayModel([item("permission", "D-1")], [task("D-2", { type: "running" }, { phase: "review" })]);
-    expect(m.sections[0].title).toBe("Waiting on you (1)");
+    expect(m.sections[0].title).toBe("To resolve (1)");
     expect(m.sections[0].entries[0].label).toBe("D-1 · needs a permission");
     expect(m.sections[1].title).toBe("Working (1)");
-    expect(m.tooltip).toBe("Delilah · 1 waiting on you");
+    expect(m.tooltip).toBe("Delilah · 1 item to resolve");
   });
 
   it("the tooltip sums up the state", () => {
     expect(trayModel([], []).tooltip).toBe("Delilah");
     expect(trayModel([], [task("D-1", { type: "running" })]).tooltip).toBe("Delilah · 1 trabajando");
-    expect(trayModel([item("error", "D-1"), item("error", "D-2")], []).tooltip).toBe("Delilah · 2 te esperan");
+    expect(trayModel([item("error", "D-1"), item("error", "D-2")], []).tooltip).toBe("Delilah · 2 elementos por resolver");
   });
 });

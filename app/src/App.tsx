@@ -1,12 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, baseStaleNotices, BLOCKING, parseAskPosition, projectOfKey, type AskPosition, type InboxItem, type Project, type PrSummary, type Session, type SessionKind, type SpecSummary, type Task, type UsageReport } from "./api";
+import { api, ApiError, baseStaleNotices, parseAskPosition, projectOfKey, type AskPosition, type InboxItem, type Project, type PrSummary, type Session, type SessionKind, type SpecSummary, type Task, type UsageReport } from "./api";
 import { InboxView } from "./components/InboxView";
 import { LogsView } from "./components/LogsView";
 import { connect, on, type Topic } from "./live";
 import { useDesktopAlerts } from "./alerts";
 import { onOpenTask } from "./platform";
+import { getTheme, parseTheme, setTheme, type ThemeSetting } from "./theme";
 import { parseSetting, setLanguage, t, type LangSetting } from "./i18n";
-import { CHANGES, OFFICE, persist, sessionFor, sessionOf, sessionTab } from "./editor/session";
+import { CHANGES, persist, sessionFor, sessionOf, sessionTab } from "./editor/session";
 import { ideaToOpen } from "./components/ideas";
 import { BoardView } from "./components/BoardView";
 import { JiraView } from "./components/JiraView";
@@ -16,11 +17,14 @@ import { BacklogTaskView } from "./components/BacklogTaskView";
 import { ProjectSettings } from "./components/ProjectSettings";
 import { ProjectsView } from "./components/ProjectsView";
 import { SettingsView } from "./components/SettingsView";
+import { CommandPalette } from "./components/CommandPalette";
 import { Sidebar, type View } from "./components/Sidebar";
+import { SidebarShell } from "./components/SidebarShell";
 import { GlobalNotices } from "./components/GlobalNotices";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { useUpdates } from "./useUpdates";
 import { canUpdate } from "./platform";
+import { needsYou } from "./needsYou";
 import { StatusBar, type StatusFilter } from "./components/StatusBar";
 import { pushToast, ToastHost, useDismissal } from "./components/ui";
 import { useBreakpoints } from "./useWidth";
@@ -81,6 +85,8 @@ export function App() {
     }
   };
   const [selected, setSelected] = useState<string | null>(null);
+  // The task whose Oficina view the floor asked for (the task screen consumes it).
+  const [officeFor, setOfficeFor] = useState<string | null>(null);
   const [newTask, setNewTask] = useState(false);
   // «Nueva subtarea»: the parent task the dialog creates a subtask of.
   const [parentTask, setParentTask] = useState<Task | null>(null);
@@ -94,6 +100,7 @@ export function App() {
   const [settingsOf, setSettingsOf] = useState<string | null>(null);
   const [addingProject, setAddingProject] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
+  const [palette, setPalette] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   // "Eliminar" from a task's own view.
@@ -136,6 +143,16 @@ export function App() {
     }
   }, []);
 
+  // Back from a lost connection: what is on screen may be stale, don't wait for the slow refresh.
+  const wasDown = useRef(false);
+  useEffect(() => {
+    if (conn.status === "down") wasDown.current = true;
+    else if (wasDown.current) {
+      wasDown.current = false;
+      refresh();
+    }
+  }, [conn.status, refresh]);
+
   // The daemon says what changed and only that is fetched again. A slow full refresh
   // stays as a safety net, should a message ever be missed.
   useEffect(() => {
@@ -174,6 +191,19 @@ export function App() {
     api
       .preference<unknown>("language")
       .then((l) => l != null && applyLanguage(parseSetting(l)))
+      .catch(() => {});
+  }, []);
+
+  // The theme: "auto" follows the Mac. The daemon value wins and reconciles the local mirror.
+  const [theme, setThemeState] = useState<ThemeSetting>(getTheme());
+  const applyTheme = (v: ThemeSetting) => {
+    setTheme(v);
+    setThemeState(v);
+  };
+  useEffect(() => {
+    api
+      .preference<unknown>("theme")
+      .then((v) => v != null && applyTheme(parseTheme(v)))
       .catch(() => {});
   }, []);
 
@@ -224,7 +254,7 @@ export function App() {
   const openTask = (key: string, target?: string) => {
     if (target) {
       const ts = sessionFor(key);
-      ts.active = target === OFFICE ? OFFICE : sessionTab(target);
+      ts.active = sessionTab(target);
       persist(key, ts);
     }
     setSelected(key);
@@ -286,6 +316,10 @@ export function App() {
         return;
       case "toggle-sidebar":
         return toggleRail();
+      case "command-palette":
+        // Closes itself when it is the open modal; does not open over any other modal.
+        if (palette || !document.querySelector('[aria-modal="true"]')) setPalette(!palette);
+        return;
       case "new-task":
         return setNewTask(true);
       case "view-inbox":
@@ -360,45 +394,47 @@ export function App() {
         </nav>
       </header>
       <div className="body">
-        <Sidebar
-          view={view}
-          onView={setView}
-          tasks={tasks}
-          prs={prs}
-          projects={projects}
-          sessions={sessions}
-          selected={selected}
-          onSelect={(key) => {
-            setSelected(key);
-            setView("tasks");
-          }}
-          onOpenSession={openTask}
-          onAsk={(name) =>
-            api
-              .openProjectSession(name, { kind: "claude" })
-              .then((s) => {
-                refresh();
-                openTask(`@${name}`, s.id);
-              })
-              .catch((e) => setToast((e as Error).message))
-          }
-          onIdea={(name) =>
-            api
-              .openProjectSession(name, { kind: "claude", conversation: true })
-              .then((s) => openConversation(name, s))
-              .catch((e) => setToast((e as Error).message))
-          }
-          onOpenIdeas={openIdeas}
-          onAddProject={() => {
-            setView("projects");
-            setAddingProject(true);
-          }}
-          onDone={(tk) => api.done(tk.key).then(refresh).catch((e) => setToast((e as Error).message))}
-          rail={rail}
-          onToggleRail={toggleRail}
-          onDelete={deleteConfirmed}
-          waiting={inbox.filter((i) => BLOCKING.includes(i.kind)).length}
-        />
+        <SidebarShell rail={rail}>
+          <Sidebar
+            view={view}
+            onView={setView}
+            tasks={tasks}
+            prs={prs}
+            projects={projects}
+            sessions={sessions}
+            selected={selected}
+            onSelect={(key) => {
+              setSelected(key);
+              setView("tasks");
+            }}
+            onOpenSession={openTask}
+            onAsk={(name) =>
+              api
+                .openProjectSession(name, { kind: "claude" })
+                .then((s) => {
+                  refresh();
+                  openTask(`@${name}`, s.id);
+                })
+                .catch((e) => setToast((e as Error).message))
+            }
+            onIdea={(name) =>
+              api
+                .openProjectSession(name, { kind: "claude", conversation: true })
+                .then((s) => openConversation(name, s))
+                .catch((e) => setToast((e as Error).message))
+            }
+            onOpenIdeas={openIdeas}
+            onAddProject={() => {
+              setView("projects");
+              setAddingProject(true);
+            }}
+            onDone={(tk) => api.done(tk.key).then(refresh).catch((e) => setToast((e as Error).message))}
+            rail={rail}
+            onToggleRail={toggleRail}
+            onDelete={deleteConfirmed}
+            waiting={needsYou(inbox)}
+          />
+        </SidebarShell>
         <main className="shell-main">
           {offline && !bannerHidden && (
             <div className="shell-banner">
@@ -407,10 +443,13 @@ export function App() {
           )}
           <div className={`shell-content${offline ? " is-offline" : ""}`} aria-disabled={offline || undefined} {...(offline ? { inert: true } : {})}>
           <GlobalNotices tasks={tasks} current={view === "tasks" ? selected : null} onOpenTask={openTask} onOpenInbox={() => setView("inbox")} />
-          {view === "inbox" && <InboxView items={inbox} projects={projects} loading={!loaded} onOpenTask={openTask} onOpenChanges={openChanges} onChanged={refresh} />}
+          {view === "inbox" && <InboxView items={inbox} projects={projects} loading={!loaded} onOpenTask={openTask} onOpenChanges={openChanges} onChanged={refresh} onOpenBoard={() => setView("board")} />}
           {view === "playground" && (
             <Suspense fallback={<div className="empty">{t("Cargando…")}</div>}>
-              <PlaygroundView onOpenFloor={(owner) => openTask(owner, OFFICE)} online={!offline} />
+              <PlaygroundView onOpenFloor={(owner) => {
+                setOfficeFor(owner);
+                openTask(owner);
+              }} online={!offline} />
             </Suspense>
           )}
           {view === "board" && (
@@ -424,6 +463,7 @@ export function App() {
               loading={!loaded}
               asks={asks}
               finished={finished}
+              onOpenInbox={() => setView("inbox")}
               onAddProject={() => setView("projects")}
               onConnectJira={() => setView("jira")}
               onOpen={(key) => {
@@ -460,6 +500,8 @@ export function App() {
                   sessions={sessions.filter((s) => s.task === owner)}
                   asks={inbox.filter((i) => i.task === owner && (i.ask || i.permission))}
                   notices={baseStaleNotices(inbox, owner)}
+                  openOffice={officeFor === owner}
+                  onOfficeShown={() => setOfficeFor(null)}
                   askPosition={askPosition}
                   onChanged={refresh}
                   onNewTask={() => setNewTask(true)}
@@ -469,6 +511,7 @@ export function App() {
                   }}
                   onOpenTask={(key) => openTask(key)}
                   onOpenSettings={setSettingsOf}
+                  onConnectJira={() => setView("jira")}
                   onConvert={(s) => {
                     setConvertFrom(s);
                     setNewTask(true);
@@ -514,6 +557,11 @@ export function App() {
               }}
               onChange={applyBindings}
               updates={{ meta: updates.meta, canUpdate, check: updates.check }}
+              theme={theme}
+              onTheme={(v) => {
+                applyTheme(v);
+                api.setPreference("theme", v).catch((e) => setToast((e as Error).message));
+              }}
               language={language}
               onLanguage={(l) => {
                 applyLanguage(l);
@@ -525,7 +573,10 @@ export function App() {
       </div>
       <StatusBar
         status={conn.status}
+        connecting={conn.status === "up" && conn.lastOk === null}
+        onRetry={conn.retry}
         tasks={tasks}
+        inbox={inbox}
         usage={usage}
         onFilter={(f) => {
           setStatusFilter((cur) => (cur === f ? null : f));
@@ -533,11 +584,13 @@ export function App() {
         }}
         onLogs={() => setShowLogs(true)}
         onOpenInbox={() => setView("inbox")}
+        onSettings={() => setView("settings")}
       >
         <UpdateNotice state={updates.state} dispatch={updates.dispatch} installed={updates.meta.installed} />
       </StatusBar>
       {showLogs && <LogsView onClose={() => setShowLogs(false)} />}
       <ToastHost />
+      {palette && <CommandPalette tasks={tasks} onOpenTask={(key) => openTask(key)} onClose={() => setPalette(false)} run={run} onOpenSettings={() => setView("settings")} onOpenLogs={() => setShowLogs(true)} />}
       {newTask && (
         <NewTaskDialog
           projects={projects}

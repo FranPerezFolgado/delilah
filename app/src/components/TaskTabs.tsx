@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { keyOf } from "../shortcuts";
-import type { SessionDot } from "../vocab";
-import { Count, Icon, Menu } from "./ui";
+import { dotLabel, type SessionDot } from "../vocab";
+import { FileIcon } from "./FileIcon";
+import { Count, Icon, Menu, StatusDot } from "./ui";
 import "./TaskTabs.css";
 
 export interface TaskTabItem {
   /** Unique: a path for files, a session id, or "task" | "project" | "changes" | "pr". */
   id: string;
-  kind: "task" | "project" | "session" | "file" | "changes" | "pr" | "office";
+  kind: "task" | "project" | "session" | "file" | "changes" | "pr" | "office" | "preview";
   label: string;
   /** Session tabs. */
   dot?: SessionDot;
@@ -21,6 +22,8 @@ export interface TaskTabItem {
   /** Files and Cambios can be closed. */
   closable?: boolean;
   title?: string;
+  /** A finished session shown read-only (not `Session.read_only`, the edit lock). */
+  ended?: boolean;
 }
 
 export interface TaskTabsProps {
@@ -29,6 +32,8 @@ export interface TaskTabsProps {
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onNewSession: (kind: "claude" | "terminal") => void;
+  /** False for a task with no agent (a parent task): «+ Sesión» offers no Claude. */
+  claude?: boolean;
 }
 
 /** Ids of the tabs that are not fully inside the scroll box. */
@@ -43,7 +48,7 @@ export function hiddenTabs(box: HTMLElement): string[] {
   return out;
 }
 
-export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession }: TaskTabsProps) {
+export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession, claude = true }: TaskTabsProps) {
   const box = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState<string[]>([]);
 
@@ -81,7 +86,7 @@ export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession }: Task
         {tabs.map((tab) => {
           const on = tab.id === active;
           return (
-            <div key={tab.id} data-tab={tab.id} className={`ttab ${tab.kind}${on ? " on" : ""}${tab.closable ? " closable" : ""}`}>
+            <div key={tab.id} data-tab={tab.id} className={`ttab ${tab.kind}${on ? " on" : ""}${tab.closable ? " closable" : ""}${tab.ended ? " ended" : ""}`}>
               <button
                 type="button"
                 role="tab"
@@ -90,9 +95,21 @@ export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession }: Task
                 title={tab.title ?? tab.label}
                 onClick={() => onSelect(tab.id)}
               >
-                {tab.kind === "session" && <span className={`ttab-dot ${tab.dot ?? "neutral"}`} aria-hidden="true" />}
+                {tab.kind === "session" && (
+                  <StatusDot
+                    tone={tab.dot ?? "neutral"}
+                    className="ttab-dot"
+                    label={tab.ended ? t("Terminada") : tab.dot && dotLabel(tab.dot)}
+                  />
+                )}
                 {tab.kind === "office" && <Icon name="office" className="ttab-icon" />}
+                {tab.kind === "file" && <FileIcon name={tab.label} />}
                 <span className="ttab-label">{tab.label}</span>
+                {tab.ended && (
+                  <span className="ttab-ro" role="img" aria-label={t("solo lectura")}>
+                    <Icon name="lock" />
+                  </span>
+                )}
                 {tab.kind === "office" && tab.attention && <span className="ttab-attn" aria-label={t("Un agente te espera")} />}
                 {tab.kind === "changes" && <Count n={tab.count ?? 0} />}
               </button>
@@ -123,7 +140,7 @@ export function TaskTabs({ tabs, active, onSelect, onClose, onNewSession }: Task
             </button>
           )}
           items={[
-            { label: t("Claude"), shortcut: keyOf("new-claude"), onSelect: () => onNewSession("claude") },
+            ...(claude ? [{ label: t("Claude"), shortcut: keyOf("new-claude"), onSelect: () => onNewSession("claude") }] : []),
             { label: t("Terminal"), shortcut: keyOf("new-terminal"), onSelect: () => onNewSession("terminal") },
           ]}
         />

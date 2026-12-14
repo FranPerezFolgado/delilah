@@ -20,6 +20,7 @@
 .tv-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--neutral); flex: none; }
 .tv-dot-run { background: var(--run); }
 .tv-dot-wait { background: var(--wait); }
+.tv-dot-pause { background: var(--pause); }
 .tv-sname { font-weight: 600; }
 .tv-skind { flex: 1; color: var(--tx2); font-size: 12px; }
 .tv-ev { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 7px 12px; border-bottom: 1px solid var(--bd); font-size: 13.5px; }

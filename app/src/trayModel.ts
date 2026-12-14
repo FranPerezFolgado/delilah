@@ -1,8 +1,9 @@
 // What the menu bar icon shows: its state, the count next to it and the sections of
 // its menu. Pure, so it is tested here; platform.ts draws it with the native tray.
-import { BLOCKING, type InboxItem, type Task } from "./api";
-import { locale, t, tn } from "./i18n";
+import { type InboxItem, type Task } from "./api";
+import { locale, t } from "./i18n";
 import { SAYS } from "./inboxSays";
+import { itemsUnit, needing } from "./needsYou";
 import { COLUMNS, type Column, phaseLabel } from "./phases";
 
 /** Idle: nothing running. Working: an agent is busy. Attention: something blocks an agent. */
@@ -50,7 +51,7 @@ function phaseOf(task: Task): string | null {
 }
 
 export function trayModel(inbox: InboxItem[], tasks: Task[]): TrayModel {
-  const blocking = inbox.filter((i) => BLOCKING.includes(i.kind));
+  const blocking = needing(inbox);
   const working = tasks.filter((x) => WORKING.includes(x.status.type));
   const paused = tasks.filter((x) => x.status.type === "paused-by-limit");
 
@@ -58,7 +59,7 @@ export function trayModel(inbox: InboxItem[], tasks: Task[]): TrayModel {
   if (blocking.length) {
     sections.push(
       section(
-        t("Te esperan"),
+        t("Por resolver"),
         blocking.map((i) => ({ id: `item:${i.id}`, label: `${i.task} · ${t(SAYS[i.kind])}`, target: { item: i } })),
       ),
     );
@@ -90,7 +91,7 @@ export function trayModel(inbox: InboxItem[], tasks: Task[]): TrayModel {
 
   const state: TrayState = blocking.length ? "attention" : working.length ? "working" : "idle";
   const tooltip = blocking.length
-    ? `Delilah · ${tn(blocking.length, "{n} te espera", "{n} te esperan")}`
+    ? `Delilah · ${itemsUnit(blocking.length)}`
     : working.length
       ? `Delilah · ${t("{n} trabajando", { n: working.length })}`
       : "Delilah";

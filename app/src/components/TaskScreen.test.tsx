@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiError, DEFAULT_PROJECT_SETTINGS, type InboxItem, type Project, type Session, type SpecSummary, type Task, type TaskStatus } from "../api";
-import { OFFICE, sessionFor, sessionTab } from "../editor/session";
+import { endedTab, OFFICE, sessionFor, sessionTab } from "../editor/session";
+import { resetCommands, useCommands } from "../commands";
 import { setLanguage } from "../i18n";
 import { TaskScreen } from "./TaskScreen";
 import { ToastHost, clearToasts } from "./ui";
@@ -34,10 +35,12 @@ vi.mock("./TerminalPane", () => ({ TerminalPane: () => <div data-testid="termina
 vi.mock("./ConversationView", async () => {
   const { ToolCard } = await vi.importActual<typeof import("./ToolCard")>("./ToolCard");
   return {
+    DetailSwitch: () => null,
     // A tool entry as the daemon serves it: its path relative to the workspace.
-    ConversationView: (p: { onOpenFile: (path: string) => void; onOpenTerminal?: () => void }) => (
+    ConversationView: (p: { onOpenFile: (path: string) => void; onOpenTerminal?: () => void; onReopen?: () => void }) => (
       <div data-testid="conversation">
         <button onClick={p.onOpenTerminal}>open-terminal-hook</button>
+        {p.onReopen && <button onClick={p.onReopen}>reopen-hook</button>}
         <ToolCard
           sessionId="s1"
           onOpenFile={p.onOpenFile}
@@ -66,6 +69,7 @@ vi.mock("../playground/OfficeTab", () => ({
 }));
 vi.mock("./QuickOpen", () => ({ QuickOpen: () => null }));
 vi.mock("./AskCard", () => ({
+  onAskAnswered: () => () => {},
   AskCard: (p: { ask: { proposal?: { title: string } | null }; onOpenTask?: (k: string) => void }) => (
     <div data-testid="askcard" data-proposal={p.ask.proposal?.title ?? ""}>
       <button onClick={() => p.onOpenTask?.("LIBRE-9")}>open-created</button>
@@ -121,17 +125,29 @@ afterEach(() => {
 });
 
 describe("TaskScreen header", () => {
-  it("uses the task header: key, title and the phase bars of a running task with a spec", () => {
+  it("uses the two-row task header: key, title and the Fase n/5 indicator, then the tabs row", () => {
     const h = head(task({ type: "running" }), spec);
     expect(h.classList.contains("th")).toBe(true);
     expect(h.textContent).toContain("PROJ-1");
-    expect(h.querySelector('[aria-label="Cambiar de fase"]')).not.toBeNull();
+    expect(h.querySelector(".th-r1 .phase-btn")!.textContent).toContain("Fase · 2/5");
+    expect(h.querySelector(".th-r2 [role=tablist]")).not.toBeNull();
+    expect(h.querySelector('[aria-label="Más acciones"]')).not.toBeNull();
   });
 
-  it("shows no phase menu for a queued or a done task", () => {
-    expect(head(task({ type: "queued" }), spec).querySelector('[aria-label="Cambiar de fase"]')).toBeNull();
+  it("keeps Autopilot and Ahorro out of the header; the chip shows only with autopilot on", () => {
+    const h = head(task({ type: "running" }), spec);
+    expect(h.querySelector(".apc")).toBeNull();
+    expect(h.querySelector(".apchip")).toBeNull();
     cleanup();
-    expect(head(task({ type: "done" }), spec).querySelector('[aria-label="Cambiar de fase"]')).toBeNull();
+    const on = head({ ...task({ type: "running" }), phase: "plan", autopilot: { state: "running", since: "2026-10-21T10:00:00Z" } }, spec);
+    expect(on.querySelector(".th-r1 .apchip")!.textContent).toBe("Autopiloto · 2/4");
+    expect(on.querySelector(".apc")).toBeNull();
+  });
+
+  it("shows the phase indicator on a queued and a done task too", () => {
+    expect(head(task({ type: "queued" }), spec).querySelector(".phase-btn")).not.toBeNull();
+    cleanup();
+    expect(head(task({ type: "done" }), spec).querySelector(".phase-btn")).not.toBeNull();
   });
 
   it("has no experimental chat-mode pill", () => {
@@ -142,7 +158,7 @@ describe("TaskScreen header", () => {
     const h = head();
     expect(h.classList.contains("ts-head")).toBe(true);
     expect(h.textContent).toContain("web");
-    expect(h.querySelector('[aria-label="Cambiar de fase"]')).toBeNull();
+    expect(h.querySelector(".phase-btn")).toBeNull();
   });
 });
 
@@ -172,25 +188,48 @@ describe("TaskScreen tabs", () => {
 
   it("lists Tarea, the primary as Claude principal and the other sessions", () => {
     taskScreen([sess("a", { primary: true }), sess("b", { label: "Review" })]);
-    expect(labels()).toEqual(["Tarea", "Oficina", "Claude principal", "Review", "PR"]);
+    expect(labels()).toEqual(["Tarea", "Claude principal", "Review", "PR"]);
   });
 
   it.each([["implement", "Implementación"], ["review", "Revisión"], ["plan", "Spec y plan"]])("names the primary tab after its phase (%s)", (step, name) => {
     taskScreen([sess("a", { primary: true, step: step as Session["step"], label: `${name}: Mi tarea` })]);
-    expect(labels()).toEqual(["Tarea", "Oficina", name, "PR"]);
+    expect(labels()).toEqual(["Tarea", name, "PR"]);
   });
 
   it("keeps the stored label as the phase tab tooltip and does not allow closing it", () => {
     taskScreen([sess("a", { primary: true, step: "implement", label: "Implementación: Mi tarea" })]);
-    expect(screen.getAllByRole("tab")[2].getAttribute("title")).toBe("Implementación: Mi tarea");
+    expect(screen.getAllByRole("tab")[1].getAttribute("title")).toBe("Implementación: Mi tarea");
     expect(screen.queryByRole("button", { name: "Cerrar Implementación" })).toBeNull();
   });
 
-  it("keeps earlier phase sessions under their phase name, in order, and closable", () => {
-    taskScreen([sess("old", { step: "implement", live: false, closed: false }), sess("new", { primary: true, step: "review" })]);
-    expect(labels()).toEqual(["Tarea", "Oficina", "Implementación", "Revisión", "PR"]);
+  it("keeps earlier live phase sessions under their phase name, in order, and closable", () => {
+    taskScreen([sess("old", { step: "implement" }), sess("new", { primary: true, step: "review" })]);
+    expect(labels()).toEqual(["Tarea", "Implementación", "Revisión", "PR"]);
     expect(screen.queryByRole("button", { name: "Cerrar Implementación" })).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Cerrar Revisión" })).toBeNull();
+  });
+
+  it("gives a finished session no tab: only live sessions have one", () => {
+    taskScreen([sess("old", { step: "implement", live: false }), sess("new", { primary: true, step: "review" })]);
+    expect(labels()).toEqual(["Tarea", "Revisión", "PR"]);
+  });
+
+  it("opens a finished session read-only from the phase popover, with Reabrir fase", () => {
+    taskScreen([sess("old", { step: "implement", live: false }), sess("new", { primary: true, step: "review" })]);
+    fireEvent.click(document.querySelector(".phase-btn")!);
+    fireEvent.click(screen.getAllByRole("button", { name: /Ver sesión/ })[0]);
+    expect(labels()).toEqual(["Tarea", "Revisión", "Implementación", "PR"]);
+    expect(screen.getByText("Sesión terminada: solo lectura")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Reabrir fase" })).not.toBeNull();
+    expect(document.querySelector(".ttab.ended")).not.toBeNull();
+  });
+
+  it("a persisted office tab falls back to the Tarea tab", () => {
+    sessionFor("PROJ-1").active = OFFICE;
+    taskScreen([sess("a", { primary: true })]);
+    expect(screen.queryByTestId("office")).toBeNull();
+    expect(screen.getByTestId("taskview")).not.toBeNull();
+    expect(screen.getAllByRole("tab")[0].getAttribute("aria-selected")).toBe("true");
   });
 
   it("names a live earlier phase session after its phase when asking to close it", () => {
@@ -201,14 +240,14 @@ describe("TaskScreen tabs", () => {
 
   it("keeps the own label of an extra Claude session with no step", () => {
     taskScreen([sess("a", { primary: true, step: "review" }), sess("b", { label: "Review", step: null })]);
-    expect(labels()).toEqual(["Tarea", "Oficina", "Revisión", "Review", "PR"]);
+    expect(labels()).toEqual(["Tarea", "Revisión", "Review", "PR"]);
   });
 
   it("orders the tabs Tarea, sessions, files, Cambios, PR", () => {
     sessionFor("PROJ-1").changesOpen = true;
     sessionFor("PROJ-1").tabs = [{ path: "src/a.rs", dirty: false } as never];
     taskScreen([sess("a", { primary: true })]);
-    expect(labels().map((l) => l?.replace(/\d+$/, ""))).toEqual(["Tarea", "Oficina", "Claude principal", "a.rs", "Cambios", "PR"]);
+    expect(labels().map((l) => l?.replace(/\d+$/, ""))).toEqual(["Tarea", "Claude principal", "RSa.rs", "Cambios", "PR"]);
     sessionFor("PROJ-1").tabs = [];
   });
 
@@ -470,7 +509,7 @@ describe("TaskScreen saving mode", () => {
       <TaskScreen
         owner="PROJ-1"
         task={{ ...task(status), saving_mode: on }}
-        sessions={[]}
+        sessions={[{ id: "w", task: "PROJ-1", kind: "claude", label: "w", primary: true, closed: false, live: true, read_only: false, conversation: false, state: "working", step: null, effective_runtime: "pty", runtime_override: null, last_activity_at: null, last_message: null } as Session]}
         asks={[]}
         notices={[]}
         askPosition="right"
@@ -484,6 +523,8 @@ describe("TaskScreen saving mode", () => {
   it("shows the toggle on and the chain with saving mode, with no pill", () => {
     const c = saving({ type: "running" });
     expect(ahorro().getAttribute("aria-pressed")).toBe("true");
+    // The chain lives in the phase popover now.
+    fireEvent.click(c.querySelector(".phase-btn")!);
     expect(c.querySelector(".chain")).not.toBeNull();
     expect(c.querySelector(".saving-pill")).toBeNull();
   });
@@ -511,7 +552,18 @@ describe("TaskScreen saving mode", () => {
 });
 
 describe("TaskScreen autopilot control", () => {
-  const withAp = (over: Partial<Task>) => head({ ...task({ type: "running" }), ...over });
+  const withAp = (over: Partial<Task>) =>
+    render(
+      <TaskScreen
+        owner="PROJ-1"
+        task={{ ...task({ type: "running" }), ...over }}
+        sessions={[{ id: "w", task: "PROJ-1", kind: "claude", label: "w", primary: true, closed: false, live: true, read_only: false, conversation: false, state: "working", step: null, effective_runtime: "pty", runtime_override: null, last_activity_at: null, last_message: null } as Session]}
+        asks={[]}
+        notices={[]}
+        askPosition="right"
+        onChanged={() => {}}
+      />,
+    );
   const since = "2026-10-21T10:00:00Z";
 
   it("turns it on after confirming", () => {
@@ -834,35 +886,62 @@ describe("TaskScreen at 1280 (tree hidden below 1300)", () => {
     expect(r.container.querySelector(".tscreen")!.className).toContain("with-tree");
   });
 
+  it("leaves focus on the tree toggle when the tree hides with the resizer focused", () => {
+    narrow(false);
+    const r = screenFor();
+    const handle = r.container.querySelector<HTMLElement>('[role="separator"]')!;
+    handle.focus();
+    expect(document.activeElement).toBe(handle);
+    act(() => {
+      window.dispatchEvent(new Event("delilah:toggle-tree"));
+    });
+    expect(r.container.querySelector(".tscreen")!.className).not.toContain("with-tree");
+    expect(document.activeElement).toBe(r.getByRole("button", { name: "Árbol de archivos" }));
+  });
+
   it("shows the tree on a wide window", () => {
     narrow(false);
     expect(screenFor().container.querySelector(".tscreen")!.className).toContain("with-tree");
   });
 });
 
-describe("TaskScreen Oficina tab", () => {
-  it("is right after the task tab, not closable, and opens the floor", () => {
-    head(task({ type: "running" }));
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs[0].textContent).toBe("Tarea");
-    expect(tabs[1].textContent).toBe("Oficina");
-    expect(screen.queryByLabelText("Cerrar Oficina")).toBeNull();
-    fireEvent.click(tabs[1]);
+describe("TaskScreen Oficina view", () => {
+  const mount = (over: Partial<React.ComponentProps<typeof TaskScreen>> = {}) =>
+    render(<TaskScreen owner="PROJ-1" task={task({ type: "running" })} sessions={[]} asks={[]} notices={[]} askPosition="right" onChanged={() => {}} {...over} />);
+  beforeEach(() => {
+    localStorage.clear();
+    sessionFor("PROJ-1").active = "\0overview";
+    sessionFor("PROJ-1").tabs = [];
+  });
+
+  it("is not a tab", () => {
+    mount();
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["Tarea"]);
+  });
+
+  it("opens from ⋯ → Oficina de la tarea as a full view with Volver a la tarea", () => {
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Más acciones" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Oficina de la tarea" }));
     expect(screen.getByTestId("office").dataset.owner).toBe("PROJ-1");
+    fireEvent.click(screen.getByRole("button", { name: "Volver a la tarea" }));
+    expect(screen.queryByTestId("office")).toBeNull();
+    expect(screen.getByTestId("taskview")).not.toBeNull();
   });
 
-  it("hands the app's connection state to the floor, so it opens no feed of its own", () => {
-    const t = task({ type: "running" });
-    sessionFor("PROJ-1").active = OFFICE;
-    render(<TaskScreen owner="PROJ-1" task={t} online={false} sessions={[]} asks={[]} notices={[]} askPosition="right" onChanged={() => {}} />);
+  it("opens when the app's floor asks for it, and hands the app's connection state to it", () => {
+    const shown = vi.fn();
+    mount({ openOffice: true, onOfficeShown: shown, online: false });
     expect(screen.getByTestId("office").dataset.online).toBe("false");
+    expect(shown).toHaveBeenCalled();
   });
 
-  it("is also on a project screen and is restored when persisted as active", () => {
-    sessionFor("@web").active = OFFICE;
-    head();
-    expect(screen.getAllByRole("tab")[1].textContent).toBe("Oficina");
-    expect(screen.getByTestId("office")).not.toBeNull();
+  it("a character click opens that session's tab", () => {
+    const s = { id: "s9", task: "PROJ-1", kind: "claude", label: "lead", primary: true, closed: false, live: true, read_only: false, conversation: false, state: "working", step: null, effective_runtime: "pty", runtime_override: null, last_activity_at: null, last_message: null } as Session;
+    mount({ openOffice: true, sessions: [s] });
+    fireEvent.click(screen.getByText("open-lead"));
+    expect(screen.queryByTestId("office")).toBeNull();
+    expect(screen.getByTestId("terminal")).not.toBeNull();
   });
 });
 
@@ -881,5 +960,166 @@ describe("TaskScreen parent tasks", () => {
   it("shows no subtask list on a normal task", () => {
     open(task({ type: "running" }));
     expect(document.querySelector(".subtasks")).toBeNull();
+  });
+});
+
+describe("TaskScreen parent task and subtask layout", () => {
+  const open = (t: Task, sessions: Session[] = [], extra: Partial<React.ComponentProps<typeof TaskScreen>> = {}) =>
+    render(<TaskScreen owner={t.key} task={t} sessions={sessions} asks={[]} notices={[]} askPosition="right" onChanged={() => {}} {...extra} />);
+  const parent = (over: Partial<Task> = {}): Task => ({ ...task({ type: "running" }), kind: "parent_task", branch: "parent/PROJ-1", subtask_progress: { merged: 0, counted: 1, dropped: 0, ready: false }, ...over });
+  const sess = (id: string, over: Partial<Session> = {}): Session => ({
+    effective_runtime: "pty", runtime_override: null, last_activity_at: null, last_message: null, id, task: "PROJ-1", kind: "claude", label: id, primary: false, closed: false, live: true, read_only: false, conversation: false, state: "waiting", step: null, ...over,
+  });
+  const labels = () => screen.getAllByRole("tab").map((x) => x.textContent);
+
+  beforeEach(() => {
+    openSession.mockClear();
+    const s = sessionFor("PROJ-1");
+    s.active = "\0overview";
+    s.changesOpen = false;
+    s.tabs = [];
+  });
+  afterEach(() => taskPrsApi.mockImplementation(() => new Promise(() => {})));
+
+  it("a parent task with no session has the two-row header, Subtareas and PR, the tree and no agent controls", () => {
+    open(parent());
+    expect(document.querySelector(".th-r2 [role=tablist]")).not.toBeNull();
+    expect(labels()).toEqual(["Subtareas", "PR"]);
+    expect(document.querySelector(".th-agent")).toBeNull();
+    expect(document.querySelector(".phase-btn")).toBeNull();
+    expect(document.querySelector(".chain")).toBeNull();
+    expect(document.querySelector(".cpanel")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Árbol de archivos" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Autopiloto" })).toBeNull();
+    expect(screen.queryByTestId("taskview")).toBeNull();
+  });
+
+  it("a parent task opens Cambios as a tab with no session", () => {
+    open(parent());
+    fireEvent.click(screen.getByRole("button", { name: "Abrir cambios" }));
+    expect(labels().map((l) => l?.replace(/\d+$/, ""))).toEqual(["Subtareas", "Cambios", "PR"]);
+  });
+
+  it("keeps the ended sessions of a parent task as tabs, with no session switch", () => {
+    open(parent(), [sess("old", { label: "Old", live: false })]);
+    expect(labels()).toEqual(["Subtareas", "Old", "PR"]);
+    fireEvent.click(screen.getByRole("tab", { name: /Old/ }));
+    screen.getByText("Sesión terminada: solo lectura");
+    expect(screen.queryByRole("button", { name: "Reabrir fase" })).toBeNull();
+    expect(document.querySelector(".svs")).toBeNull();
+  });
+
+  it("offers no reopen in the chat view of a parent task's ended session", () => {
+    open(parent(), [sess("old", { label: "Old", live: false, effective_runtime: "stream" })]);
+    fireEvent.click(screen.getByRole("tab", { name: /Old/ }));
+    screen.getByTestId("conversation");
+    expect(screen.queryByRole("button", { name: "reopen-hook" })).toBeNull();
+  });
+
+  it("still offers reopen in the chat view of a normal task's ended session", () => {
+    sessionFor("PROJ-1").active = endedTab("old");
+    open(task({ type: "running" }), [sess("old", { label: "Old", live: false, effective_runtime: "stream" })]);
+    screen.getByRole("button", { name: "reopen-hook" });
+  });
+
+  it("gives the ended terminals of a parent task no permanent tab", () => {
+    open(parent(), [sess("sh", { label: "Sh", kind: "shell", live: false }), sess("old", { label: "Old", live: false })]);
+    expect(labels()).toEqual(["Subtareas", "Old", "PR"]);
+  });
+
+  it("closes the tab of a parent task's terminal that ended on screen", () => {
+    sessionFor("PROJ-1").active = endedTab("sh");
+    open(parent(), [sess("sh", { label: "Sh", kind: "shell", live: false })]);
+    expect(labels()).toEqual(["Subtareas", "Sh", "PR"]);
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar.*Sh|Sh.*Cerrar/ }));
+    expect(labels()).toEqual(["Subtareas", "PR"]);
+  });
+
+  it("starts a terminal on a parent task but never a Claude", async () => {
+    open(parent());
+    fireEvent.click(screen.getByRole("button", { name: "+ Sesión" }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([expect.stringContaining("Terminal")]);
+    act(() => {
+      window.dispatchEvent(new CustomEvent("delilah:new-session", { detail: "claude" }));
+    });
+    await screen.findByText("La tarea padre no tiene agente: solo integra.");
+    expect(openSession).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new CustomEvent("delilah:new-session", { detail: "shell" }));
+    });
+    expect(openSession).toHaveBeenCalledWith("PROJ-1", expect.objectContaining({ kind: "shell" }));
+  });
+
+  it("opens the PR tab from «Abrir PR (borrador)» once the PRs are known", async () => {
+    taskPrsApi.mockResolvedValue({ account: null, problem: null, prs: [] });
+    open(parent());
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir PR (borrador)" }));
+    expect(screen.getByRole("tab", { name: "PR" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it.each([{ type: "failed", reason: "boom" }, { type: "setup-failed", reason: "boom" }] as TaskStatus[])("keeps the recovery controls of a $type parent task", (status) => {
+    open(parent({ status }));
+    expect(screen.getByTestId("taskview")).not.toBeNull();
+    expect(document.querySelector(".subtasks")).not.toBeNull();
+  });
+
+  it("a subtask is laid out like any task: live sessions only, Office in ⋯, plus the crumb", () => {
+    const onOpenTask = vi.fn();
+    open({ ...task({ type: "running" }), kind: "subtask", parent_task: "PROJ-0" }, [sess("a", { primary: true }), sess("old", { label: "Old", live: false })], { onOpenTask });
+    expect(document.querySelector(".th-r2 [role=tablist]")).not.toBeNull();
+    expect(labels()).toEqual(["Tarea", "Claude principal", "PR"]);
+    expect(document.querySelector(".phase-btn")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Subtarea de PROJ-0" }));
+    expect(onOpenTask).toHaveBeenCalledWith("PROJ-0");
+    fireEvent.click(screen.getByRole("button", { name: "Más acciones" }));
+    expect(screen.getByRole("menuitem", { name: "Oficina de la tarea" })).not.toBeNull();
+  });
+});
+
+describe("TaskScreen Dividir", () => {
+  const sess = (id: string, over: Partial<Session> = {}): Session => ({
+    effective_runtime: "pty", runtime_override: null, last_activity_at: null, last_message: null, id, task: "PROJ-1", kind: "claude", label: id, primary: false, closed: false, live: true, read_only: false, conversation: false, state: "idle", step: null, runtime: "pty", ...over,
+  } as Session);
+  const Palette = () => <ul data-testid="palette">{useCommands().map((c) => <li key={c.id}>{c.label}</li>)}</ul>;
+  const withProject: Project = { ...project, preview_command: "npm run dev" };
+  const mount = () => {
+    vi.stubGlobal("ResizeObserver", class { cb: (e: unknown[]) => void; constructor(cb: (e: unknown[]) => void) { this.cb = cb; } observe() { this.cb([{ contentRect: { width: 1200 } }]); } disconnect() {} });
+    sessionFor("PROJ-1").active = sessionTab("c1");
+    return render(
+      <>
+        <Palette />
+        <TaskScreen
+          owner="PROJ-1"
+          task={task({ type: "running" })}
+          projects={[withProject]}
+          sessions={[sess("c1", { primary: true, runtime: "stream", effective_runtime: "stream" }), sess("t1")]}
+          asks={[]}
+          notices={[]}
+          askPosition="right"
+          onChanged={() => {}}
+        />
+      </>,
+    );
+  };
+  afterEach(() => {
+    resetCommands();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps ⌘K «Iniciar vista previa» while the screen is split (no side panel)", () => {
+    mount();
+    expect(screen.getByTestId("palette").textContent).toContain("Iniciar vista previa");
+    fireEvent.click(screen.getByRole("button", { name: "Dividir" }));
+    expect(document.querySelector(".cpanel")).toBeNull();
+    expect(screen.getByTestId("palette").textContent).toContain("Iniciar vista previa");
+  });
+
+  it("keeps the right-hand terminal mounted (hidden) after leaving Dividir", () => {
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Dividir" }));
+    expect(document.querySelectorAll(".ts-term:not(.off)").length).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: /^Chat/ }));
+    expect(document.querySelectorAll(".ts-term").length).toBe(2);
+    expect(document.querySelectorAll(".ts-term.off").length).toBe(1);
   });
 });

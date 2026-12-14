@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
@@ -8,6 +8,7 @@ import { actionFor } from "../shortcuts";
 import { AGENT_NEW_LINE, isAgentNewLineKey } from "../keys";
 import { t as tr } from "../i18n";
 import { cssVar, onSchemeChange } from "../theme";
+import { Button } from "./ui";
 import "./TerminalPane.css";
 
 /** xterm's colours from the app's tokens, read when the scheme changes. */
@@ -33,11 +34,20 @@ export function TerminalPane({
   sessionId,
   kind,
   focused,
+  onRetry,
+  onOpenLogs,
 }: {
   sessionId: string;
   kind: SessionKind;
   focused: boolean;
+  /** «Reintentar» in the error state; without it the pane reopens its own channel. */
+  onRetry?: () => void;
+  /** «Ver logs» in the error state; the button is not there without it. */
+  onOpenLogs?: () => void;
 }) {
+  // connecting until the channel opens; error if it failed before ever opening.
+  const [state, setState] = useState<"connecting" | "open" | "error">("connecting");
+  const [attempt, setAttempt] = useState(0);
   const host = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(focused);
   const claimRef = useRef<() => void>(() => {});
@@ -67,8 +77,10 @@ export function TerminalPane({
       t.options.theme = xtermTheme();
     });
 
+    setState("connecting");
     const ws = new WebSocket(terminalUrl(sessionId));
     ws.binaryType = "arraybuffer";
+    let opened = false;
 
     // Take over the size: fit this pane and tell the daemon, which tells the others.
     const claim = () => {
@@ -83,7 +95,12 @@ export function TerminalPane({
 
     const driving = () => focusedRef.current && document.hasFocus();
     ws.onopen = () => {
+      opened = true;
+      setState("open");
       if (driving()) claim();
+    };
+    ws.onerror = () => {
+      if (!opened) setState("error");
     };
     // Coming back to this window: its focused pane takes the size back.
     const onWindowFocus = () => {
@@ -105,7 +122,11 @@ export function TerminalPane({
         // Not a control message.
       }
     };
-    ws.onclose = () => t.write(`\r\n\x1b[2m[${tr("la sesión no está en marcha")}]\x1b[0m\r\n`);
+    ws.onclose = () => {
+      // Closed before it ever opened: it never connected.
+      if (!opened) return void setState("error");
+      t.write(`\r\n\x1b[2m[${tr("la sesión no está en marcha")}]\x1b[0m\r\n`);
+    };
 
     const encoder = new TextEncoder();
     t.attachCustomKeyEventHandler((e) => {
@@ -148,7 +169,7 @@ export function TerminalPane({
       t.dispose();
       termRef.current = null;
     };
-  }, [sessionId, kind]);
+  }, [sessionId, kind, attempt]);
 
   useEffect(() => {
     focusedRef.current = focused;
@@ -158,5 +179,31 @@ export function TerminalPane({
     }
   }, [focused]);
 
-  return <div className="pane-term" ref={host} />;
+  const retry = () => (onRetry ? onRetry() : setAttempt((a) => a + 1));
+
+  return (
+    <div className="pane-term">
+      <div className="pane-term-host" ref={host} />
+      {state === "connecting" && (
+        <div className="pane-term-state" role="status">
+          {tr("Conectando con la terminal…")}
+        </div>
+      )}
+      {state === "error" && (
+        <div className="pane-term-state pane-term-error" role="alert">
+          <span>{tr("No se pudo conectar con la terminal")}</span>
+          <span className="pane-term-actions">
+            <Button variant="secondary" onClick={retry}>
+              {tr("Reintentar")}
+            </Button>
+            {onOpenLogs && (
+              <Button variant="ghost" onClick={onOpenLogs}>
+                {tr("Ver logs")}
+              </Button>
+            )}
+          </span>
+        </div>
+      )}
+    </div>
+  );
 }

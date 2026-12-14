@@ -215,7 +215,7 @@ async function openTask(page: Page, key: string) {
 }
 
 async function chatTab(page: Page) {
-  await page.getByRole("tab", { name: /^(Claude principal|Principal|Main)$/ }).click();
+  await page.getByRole("tab", { name: /(Claude principal|Principal|Main)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Mensaje" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Permitir una vez" }).first()).toBeVisible();
 }
@@ -320,8 +320,8 @@ test("seed: projects, tasks in every state, PRs, a terminal", async ({ env, scen
   await waitStatus(env, K.running, "running");
   await waitStatus(env, K.paused, "paused-by-limit");
   await waitStatus(env, K.jira, "waiting-for-user");
-  // The Playground capture needs neither the permission card nor the PRs, which don't settle on a fresh daemon any more.
-  const playgroundOnly = ONLY.length === 1 && ONLY[0] === "Playground";
+  // The Playground and rail captures need neither the permission card nor the PRs, which don't settle on a fresh daemon any more.
+  const playgroundOnly = ONLY.length > 0 && ONLY.every((n) => n === "Playground" || n === "Rail1100" || n === "Barra1440" || n === "Barra180");
   if (!playgroundOnly) {
     await expect
       .poll(async () => JSON.stringify(await call(env, "GET", "/api/v1/inbox")), { message: "the permission card in the inbox", timeout: 30_000 })
@@ -375,7 +375,7 @@ test("Jira-conectar", async ({ browser, env }) => {
 
 for (const theme of THEMES) {
   test(`pantallas (${theme.suffix})`, async ({ browser, env }) => {
-    test.skip(ONLY.length === 1 && ONLY[0] === "Playground", "only the Playground was asked for");
+    test.skip(ONLY.length > 0 && ONLY.every((n) => n === "Playground" || n === "Rail1100" || n === "Barra1440" || n === "Barra180"), "only the Playground or the rail was asked for");
     test.setTimeout(240_000);
     const { ctx, page } = await open(browser, env, theme);
 
@@ -514,6 +514,88 @@ for (const theme of THEMES) {
   });
 }
 
+// ---------- Resizable panels: the file tree, a dialog and the command palette ----------
+
+const RESIZER_SCREENS = ["TareaArbol", "Dialogo", "Paleta", "Paleta-filtrada", "Paleta-vacia"];
+
+for (const theme of THEMES) {
+  test(`arbol, dialogo y paleta (${theme.suffix})`, async ({ browser, env }) => {
+    test.skip(ONLY.length > 0 && !RESIZER_SCREENS.some((n) => ONLY.includes(n)), "not in DELILAH_SCREENS_ONLY");
+    test.setTimeout(120_000);
+    const { ctx, page } = await open(browser, env, theme);
+
+    // The task screen with the file tree open
+    await openTask(page, K.live);
+    await page.getByRole("tab", { name: "Tarea", exact: true }).click();
+    const tree = page.getByRole("complementary", { name: "Archivos del workspace" });
+    if (!(await tree.isVisible())) await page.getByRole("button", { name: "Árbol de archivos" }).first().click();
+    await expect(tree).toBeVisible();
+    await shot(page, "TareaArbol", theme);
+
+    // A dialog: the delete confirmation, cancelled (the backlog group starts folded)
+    if (!(await row(page, K.backlogPty).isVisible())) await nav(page).getByRole("button", { name: /^Backlog · 2/ }).click();
+    await row(page, K.backlogPty).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Eliminar tarea…" }).click();
+    const del = page.getByRole("dialog", { name: `¿Eliminar ${K.backlogPty}?` });
+    await expect(del).toBeVisible();
+    await shot(page, "Dialogo", theme);
+    await del.getByRole("button", { name: "Cancelar" }).click();
+    await expect(del).toBeHidden();
+
+    // The command palette: empty query, filtered, and a query with no match
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.getByRole("dialog", { name: "Paleta de comandos" });
+    await expect(palette).toBeVisible();
+    const input = palette.getByRole("combobox");
+    await expect(palette.getByRole("option").first()).toBeVisible();
+    await shot(page, "Paleta", theme);
+
+    await input.fill("aju");
+    await expect(palette.getByRole("option").first()).toContainText("Ajustes");
+    await shot(page, "Paleta-filtrada", theme);
+
+    await input.fill("zzzqxjw");
+    await expect(palette.getByRole("option")).toHaveCount(0);
+    await shot(page, "Paleta-vacia", theme);
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+    await ctx.close();
+  });
+}
+
+// ---------- Sidebar rail (spec 022): the 56 px rail at 1100 px, and the wide default ----------
+
+for (const theme of THEMES) {
+  test(`rail (${theme.suffix})`, async ({ browser, env }) => {
+    test.skip(ONLY.length > 0 && !ONLY.some((n) => n === "Rail1100" || n === "Barra1440" || n === "Barra180"), "not in DELILAH_SCREENS_ONLY");
+    {
+      const { ctx, page } = await open(browser, env, theme, 1100, 760);
+      await board(page);
+      await shot(page, "Rail1100", theme);
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await open(browser, env, theme);
+      await board(page);
+      await shot(page, "Barra1440", theme);
+      await ctx.close();
+    }
+    {
+      // The narrowest wide sidebar (180 px) with a 120-character title: every row stays on one line.
+      const longTitle = "Revisar la migración del servicio de facturación para que los reintentos con backoff exponencial no dupliquen cobros";
+      const found = (await call<{ title: string }[]>(env, "GET", "/api/v1/tasks")).some((t) => t.title === longTitle);
+      if (!found) await call(env, "POST", "/api/v1/tasks", { key: "", free: true, project: "signal", title: longTitle });
+      const { ctx, page } = await open(browser, env, theme);
+      await page.evaluate(() => localStorage.setItem("delilah.sidebar-width", "180"));
+      await page.reload();
+      await expect(nav(page).getByRole("button", { name: /^(Bandeja|Inbox)/ })).toBeVisible();
+      await board(page);
+      await shot(page, "Barra180", theme);
+      await ctx.close();
+    }
+  });
+}
+
 // ---------- Playground: the floors, with demo activity ----------
 
 type DemoSession = { id: string; task: string; kind: string; label: string; live: boolean; state: string | null };
@@ -553,11 +635,9 @@ async function playgroundScene(page: Page, env: E2eEnv) {
   await page.reload();
   await nav(page).getByRole("button", { name: /^(Bandeja|Inbox)/ }).waitFor();
   await page.keyboard.press("ControlOrMeta+4");
-  // A click on the floor opens the task's Office tab.
+  // A click on the floor opens the task's Office view (not a tab any more).
   await page.getByTitle(tr("Paginación por cursor en GET /invoices", "Cursor pagination in GET /invoices")).click();
-  const office = page.getByRole("tab", { name: /^(Oficina|Office)/ });
-  await expect(office).toBeVisible();
-  await office.click();
+  await expect(page.getByRole("button", { name: /^(Volver a la tarea|Back to the task)/ })).toBeVisible();
   await expect(page.getByText("Edit · src/pagination.rs").first()).toBeVisible();
 }
 
@@ -568,6 +648,43 @@ for (const theme of THEMES) {
     const { ctx, page } = await open(browser, env, theme);
     await playgroundScene(page, env);
     await shot(page, "Playground", theme);
+    await ctx.close();
+  });
+}
+
+// ---------- spec 027: empty board and lost daemon (routed, the daemon's data stays as it is) ----------
+
+/** Also run without the seed (`--grep`): the board needs a project, or it shows the first run. */
+async function someProject(env: E2eEnv) {
+  const projects = await call<unknown[]>(env, "GET", "/api/v1/projects");
+  if (!projects.length) await call(env, "POST", "/api/v1/projects", { path: env.fixtures.repo, kind: "repo", name: "signal" });
+}
+
+for (const theme of THEMES) {
+  test(`TableroVacio (${theme.suffix})`, async ({ browser, env }) => {
+    test.skip(ONLY.length > 0 && !ONLY.includes("TableroVacio"), "not in DELILAH_SCREENS_ONLY");
+    await someProject(env);
+    const { ctx, page } = await open(browser, env, theme);
+    await page.route("**/api/v1/tasks", (route) => route.fulfill({ json: [] }));
+    await page.reload();
+    await nav(page).getByRole("button", { name: /^(Bandeja|Inbox)/ }).waitFor();
+    await board(page);
+    await expect(page.getByText(tr("Aún no hay tareas", "No tasks yet"))).toBeVisible();
+    await shot(page, "TableroVacio", theme);
+    await ctx.close();
+  });
+
+  test(`SinConexion (${theme.suffix})`, async ({ browser, env }) => {
+    test.skip(ONLY.length > 0 && !ONLY.includes("SinConexion"), "not in DELILAH_SCREENS_ONLY");
+    await someProject(env);
+    const { ctx, page } = await open(browser, env, theme);
+    await board(page);
+    await page.route("**/api/**", (route) => route.abort());
+    // Any request notices the loss; the Jira view asks for its settings.
+    await nav(page).getByRole("button", { name: /^Jira/ }).click();
+    await expect(page.getByRole("button", { name: /^(Reintentar ahora|Retry now)$/ })).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+1");
+    await shot(page, "SinConexion", theme);
     await ctx.close();
   });
 }

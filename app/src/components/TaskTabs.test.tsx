@@ -59,6 +59,12 @@ it("+ Sesión offers Claude and Terminal with their shortcuts", () => {
   expect(f.onNewSession).toHaveBeenCalledWith("terminal");
 });
 
+it("+ Sesión offers only Terminal when there is no agent", () => {
+  render(<TaskTabs tabs={tabs} active="task" claude={false} onSelect={vi.fn()} onClose={vi.fn()} onNewSession={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "+ Sesión" }));
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([expect.stringContaining("Terminal")]);
+});
+
 it("hiddenTabs lists the tabs outside the scroll box", () => {
   const box = document.createElement("div");
   Object.defineProperty(box, "clientWidth", { value: 100 });
@@ -85,4 +91,54 @@ it("shows the Oficina tab with an attention dot only when an agent waits, and no
   const tab = document.querySelector('[data-tab="office"]')!;
   expect(tab.querySelector(".ttab-attn")).not.toBeNull();
   expect(tab.querySelector(".ttab-x")).toBeNull();
+});
+
+it("marks an ended session tab as read-only and keeps it a normal tab", () => {
+  const f = { onSelect: vi.fn(), onClose: vi.fn(), onNewSession: vi.fn() };
+  render(
+    <TaskTabs
+      tabs={[{ id: "task", kind: "task", label: "Tarea" }, { id: "e1", kind: "session", label: "Plan", ended: true, closable: true }]}
+      active="e1"
+      {...f}
+    />,
+  );
+  const tab = screen.getByRole("tab", { name: /Plan/ });
+  expect(tab.closest(".ttab")!.className).toContain("ended");
+  expect(within(tab).getByLabelText("solo lectura")).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Tarea" }).closest(".ttab")!.className).not.toContain("ended");
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar Plan" }));
+  expect(f.onClose).toHaveBeenCalledWith("e1");
+});
+
+it("keeps the new-session group out of the tab strip", () => {
+  setup();
+  const list = screen.getByRole("tablist");
+  expect(within(list).queryByText("+ Sesión")).toBeNull();
+  expect(list.contains(screen.getByRole("button", { name: "+ Sesión" }))).toBe(false);
+});
+
+it("names each session dot from its state", () => {
+  const session = (id: string, over: Partial<TaskTabItem>): TaskTabItem => ({ id, kind: "session", label: id, ...over });
+  render(
+    <TaskTabs
+      tabs={[
+        session("w", { dot: "wait" }),
+        session("r", { dot: "run" }),
+        session("p", { dot: "pause" }),
+        session("i", { dot: "neutral" }),
+        session("e", { dot: "neutral", ended: true }),
+        session("s", {}),
+      ]}
+      active="w"
+      onSelect={() => {}}
+      onClose={() => {}}
+      onNewSession={() => {}}
+    />,
+  );
+  const dot = (id: string) => document.querySelector(`[data-tab="${id}"] .ttab-dot`)!;
+  expect(["w", "r", "p", "i", "e", "s"].map((id) => dot(id).getAttribute("aria-label"))).toEqual([
+    "Te espera", "Trabajando", "En pausa", "Inactiva", "Terminada", null,
+  ]);
+  expect(dot("p").className).toContain("sdot");
+  expect(dot("s").getAttribute("aria-hidden")).toBe("true");
 });

@@ -2,8 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { api, ApiError, type PullRequest, type Task, type TaskPrs } from "../api";
+import * as live from "../live";
 import * as platform from "../platform";
 import { PrView } from "./PrView";
+import * as ui from "./ui";
 
 afterEach(() => {
   cleanup();
@@ -479,5 +481,223 @@ describe("PrView", () => {
       await findByText(/This PR targets develop/);
       expect(container.querySelector(".pr-ready-hint")).toBeNull();
     });
+  });
+});
+
+describe("PrView: checks and merge when green (spec 025)", () => {
+  const mk = (over: Partial<NonNullable<PullRequest["snapshot"]>>, top: Partial<PullRequest> = {}): PullRequest => ({
+    ...pr,
+    ...top,
+    snapshot: { ...pr.snapshot!, state: "open", draft: false, ci: "pending", review_decision: null, merge_methods: ["squash", "merge"], ...over },
+  });
+  const run = [{ name: "e2e", outcome: "pending" as const, url: null }];
+  const setup = (p: PullRequest) => {
+    vi.spyOn(api, "prProposal").mockRejectedValue(new ApiError("ya", 409, false, "has-pr"));
+    return vi.spyOn(api, "taskPrs").mockResolvedValue(data({ prs: [p] }));
+  };
+
+  it("summarises the checks and retries a rerunnable failure through the API", async () => {
+    setup(mk({ ci: "failure", checks: [{ name: "test", outcome: "failure", url: null, rerunnable: true }] }));
+    const rerun = vi.spyOn(api, "rerunCheck").mockResolvedValue(pr);
+    const { findByText, getAllByText } = render(<PrView owner="PROJ-1" />);
+    expect(await findByText("1 check failing")).toBeTruthy();
+    const retry = getAllByText("Retry").find((b) => b.closest(".pr-checks"))!;
+    fireEvent.click(retry);
+    await waitFor(() => expect(rerun).toHaveBeenCalledWith("PROJ-1", 7, "test"));
+  });
+
+  it("offers Merge when green on an open PR with checks, and arms after confirming", async () => {
+    setup(mk({ checks: run }));
+    const arm = vi.spyOn(api, "armMergeWhenGreen").mockResolvedValue(pr);
+    const { findByText, getByRole } = render(<PrView owner="PROJ-1" />);
+    fireEvent.click(await findByText("Merge when green"));
+    expect(arm).not.toHaveBeenCalled();
+    fireEvent.click(within(getByRole("dialog")).getByText("Arm"));
+    await waitFor(() => expect(arm).toHaveBeenCalledWith("PROJ-1", 7, "squash"));
+  });
+
+  it("keeps Merge disabled with its reason while checks run", async () => {
+    setup(mk({ checks: run }));
+    const { findByText, getAllByText } = render(<PrView owner="PROJ-1" />);
+    expect(((await findByText("Merge")) as HTMLButtonElement).disabled).toBe(true);
+    expect(getAllByText("The checks haven't passed yet").length).toBeGreaterThan(0);
+  });
+
+  it("offers no Merge when green on a draft, a PR without checks or a merged PR", async () => {
+    for (const s of [{ draft: true, checks: run }, { checks: [], ci: "none" as const }, { state: "merged" as const, checks: run }]) {
+      cleanup();
+      vi.restoreAllMocks();
+      setup(mk(s));
+      const { findByText, queryByText } = render(<PrView owner="PROJ-1" />);
+      await findByText("Reintentos");
+      expect(queryByText("Merge when green")).toBeNull();
+    }
+  });
+
+  it("shows the armed banner and cancels", async () => {
+    const armed = { method: "squash" as const, armed_at: "2026-12-03T10:00:00Z", state: "waiting" as const, dropped: null };
+    setup(mk({ checks: run }, { merge_when_green: armed }));
+    const off = vi.spyOn(api, "disarmMergeWhenGreen").mockResolvedValue(pr);
+    const { findByText, queryByText } = render(<PrView owner="PROJ-1" />);
+    expect((await findByText(/Waiting for checks · squash/)).textContent).toBeTruthy();
+    expect(queryByText("Merge when green")).toBeNull();
+    fireEvent.click(await findByText("Cancel"));
+    await waitFor(() => expect(off).toHaveBeenCalledWith("PROJ-1", 7));
+  });
+
+  it("tells the armed state apart by the checks: waiting while they run or fail, 'will merge' when green", async () => {
+    const armed = { method: "squash" as const, armed_at: "2026-12-03T10:00:00Z", state: "waiting" as const, dropped: null };
+    for (const ci of ["pending", "failure"] as const) {
+      cleanup();
+      vi.restoreAllMocks();
+      setup(mk({ ci, checks: run }, { merge_when_green: armed }));
+      const { findByText, queryByText } = render(<PrView owner="PROJ-1" />);
+      await findByText(/Waiting for checks · squash/);
+      expect(queryByText(/Will merge when everything is green/)).toBeNull();
+    }
+    cleanup();
+    vi.restoreAllMocks();
+    setup(mk({ ci: "success", checks: run }, { merge_when_green: armed }));
+    const { findByText, queryByText } = render(<PrView owner="PROJ-1" />);
+    await findByText(/Will merge when everything is green · squash/);
+    expect(queryByText(/Waiting for checks/)).toBeNull();
+  });
+
+  it("says why an arm was dropped, but not when the person cancelled", async () => {
+    const dropped = (reason: string) => ({ method: "squash" as const, armed_at: "x", state: "waiting" as const, dropped: { reason, at: "y" } });
+    setup(mk({ checks: run, review_decision: "changes-requested" }, { merge_when_green: dropped("changes-requested") }));
+    const first = render(<PrView owner="PROJ-1" />);
+    expect((await first.findAllByText(/review asked for changes/i)).length).toBeGreaterThan(0);
+    cleanup();
+    vi.restoreAllMocks();
+    setup(mk({ checks: run }, { merge_when_green: dropped("cancelled") }));
+    const second = render(<PrView owner="PROJ-1" />);
+    await second.findByText("Reintentos");
+    expect(second.queryByText(/cancel/i, { selector: ".pr-armed-dropped" })).toBeNull();
+    expect(second.container.querySelector(".pr-armed-dropped")).toBeNull();
+    expect(second.queryByText("Merge when green")).not.toBeNull();
+  });
+
+  it("shows the daemon's refusal when arming fails", async () => {
+    setup(mk({ checks: run }));
+    vi.spyOn(api, "armMergeWhenGreen").mockRejectedValue(new ApiError("Ya se está fusionando", 409, false, "merging"));
+    const { findByText, getByRole } = render(<PrView owner="PROJ-1" />);
+    fireEvent.click(await findByText("Merge when green"));
+    fireEvent.click(within(getByRole("dialog")).getByText("Arm"));
+    await findByText("Ya se está fusionando");
+  });
+});
+
+describe("PrView: subtask and parent (spec 026)", () => {
+  const subtask = { key: "PROJ-2", title: "Piece", status: { type: "running" }, kind: "subtask", parent_task: "PROJ-1" } as unknown as Task;
+  const parent = (ready: boolean) =>
+    ({ key: "PROJ-1", title: "Big", status: { type: "running" }, kind: "parent_task", subtask_progress: { merged: ready ? 2 : 1, counted: 2, dropped: 0, ready } }) as unknown as Task;
+  const draft = { ...pr, snapshot: { ...pr.snapshot!, draft: true, ci: "success", merge_methods: ["merge"] } } as PullRequest;
+  const stub = (prs: PullRequest[] = []) => {
+    vi.spyOn(api, "taskPrs").mockResolvedValue(data({ prs }));
+    vi.spyOn(api, "prProposal").mockRejectedValue(new ApiError("ya", 409, false, "has-pr"));
+  };
+  const strip = (c: HTMLElement) => c.querySelector(".pr-base-strip");
+
+  it("says how far behind a subtask is and updates the branch", async () => {
+    stub();
+    vi.spyOn(api, "baseStatus").mockResolvedValue({ base: "origin/feat/parent", behind_by: 3 });
+    const update = vi.spyOn(api, "updateBranch").mockResolvedValue({ merged: 3, base: "origin/feat/parent" });
+    const toast = vi.spyOn(ui, "pushToast");
+    const changed = vi.fn();
+    const { findByText, container } = render(<PrView owner="PROJ-2" task={subtask} onTaskChanged={changed} />);
+    await findByText("3 commits behind");
+    fireEvent.click(await findByText("Update branch"));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("PROJ-2"));
+    await waitFor(() => expect(strip(container)?.textContent).toBe("Up to date"));
+    expect(toast).toHaveBeenCalledWith({ text: "Branch updated: 3 commits from feat/parent merged in" });
+    expect(changed).toHaveBeenCalled();
+  });
+
+  it("shows a refused update in an error toast and keeps the count", async () => {
+    stub();
+    vi.spyOn(api, "baseStatus").mockResolvedValue({ base: "origin/feat/parent", behind_by: 1 });
+    vi.spyOn(api, "updateBranch").mockRejectedValue(new ApiError("workspace dirty", 409, false, "workspace-dirty"));
+    const toast = vi.spyOn(ui, "pushToast");
+    const { findByText, getByText } = render(<PrView owner="PROJ-2" task={subtask} />);
+    await findByText("1 commit behind");
+    fireEvent.click(getByText("Update branch"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ text: "workspace dirty", kind: "error" }));
+    expect(getByText("1 commit behind")).toBeTruthy();
+  });
+
+  it("says up to date, and reloads on a prs event", async () => {
+    stub();
+    const base = vi.spyOn(api, "baseStatus").mockResolvedValue({ base: "origin/feat/parent", behind_by: 0 });
+    const on = vi.spyOn(live, "on");
+    const { findByText, queryByText } = render(<PrView owner="PROJ-2" task={subtask} />);
+    await findByText("Up to date");
+    expect(queryByText("Update branch")).toBeNull();
+    base.mockResolvedValue({ base: "origin/feat/parent", behind_by: 2 });
+    for (const [type, handler] of on.mock.calls) if (type === "prs") (handler as () => void)();
+    await findByText("2 commits behind");
+  });
+
+  it("shows nothing while the distance is unknown", async () => {
+    for (const answer of [() => Promise.reject(new ApiError("x", 500)), () => Promise.resolve({ base: null, behind_by: 0 })]) {
+      cleanup();
+      vi.restoreAllMocks();
+      stub([pr]);
+      const base = vi.spyOn(api, "baseStatus").mockImplementation(answer);
+      const { findByText, container } = render(<PrView owner="PROJ-2" task={subtask} />);
+      await findByText("Reintentos");
+      await waitFor(() => expect(base).toHaveBeenCalled());
+      expect(strip(container)).toBeNull();
+    }
+  });
+
+  it("asks nothing for a normal or a not started task", async () => {
+    stub([pr]);
+    const base = vi.spyOn(api, "baseStatus").mockResolvedValue({ base: "origin/main", behind_by: 2 });
+    for (const task of [{ ...subtask, kind: "normal" as const }, { ...subtask, status: { type: "queued" as const } }]) {
+      cleanup();
+      const { findByText, container } = render(<PrView owner="PROJ-2" task={task} />);
+      await findByText("Reintentos");
+      expect(strip(container)).toBeNull();
+    }
+    expect(base).not.toHaveBeenCalled();
+  });
+
+  it("offers a parent task nothing that hands work to an agent", async () => {
+    const stopped = { state: "stopped" as const, attempts: 3, limit: 3, sha: "abc", sent_at: null, reason: "limit" as const };
+    stub([{ ...pr, autofix: stopped }]);
+    vi.spyOn(api, "baseStatus").mockResolvedValue({ base: "origin/main", behind_by: 0 });
+    const { findByText, queryByRole, queryByText, container } = render(<PrView owner="PROJ-1" task={{ ...parent(false), ci_autofix: true }} />);
+    await findByText("Reintentos");
+    expect(queryByRole("button", { name: /Fix CI/ })).toBeNull();
+    expect(queryByText("Retry autofix")).toBeNull();
+    expect(container.querySelector(".pr-autofix")).toBeNull();
+  });
+
+  it("keeps Mark ready on the card after the ready notice is closed", async () => {
+    stub([draft]);
+    vi.spyOn(api, "baseStatus").mockResolvedValue({ base: "origin/main", behind_by: 0 });
+    const ready = vi.spyOn(api, "markReady").mockResolvedValue(draft);
+    const { findByText, getAllByText, container } = render(<PrView owner="PROJ-1" task={parent(true)} />);
+    await findByText("Mark ready");
+    expect(getAllByText("Mark ready")).toHaveLength(1);
+    fireEvent.click(within(container.querySelector(".pr-ready-hint") as HTMLElement).getByRole("button", { name: /Close|Cerrar/ }));
+    expect(container.querySelector(".pr-ready-hint")).toBeNull();
+    expect(getAllByText("Mark ready")).toHaveLength(1);
+    fireEvent.click(getAllByText("Mark ready")[0]);
+    await waitFor(() => expect(ready).toHaveBeenCalledWith("PROJ-1", 7));
+  });
+
+  it("shows Mark ready disabled with the reason while subtasks are unmerged", async () => {
+    stub([draft]);
+    vi.spyOn(api, "baseStatus").mockResolvedValue({ base: "origin/main", behind_by: 2 });
+    const { findByText, getByText, container, rerender } = render(<PrView owner="PROJ-1" task={parent(false)} />);
+    const button = (await findByText("Mark ready")).closest("button")!;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe("Available once every subtask is merged");
+    expect(getByText("Available once every subtask is merged")).toBeTruthy();
+    expect(strip(container)).toBeNull();
+    rerender(<PrView owner="PROJ-1" task={parent(true)} />);
+    expect((await findByText("Mark ready")).closest("button")!.disabled).toBe(false);
   });
 });

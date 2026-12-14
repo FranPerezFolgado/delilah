@@ -1,4 +1,4 @@
-import { boardCard, clickToastButton, expect, startFreeTask, test } from "./fixtures";
+import { answerQuestion, boardCard, clickToastButton, expect, startFreeTask, test } from "./fixtures";
 
 test.use({ locale: "en-GB" });
 
@@ -6,7 +6,7 @@ test("answering an ask card in the inbox clears it and the task works again", as
   scenario("ask", {
     steps: [
       { ask: { question: "Which colour?", header: "Colour", options: ["red", "blue"] } },
-      { sleep_ms: 3000 },
+      { sleep_ms: 8000 },
       { stop: "done" },
     ],
   });
@@ -22,7 +22,7 @@ test("answering an ask card in the inbox clears it and the task works again", as
   await item.click();
   const detail = page.locator(".ib-detail");
   await expect(detail).toContainText("Which colour?");
-  await detail.getByRole("button", { name: /blue/ }).click();
+  await answerQuestion(detail, /blue/);
   await expect(item).toHaveCount(0);
 
   await nav.getByRole("button", { name: /^Tasks/ }).click();

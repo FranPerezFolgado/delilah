@@ -1,0 +1,5 @@
+## WP-15F — done
+Tasks:    T1 ✓ (side add|del|ctx end to end), T2 ✓ (no-session reason), T3 ✓ (ready/link/open use PrView::of), T4 ✓ (shared reason consts; checks.rs uses guard_account), T5 ✓ (detail comment)
+Files:    app/src/api.ts, app/src/reviewDrafts.ts (+test), components/ReviewBar.test.tsx, components/ChangesView.test.tsx (expected side add); daemon pr_api/{review,merge,armed,checks,ready,mod,open}.rs
+Tests:    daemon: the_client_json_for_every_side_is_accepted, the_ready_reply_carries_the_stored_arm, relinking_a_pr_with_an_arm_shows_the_arm, no_session assertion on reason; vitest reviewDrafts/ReviewBar/ChangesView pass. cargo test -p delilah-daemon + clippy pass.
+Notes:    T4 done with exported reason constants (REASON_ACCOUNT_CHANGED, REASON_METHOD_NOT_ALLOWED in merge.rs) instead of a typed enum. no-session is mapped in review.rs (bare 409 without resume_at/reason), forward::send untouched. Vitest failures in PrView/ChecksBlock/MergeWhenGreen tests belong to the other agent's in-progress files.

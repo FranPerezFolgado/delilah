@@ -150,6 +150,7 @@ delilah new --parent-task --project signal --title "Checkout revamp"   # a paren
 delilah new --parent LIBRE-1 --title "Cart API"   # a subtask of LIBRE-1 (takes its project)
 delilah make-parent-task LIBRE-4                  # turn a normal task into a parent task
 delilah attach LIBRE-5 --parent LIBRE-4           # make a never-started task a subtask (`attach` alone is the terminal)
+delilah detach LIBRE-5                            # make a never-started subtask a normal task again
 
 delilah ls                 # tasks and their state (subtasks nested under their parent task, with [merged/total])
 delilah attach PROJ-1234   # live terminal of the agent; Ctrl-] detaches
@@ -191,13 +192,19 @@ cd app && npm run dist
 `npm run dev` alone serves the same UI at http://localhost:1420 for a browser.
 
 **The interface (UI v2).** Dark and light follow the Mac, and the terminal and the editor
-change theme with it. The window has the sidebar, the main area and, at the bottom, a
+change theme with it. In Settings, "Theme" ("Tema") picks Auto (follows the Mac, the default), Light or Dark; the choice is kept by the daemon and applies to the app, the menu bar pop-up and the terminal and editor. The window has the sidebar, the main area and, at the bottom, a
 statusbar: "Connected" (or "No connection to delilahd · retrying…"), "N working · N waiting for you · N paused · N failed", "N with autopilot paused" (opens the Inbox), the Claude usage
 (red at 100 % with "back at HH:MM"), the update pill when there is one, and "Logs" (opens the log view; Help ›
 View logs and ⌘⇧L do too). No notice bars sit over the views. With the daemon away the app keeps the last data under a banner
 with its age ("Data from 2 min ago"), "Retry now" and the command to start it; it
 reconnects by itself. The sidebar folds to a rail with ⌘\ (and by itself below 1300 px of
-window); it lists each project's most urgent tasks with "Show N more", a task filter, and
+window); the fold button sits at the top of the sidebar, in the wide sidebar and in the rail.
+Drag its right edge to resize it (180–380 px, 248 by default); a double click resets the
+width, the arrow keys move it (Shift+arrows in bigger steps), Home and End jump to the
+limits, and the width is remembered. Titles stay on one line with an ellipsis and show the
+full text in a tooltip. In the rail, Inbox shows its count in the hot colour and Tareas
+a neutral count (capped at "99+", nothing at 0); a project's avatar gets a waiting mark at
+the top right, and the tooltips give the names with their counts. The sidebar lists each project's most urgent tasks with "Show N more", a task filter, and
 "Delete task…" in a task's menu. The first time (no project) "Getting started" walks
 through adding a project, connecting Jira (optional) and creating the first task. The same
 words mean the same thing everywhere: a task is Backlog, Working, Waiting for you, Paused,
@@ -238,6 +245,15 @@ branch has been writing to (a `specs/` kept in `.gitignore` counts too). Inside 
 and the `tasks.md` checklist with the item the agent is on. Phase changes go to
 the task's history. Delilah only reads these files; the repo stays the source of
 truth.
+
+The board's columns are at least 164 px wide and share the width; when they do not fit it scrolls
+sideways, with a shadow on each edge that hides tasks and the number of waiting tasks hidden
+there. A long title is cut at two lines (full text on hover). One banner at the top says how many tasks
+wait for you and goes to the Inbox, and the "N esperan" chip in the header also filters the board
+to the waiting tasks (click again to show all). The sidebar lists waiting tasks first, then
+running, then the rest, with "Ver las N tareas…" (opens the board) for the hidden ones. At 860 px
+or less the status bar folds its counters and meters, and keeps "Logs" and the "Ajustes" button
+(opens Settings).
 
 The task screen's header shows the task's phase (step number and name) next to its status, with the progress ("Implement · 4/12") while implementing.
 
@@ -280,6 +296,30 @@ type, labels, description and workflow, asks Haiku to confirm, and shows the
 suggestion with a reason; "Apply" sets it. Project sessions and idea conversations
 always run on Claude's default.
 
+**The task screen (spec 023).** The header has two rows. Row 1: key, a one-line title (the
+full title in a tooltip), status, agent, a phase indicator "Fase · n/5" (for example
+"Implementar · 3/5"), the Autopilot chip when it is on, and the **⋯** menu. Row 2: the tabs, with
+the live sessions first, then Changes, PR, Files and, only while the project's preview runs,
+**Preview**; Chat | Terminal | **Dividir** and the context-panel toggle stay fixed on the
+right, and with many sessions the tabs scroll or fold into "▾". Nothing moves when you change tab.
+- *Phases.* The indicator opens a popover with the five phases (terminada, en curso, pendiente)
+  and "Abrir" or "Ver sesión" for the ones that have a session. Only **live** sessions are tabs;
+  a session that ended closes its tab and stays in the popover, where "Ver sesión" opens it as a
+  **read-only** tab ("Sesión terminada: solo lectura", no input). "Reabrir fase" starts a new one.
+- *Dividir.* Two different sessions side by side: the chat of the current one and the terminal of
+  another, chosen in "Junto a …". It needs a chat and a terminal and a window of at least
+  900 px (otherwise it is disabled, with the reason in its tooltip), hides the context panel,
+  and has a draggable divider (arrows, Home/End, double-click for 50/50; the width is remembered).
+- *⋯ menu.* "Oficina de la tarea" (the Office is no longer a tab; it is also reached by clicking
+  a floor in the global Office), "Marcar como hecha" and, for a done task, "Reabrir", plus
+  "Eliminar tarea…". After "Marcar como hecha" a toast offers **Deshacer**: it reopens the task
+  in the phase it had. It is not offered once the task's PR has merged.
+- *Autopilot chip.* "Autopiloto · n/4" opens the trail of what it did on its own and a
+  "Pausar autopiloto" button; it says when it will stop and tell you.
+- *Files* show an icon per file type. *Preview* is a tab with the running preview; the ⌘K command
+  "Iniciar vista previa" starts it. *Detalle* (context panel, Chat view) is a switch that shows or
+  hides the tool rows of the conversation; a question from the agent is a card in the chat.
+
 **Autopilot.** A task can run on its own up to the PR: "Autopilot" (next to "Saving
 mode", which it turns on; a toggle on a running task, `--autopilot` /
 `--no-autopilot` in `delilah run` and `new`, `delilah autopilot <KEY> on|off|resume`).
@@ -293,7 +333,7 @@ paused" with the reason, and the Inbox offers "Resume autopilot" or "Carry on by
 hand". Autopilot waits while the agent's background subagents run, and only nudges or
 pauses when the agent has really stopped. In the terminal too, a task whose agent ended its turn while its sub-agents still work stays "Working", not "Waiting", until they report back, and no "is waiting for you" or "finished its turn" notification is sent meanwhile. On the idea card, the autopilot option creates the task and starts it.
 Delilah pushes and opens the PR without asking again, so turn it on only where that is
-what you want. It never merges.
+what you want. It never merges on its own: only a person merges, or arms "Merge when green" (PR tab).
 
 **Task previews.** A project can have a preview command (field in the project view;
 for Delilah itself, `scripts/preview.sh`). "Start preview" in a task's header runs it in the
@@ -368,8 +408,7 @@ reviewer or generic), and walk to the lounge when they finish. A **stack of pape
 on each desk grows with the tokens the session has spent (new input and output; cache
 reads and sub-agents' own spend are not counted).
 
-Click a floor to open the task's **Oficina** tab (right after the overview, with a dot
-when an agent of that task waits). It shows the floor and, with the toggle on its
+Click a floor to open the task's **Oficina** (also ⋯ › "Oficina de la tarea"; it is no longer a tab). It shows the floor and, with the toggle on its
 right, **Flujo**: a graph of the agents, their helpers and every tool call, with
 failed calls marked, and a timeline beside it. Drag and scroll to pan and zoom, or use
 the +/-/fit buttons; click a node or a timeline row to find the other. The toggle
@@ -391,11 +430,25 @@ what an agent asks at the end of its turn (its last message, with a box to answe
 it right there), a permission it needs (answered in its terminal, or with the permission card for a task in chat mode), a failed turn,
 tasks ready for review, paused by the usage limit (with "Resume now") or failed.
 Each item opens the task on the right tab, and questions and permissions can be
-answered inline. The sidebar counts what blocks an
-agent; ⌘I opens it. Notices (what does not block an agent: "Finished its turn" of a
-secondary session, a PR opened, review ready, paused, failed, branch behind) go away one by one
-with "Remove" or all at once with "Clear notices" (a toast offers "Undo"); what waits on
-an answer stays. With nothing waiting it says "Nothing is waiting for you" and the last activity. The daemon keeps what each session waits for from its hooks,
+answered inline; ⌘I opens it. Every task that shows "Te espera" or "Error" has an item.
+- **Counting.** The Inbox pill, the sidebar badge, the Dock and menu-bar badge and the status bar
+  count **items** ("N por resolver"); the board and the status bar's "trabajando" count **tasks**.
+  A task with a question and a failed CI is 2 items and 1 task. A zero is not shown.
+- **Notices** (what does not block an agent: "Finished its turn" of a secondary session, a PR
+  opened, paused) expire by themselves and say "caduca en N h/d" (paused 24 h, PR opened and
+  turn done 2 d, others 7 d); the "Caducados" group keeps the last 7 days. Remove one with ✕
+  (the toast offers "Deshacer"), or all with "Limpiar avisos" in the group header (also with
+  "Deshacer"). What waits on an answer never expires.
+- **Keyboard.** J/K or the arrows move through the items, Enter goes to the detail's main
+  control, Esc back to the list. `A` and `D` do not answer: they arm "Permitir una vez" or
+  "Denegar", and ⌘↵ confirms. After confirming, "Enviando en 5 s · Cancelar" runs before
+  anything reaches the agent (nothing is sent if you cancel, close the app or the item goes away);
+  once sent there is no Undo. The free-text reply box sends directly. "Permitir siempre" shows
+  the rule it creates (command and scope: this task) and is disabled, with the reason, when there
+  is none.
+- **Resolving.** A resolved item collapses to a "Resuelto" line and the focus moves to the next
+  one. With nothing left it says "Todo al día" with a link to the board.
+With nothing waiting it also shows the last activity. The daemon keeps what each session waits for from its hooks,
 so it survives a restart (`GET /api/v1/inbox`, `POST /api/v1/sessions/{id}/reply`).
 
 **Toasts.** Tasks that wait for you show one grouped toast, not one per task: "{key} is waiting
@@ -419,6 +472,13 @@ when you reopen the screen, and on restart. While the daemon is offline the disc
 bar still shows the lost connection. Inbox cards keep their own buttons and native
 notifications are not affected.
 
+**States without colour and empty screens.** Status dots also differ in shape: a diamond is an
+error, a square is paused, a ring is done or passed, a filled circle is anything else; hovering
+(or VoiceOver) names the state. Until the daemon first answers, the status bar says
+"Conectando…"; while it is unreachable it offers "Reintentar", and the data is fetched again
+as soon as it comes back. A board with projects but no tasks offers "Nueva tarea" and "Traer de
+Jira", and a project with nothing in it says "Sin tareas" in the sidebar.
+
 **Pull requests.** Delilah uses your own `gh` (signed in as you; it stores no
 token) and checks every 30 s. Every PR a task opens is tracked, one card each: those of
 the task's branch (per submodule, and the parent repo itself, for a parent), several in
@@ -437,6 +497,20 @@ binary swaps `gh` (previews use a fake one).
   merged or closed, each CI check, the review state and the comment count, the
   account `gh` uses and when it was last checked. "Update" checks at once. If `gh`
   is missing, signed out or has no access to the repo, the tab says so.
+  - **Checks block:** a summary pill above the list ("Checks en verde", "N checks fallan",
+    "N en curso") and, when GitHub reports more checks than Delilah reads (100), a line with
+    how many are omitted. A failed GitHub Actions check has **"Reintentar"**, which re-runs
+    that job (`gh run rerun --job`); other checks (external statuses, no run id) have none.
+  - **"Merge when green"** (next to "Merge"): asks for confirmation, stating the PR, the method
+    and that it only merges **while Delilah is open**. When armed the tab shows a banner "Se
+    fusionará cuando todo esté en verde · <method>" with "Cancelar". Delilah (not GitHub)
+    merges once the checks pass. Only you arm it; the agent never does. A PR with no checks
+    cannot be armed (use "Merge"). The arm is tied to the commit and the `gh` account you saw
+    when you armed it. It stops, and the tab says why, if the PR is closed, merged, a draft or
+    has changes requested, if a new commit arrives (`head-changed`), if the `gh` account
+    changes, if the method is no longer allowed, or if the merge fails (`merge-failed`, with
+    an item for the problem). Failing checks leave it waiting. Arming a PR that is already
+    green merges at once.
 - **The PR badge** on the board cards and the sidebar shows the same state at a glance;
   for a parent with several PRs it shows the worst one.
 - **Inbox items:** CI failed, changes requested and new comments on the PR, from
@@ -481,8 +555,8 @@ binary swaps `gh` (previews use a fake one).
 - **"Merge"** (PR tab) merges an open, non-draft PR whose checks passed, with the
   method the repository allows (the tab shows the method and what will happen) and only
   while `gh` is still the account the tab showed. Each check shows its time and the review
-  comments their file and line. The task is then archived as below; Delilah never merges
-  on its own.
+  comments their file and line. The task is then archived as below; Delilah merges only when you press
+  "Merge" or arm "Merge when green", never on its own.
 - **"Update branch"** appears under the task header as "main moved N commits ahead" when the
   base moved on: it merges the base into the branch (never a rebase), refuses with a
   reason if the workspace has tracked changes or the merge conflicts (then the branch is
@@ -584,7 +658,7 @@ Whatever is not set keeps its default, which `show` marks.
   command, an unknown placeholder or a lone brace is refused next to the field. A new
   project has no workflow of its own and uses the built-in prompt. The `workflow` string of
   `delilah project add --workflow` is deprecated and ignored (it warns).
-- **Where it works** (workspace mode): checkout or worktree, for new tasks. Unset by
+- **Where it works** (workspace mode): "In my folder" (checkout) or "Isolated copy" (worktree), for new tasks. Unset by
   default, and then tasks run in your checkout. A task started
   without saying where follows it (CLI, ideas, the autopilot idea option); the
   new task form preselects it, and a
@@ -629,11 +703,11 @@ Errors in the form appear next to the field (and as `field: message` in the CLI)
 
 **New tasks.** From a Jira ticket or **free** (no ticket: Delilah names it `LIBRE-n`
 and starts it with the project's workflow, e.g. `/feature <what you want to do>` on the
-`/feature` preset or the built-in prompt otherwise). The agent works either **in your
-checkout** (default: a branch in your folder, or in the chosen submodules of a
+`/feature` preset or the built-in prompt otherwise). The agent works either **in my
+folder** (default: a branch in your folder, or in the chosen submodules of a
 parent; one task at a time, with the checkout clean; archiving goes back to the
 branch you were on and keeps the task's branch; files left uncommitted stay in your
-folder and never block it) or **isolated in a worktree**
+folder and never block it) or **in an isolated copy** (a worktree)
 (several tasks in parallel without touching your folder).
 The task's branch starts from `origin`'s default branch as Delilah has just fetched it
 (for a parent, each chosen submodule from its own), not from what your folder had
@@ -713,6 +787,17 @@ Each task remembers its tabs when you switch tasks or reload the app. ⌘P finds
 file by part of its name (the workspace's files as git sees them, submodules
 included) and opens it in a tab.
 
+**Resizing the tree, dialogs and ⌘K.** The project tree's edge is a handle: drag it,
+or focus it and press ←/→ (16 px per press, 48 with Shift) and Home/End for the
+smallest and largest width; double-click resets it. Delilah remembers the width.
+Dialogs keep Tab inside them and give focus back to what opened them when they close.
+The list in the sidebar and the Inbox keep the keyboard focus when they refresh.
+
+⌘K opens the command palette: type to filter commands and tasks (tasks read
+«KEY · title»), ↑/↓ move, Enter runs, Esc closes. With nothing typed it shows 5
+commands and the 4 latest tasks; it never shows more than 9. It also works while the
+terminal has focus. ⌘P stays the file finder.
+
 - **Sessions** are tabs with their live terminal: the primary Claude, extra Claudes
   and shells. "+ Claude" and "+ Terminal" in the task, or ⌘⇧T and ⌘T, start one
   as a new tab. ⌘W closes the active tab: a terminal closes at once, a working
@@ -727,6 +812,11 @@ included) and opens it in a tab.
   commits, uncommitted edits and new files all count. Arrow keys or j/k move through
   the files. When every item of `tasks.md` is checked, the task offers to review the
   changes or start a "Review" session with Claude. ⌘S saves a file, ⌘F searches.
+  **Line comments:** each diff line has a comment button; the comments are drafts (kept in
+  the browser) shown in a review bar with their count. "Send" gives them all to the task's
+  agent as the person's review comments (1 to 50, 2000 bytes each; two batches if too large);
+  with no session or a paused agent the drafts stay and the message says why. They go to the
+  agent only, never to GitHub.
 - **The tree** marks the branch's changes. **Files** open in CodeMirror 6, with the
   language picked from the file name. The agent works on the same files, so an open
   file reloads by itself when it changes on disk. If you had unsaved edits, the
@@ -825,13 +915,26 @@ submodules.)
 - **Archive and delete.** A parent task with live subtasks cannot be archived or deleted, not
   even with force; the message names them. If its PR merges first, it stays Done and the
   Inbox says it was not archived.
-- **Convert.** On a backlog task, "Make parent task" and "Attach to parent task…"; on a
-  started task, the "Parent task" menu in its header converts it (a running task keeps its
-  workspace). Attaching a task that already started is refused (`already-started`).
+- **The parent task screen.** It has no agent, phases or Autopilot. Its first tab is
+  **Subtasks**: how many are merged, the branch, the list, and the actions "New subtask",
+  "Open PR (draft)" and "Mark PR as ready" (disabled until every subtask is merged). The "⋯"
+  menu offers done/reopen, copy branch name, archive and delete.
+- **A subtask's screen** is the normal task screen, with "↳ PARENT" in the header to go to its
+  parent task. Its PR tab says how far it is from the parent branch.
+- **On the board**, a subtask card shows "↳ n" (the parent task) and a parent task card shows
+  "Parent task · N/M merged".
+- **Convert, attach, detach.** On a backlog task, "Make parent task", "Attach to parent task…"
+  and, on a subtask, "Detach from KEY". On a started task, "⋯" › "Make parent task" converts it
+  (a running task keeps its workspace); attach and detach show as disabled, since they only work
+  on a task that never started (`already-started`). A detached subtask goes back to the backlog
+  as a normal task; if it came from Jira, the next import leaves it out until you attach it back.
 - **From Jira.** A ticket's Jira sub-tasks can become subtasks; see [Jira](#jira).
 - **Not supported.** A subtask based on another subtask (stacked PRs) and more than two levels.
 
 ## Jira
+
+Until it is connected the Jira view says so above the form, and the import dialog offers
+"Conectar Jira". If the view cannot load, it shows the error with "Reintentar".
 
 Connect it from the app's Jira view: Jira Cloud (email + API token),
 Server/Data Center (personal access token) or built-in sample data. The token is

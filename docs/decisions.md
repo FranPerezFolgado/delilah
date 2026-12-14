@@ -323,7 +323,7 @@ guard stays: every repo with a PR must be clean and its local branch contained
 in the PR's head (so squash and rebase merges pass), else an `archive-blocked`
 item offers a forced archive. The task's local branches are deleted at the
 verified sha, never the parent's and never a remote one. A branch left behind
-raises `archive-partial`, and archiving by hand finishes it. This overrides decision 18's "a checkout never refuses" for the
+raises `archive-partial`, and archiving by hand finishes it. *Amended by 126: a merge made by an armed watcher archives the same way; the merge is still a person's decision.* This overrides decision 18's "a checkout never refuses" for the
 merge archive only.
 
 **32. Repos without a PR never lose work; the merge archive checks every repo
@@ -627,7 +627,7 @@ change touched the same files (and the same merge conflicts).
 runs only on a non-draft open PR with passing checks, with a method the repo allows
 (`snapshot.merge_methods`; none known, no merge), and only if the `gh` account for the host
 is the one the PR tab showed. It never merges on its own (autopilot keeps stopping at the
-draft PR). *Ruled out:* a merge queue or auto-merge.
+draft PR). *Ruled out:* a merge queue or auto-merge. *Amended by 126: a person may arm "Merge when green"; Delilah then merges, but still never on its own initiative.*
 
 **79. Unsigned distribution, with checksums and attestation for trust.** There is no Apple
 Developer account, so the app keeps only its ad-hoc signature and is not notarized. The
@@ -797,7 +797,7 @@ SVG with pan/zoom, and a timeline of buttons beside it. A node never moves once
 placed. Ruled out: d3-force (jitter, dependency), React Flow (heavy), canvas
 (accessibility).
 
-**95. A building of floors, one floor per owner.** The playground is a building:
+**95. A building of floors, one floor per owner.** *(Superseded in part by [#127](decisions.md): the Office is no longer a tab.)* The playground is a building:
 one floor per task or project (owner), newest on top, each with its own desks that keep
 fixed slots. In the app, a floor opens the task's "Oficina" tab (office and Flow
 with a toggle remembered in `localStorage` as `delilah.office.view`); in the separate
@@ -1063,4 +1063,153 @@ date before merging would close that gap (a repository setting, not enabled).
 
 **114. Web push endpoints are an allowlist of push-service hosts (2026-12-03).** The daemon itself POSTs to the endpoint a phone registers, so a subscription is accepted only when its host is one of the real push services (`PUSH_HOSTS` in `push/subscriptions.rs`: Apple, FCM, Mozilla, Windows), over https. *Why:* a filter on the hostname text (no IP literals, no `localhost`, no `.local`) can be walked around with a DNS name that points inside, and then any paired phone could make the Mac call an internal address. *Ruled out:* the hostname-text filter of the first version. *Known limits:* a new browser's push service has to be added to the list; subscriptions saved before the allowlist are not re-checked on send; the VAPID subject is `mailto:delilah@example.com`, which Apple may reject.
 
-**115. Face ID is a lock on the app's screen, not on the token (2026-12-03).** The phone registers a WebAuthn passkey (relying party = the tailnet name, `webauthn-rs`, one credential per device) and, when the lock is on, asks for it on opening the app and on coming back to it. The gate only hides the app; the device token stays in `localStorage` and is never behind the passkey. The copy says so. *Why:* a PWA's JavaScript cannot keep a token behind Face ID (there is no secure storage for it); pretending otherwise would be false security. *Ruled out:* encrypting the token with the passkey (not tried: it would need a secret derived from the authenticator, which a web page cannot rely on across phones); treating the lock as a login. *Known limits:* anyone who can read the phone's browser storage has the token, so revoke a lost phone from the desktop; a new passkey replaces the old one with no assertion; any 409 while unlocking drops the lock; the success path of the ceremony needs a real iPhone to check. Numbering: 112 may clash with spec 016's decision when the branches merge; renumber then.
+**115. Face ID is a lock on the app's screen, not on the token (2026-12-03).** The phone registers a WebAuthn passkey (relying party = the tailnet name, `webauthn-rs`, one credential per device) and, when the lock is on, asks for it on opening the app and on coming back to it. The gate only hides the app; the device token stays in `localStorage` and is never behind the passkey. The copy says so. *Why:* a PWA's JavaScript cannot keep a token behind Face ID (there is no secure storage for it); pretending otherwise would be false security. *Ruled out:* encrypting the token with the passkey (not tried: it would need a secret derived from the authenticator, which a web page cannot rely on across phones); treating the lock as a login. *Known limits:* anyone who can read the phone's browser storage has the token, so revoke a lost phone from the desktop; a new passkey replaces the old one with no assertion; any 409 while unlocking drops the lock; the success path of the ceremony needs a real iPhone to check.
+
+**116. Theme override by `data-theme`, a `localStorage` mirror and `--ctl` (2026-12-03, spec 019).** Settings has a theme selector (Auto, Light, Dark). Forcing a theme sets `data-theme` on `<html>`; Auto removes it and `prefers-color-scheme` decides, so the light tokens are written twice (media query guarded by `:not([data-theme="dark"])`, and `[data-theme="light"]`). The daemon preference `theme` is the source of truth and wins over the `localStorage` mirror `delilah.theme`, which exists only so the attribute is set before the first paint. The menu bar pop-up is a webview of the same origin (`index.html#tray`), so it reads the same mirror and needs no Tauri event (inferred from the code, not run natively). Control borders use a new token `--ctl` (3:1 on every surface, WCAG 1.4.11) instead of the decorative `--bd2`; light `--tx3`, `--wait` and `--neutral` were darkened to pass, and light `--wait-on` is `#140c00` because white gives 4.20:1. Unified wording applies to labels only ("In my folder", merge and workspace words); descriptive prose that says "tu checkout" / "your checkout" is left as is. *Ruled out:* a Tauri event for the theme (not needed, same origin); recolouring `--bd2` (it would make every card border heavy).
+
+**117. A generic Resizer, with the tree as an adapter (2026-12-03).** `Resizer`
+(`app/src/components/ui`) takes the direction the panel grows (`grows: "left" | "right"`), its
+limits and its strings, and works by drag, arrow keys (16 px, 48 with Shift), Home/End and
+double-click reset, without re-rendering per pointer move (one commit on release). `TreeResizer`
+is the adapter for the project tree: it keeps today's strings and the stored key
+`delilah.tree-width` (value `String(Math.round(width))`, valid only within the limits), so
+widths already saved still load. *Why:* the sidebar (spec A) grows the other way and needs the
+same behaviour. *Ruled out:* separate components per side; deriving the direction from the text
+direction (the app has no RTL). *Known limit:* the sidebar still has its own handle until spec A.
+
+**118. The update notice is a disclosure, not a dialog (2026-12-03).** It holds actions but does
+not block, and the app behind it stays usable, so it is a `role="group"` with Escape returning
+focus to its pill. A test greps `app/src` and allows `role="dialog"` only in `ui/Dialog.tsx`,
+so every dialog gets the focus trap and focus return. *Ruled out:* a modal for a status chip.
+*Known limit:* the grep misses overlays with no role.
+
+**119. A command registry, and ⌘K apart from ⌘P (2026-12-03).** `registerCommand({ id, label,
+hint?, run, keywords? })` returns an unregister function (a duplicate id replaces the previous
+one); `useCommands` reads them, and a React feature registers in an effect so its commands live
+only while it does. ⌘K is a new palette over commands and tasks; ⌘P stays QuickOpen (files).
+The label scorer folds accents. Other open modals block ⌘K. *Known limits:* the built-in
+commands register only while the palette is open; ids are free strings (namespace them); a user
+who bound Mod+K to another action gets a silent clash (first match wins).
+
+**120. ⌘K passes through the terminal pane (2026-12-03).** `TerminalPane` hands the combo back
+to the app, as it does for ⌘P. *Why:* a palette that does not open where the agent runs would
+fail where it is most wanted. *Cost:* terminals that clear the screen with ⌘K lose that key;
+rebind it in Settings → Shortcuts.
+
+**121. A `SidebarShell` wrapper owns the sidebar width and its resize strip (2026-12-04, spec 022).**
+`SidebarShell` renders `.side-shell` around `Sidebar`; it holds the width (`--side-w`, key
+`delilah.sidebar-width`) and the `Resizer` (`grows="right"`, scope `.side-shell`, room taken from
+the parent's width minus the main-column minimum, wide mode only). *Why:* `nav.sidebar` scrolls
+(`overflow-y: auto`), which would clip a strip on its own edge; the wrapper does not scroll, so
+the strip can protrude. It follows `TreeResizer`, and `App.tsx` only renders the wrapper.
+*Ruled out:* the strip inside the nav with `position: sticky` (fragile, scrolls with the
+content); a strip as a sibling in `.body` (the width would live in two places).
+
+**122. The fold button sits at the top in both modes, at the same x (2026-12-04, spec 022).** It
+is left-aligned in a top row of fixed height with its centre at x = 28 px, in wide mode and in
+the rail, and the two bottom fold controls are gone. *Why:* the button does not move when the
+sidebar narrows to the rail. *Ruled out:* right-aligned in wide mode (the common pattern): the
+button would jump on every toggle.
+
+**123. Default sidebar width 248, range 180–380 (2026-12-04, spec 022).** `Sidebar.css` had two
+competing rules (`nav.sidebar` 248 and `.sidebar` 232); the more specific 248 won, so it is
+today's effective width and the new default. The two rules are merged into one. A stored width
+that is invalid or out of range falls back to 248. The spec 020 Resizer test used 232 only as an
+example.
+
+**124. `mainMin = 640` is a default for the main column, enforced twice (2026-12-04, spec 022).**
+The task screen needs chat plus the file tree (320 min) and their chrome, so the sidebar leaves
+at least 640 px to the main column. It is enforced by CSS `max-width: calc(100% - 640px)` on
+`.side-shell`, which also covers startup, window resize and ⌘\ forcing wide mode in a narrow
+window, and by the Resizer's room while dragging. When there is less room, the 180 minimum
+wins. *Known limit:* 640 is a judgement, not a measurement; change it in `SIDEBAR_WIDTH`.
+
+**125. Rail badges reuse `Count`, with a mark on avatars (2026-12-04, spec 022).** Inbox shows a
+`hot` badge, Tareas a neutral one (all tasks, as in the wide sidebar), both top-right of the
+icon, capped at `99+`, absent at 0, without widening the button. A project avatar with items
+waiting gets the `.sb-hot` mark at its top-right, outside the letter box; its per-project count
+stays. Accessible names carry the counts ("Inbox, N pendientes", "name, N tareas, espera
+respuesta"). *Why:* the rail lost the Inbox count and the avatars were ambiguous (audit P1-2).
+No new tokens. *Ruled out:* new badge styles (the `.cnt` language is enough).
+
+**126. One counting rule: items need you, tasks wait (2026-12-04).** What "needs you" is lives in
+one place (`needsYou.ts`, over `NEEDS_YOU` in `api.ts`, which mirrors `needs_you_kinds.json`):
+the Inbox pill, the sidebar badge, the Dock and menu-bar badge, the popover and the status bar
+count **items** ("N por resolver"); the board's "N esperan" chip and banner and the status bar's
+"trabajando" count **tasks** (`waitingTasks`). Two blocking causes on one task are 2 items and 1
+task. `NEEDS_YOU` is `BLOCKING` plus the kinds that wait for a decision (failed, branch,
+base-stale, suggest-review, handoff); an item past its `expires_at` is not counted. *Ruled out:*
+the daemon computing the count (an endpoint for what the client already has).
+
+**127. Expiry is derived by the daemon, not stored (2026-12-04).** `expires_at` (additive, null
+for anything that waits for a decision) is the item's `since` plus its kind's life
+(`inbox_policy::life`: paused 24 h; PR opened and turn done 2 d; parent-task notices 7 d), set in
+`collect()`: no migration (FR-024), and it survives restarts. Expired notices leave the list; with
+`?include_expired=1` the daemon also returns those that lapsed in the last 7 days (the "Caducados"
+history). The app decides with the daemon's absolute time. *Ruled out:* client timers (windows
+and the badge would disagree) and an `expires_at` column (derivable data).
+
+**128. Armed send with a 5 s cancel window (2026-12-04).** An answer that reaches the agent cannot
+be recalled, so Undo after sending is a lie. In the Inbox, `A`/`D` (or the buttons) only arm a
+choice; ⌘↵ or the confirm control starts "Enviando en 5 s · Cancelar", and only when the window
+completes does the request go (`useDelayedAction`). A pending window is cancelled on unmount (the
+app closes, the item vanishes, the task is archived) and then **never sent**. Documented
+exceptions: the free-text reply textarea of an item sends directly (it is typing, not a hotkey),
+and review comments are not armed here (the PR/review send path belongs to spec E).
+*Known limits:* ⌘↵ is a document-level listener; a second ⌘↵ after the window fired can send
+again (the daemon answers 404, so only an error toast shows).
+
+**129. No merge-conflict detector (2026-12-04).** The `branch` item covers a failed branch
+creation only; "behind its base" is `base-stale` and a blocked PR is `pr-blocked`. Detecting a
+conflict needs git or PR probing outside this spec and overlaps spec E; it is a follow-up.
+
+**130. Which items "Clear notices" may clear (2026-12-04).** `clearable` is "not `NEEDS_YOU`" (`vocab.ts`), and the daemon enforces the same: `POST /inbox/clear` skips, and a single dismiss answers 409 for, every needs-you kind (the blocking ones plus `base-stale`, `failed`, `branch`, `suggest-review`, `handoff`), because they wait on the user. Only notices (e.g. `pr-opened`, `turn-done`) can be cleared; dismissals last only while the cause is listed. *Resolved* (it was a known limit: the daemon used `BLOCKING`).
+
+**131. Merge when green is a Delilah watcher armed only by a person (2026-12-04, spec 025).**
+Amends 78 and 31. "Merge when green" (`PUT/DELETE /tasks/{key}/prs/{id}/merge-when-green`)
+is a watcher inside the daemon (`pr_api/armed.rs`), not `gh pr merge --auto`: GitHub's
+auto-merge needs repo settings and branch protection many repos lack, and Delilah must
+re-check the account, the method and live subtasks. So it merges only while Delilah runs.
+Only a person arms it (the UI; the agent has no route or prompt for it). The arm is pinned
+to the head sha and the `gh` login at arm time: a new commit drops it (`head-changed`), a
+different login drops it (`account-changed`), and the merge passes `--match-head-commit`
+(the manual merge is pinned to the snapshot head too). The merge and the cancel race through
+compare-and-set on the column, so a cancelled arm never merges. The manual route and the
+watcher share one `merge_now`. Line comments on the diff are agent-only: they go to the
+task's session through `forward::send` and are never posted to GitHub as a review.
+*Ruled out:* `gh pr merge --auto`; the agent arming a merge; posting comments to GitHub.
+*Known limits:* the `merge-failed` message is only logged; arms made before the pinning
+(no head or login) skip those two checks; nothing merges while Delilah is closed.
+
+**132. The task screen: Office out of the tabs, Dividir, Undo, `ended` tabs (2026-12-04).**
+Spec 023 (Spec B of the rebump); supersedes the "Oficina tab" of #95 (floors stay).
+- *Office:* not in the tab row; reached from ⋯ › "Oficina de la tarea" and from a floor of the
+  global Office. The art and the Office | Flow selector are unchanged.
+- *Dividir:* chat of one session plus terminal of another, offered only with a chat and a terminal
+  and at least 900 px, and UI-only (no daemon state; the proportion is kept in `localStorage` as `delilah.split-ratio`, with the generic Resizer). *Why 900:* each pane keeps at least 360 px; the old proposal left the chat at 402 px.
+- *Undo of "Marcar como hecha":* a reopen that returns the task to its previous phase, not
+  offered if the PR already merged (a merge cannot be undone from here).
+- *`ended` tabs:* only live sessions are tabs; an ended one is reopened read-only from the phase
+  popover and does not get a tab by itself.
+- *Chat detail:* the "Detalle" switch is stored as `delilah.chat-detail`, apart from the other view settings.
+*Known limits:* Detalle hides only tool rows; the Autopilot chip has no step times; "Ver logs" is
+not wired in the terminal pane; parent and subtask tasks keep the legacy header until spec I.
+
+**133. Parent tasks have no agent surface; a never-started subtask can be detached (2026-12-08).**
+Spec 026 (Spec I of the rebump); amends #102, where a task's place in the hierarchy only went one way.
+- *Parent screen:* no agent, phase, Autopilot, saving mode, new Claude session or "reopen phase";
+  the first tab is Subtasks. Ended sessions of a converted task stay readable. The legacy task
+  header is gone: subtasks use the normal one plus "↳ PARENT".
+- *Detach:* only for a subtask that never started, mirroring attach. *Why:* a started branch was
+  cut from the integration branch and its PR targets it; moving it would mean rewriting history.
+- *Jira:* detaching records the sub-ticket as skipped (and attaching clears it), so the next
+  import does not silently undo the detach. *Ruled out:* a new column or table for it.
+- *Ruled out for now:* "N commits behind" per row of the parent's list (a git fetch per subtask).
+
+**134. A state is a shape and a name, not only a colour (2026-12-08, spec 027).**
+Spec J of the rebump. One `StatusDot` (`components/ui/`) holds the shapes: diamond for error,
+square for paused, ring for done or passed, a filled circle otherwise; colours and sizes stay.
+A dot that is the only carrier of a state has an accessible name; a control with its own name
+(sidebar rows) includes the state in it. "Connecting" is derived from "no answer yet", so the
+connection keeps two states and nothing is disabled while connecting.
+*Ruled out:* icons or text next to every dot (changes the current look); a third connection state.

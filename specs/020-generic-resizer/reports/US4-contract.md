@@ -1,0 +1,8 @@
+# US4 contract review (5e62362..bd879fb)
+No CRITICAL/HIGH.
+[OK] Stored overrides: App.tsx:185 merges {...DEFAULTS,...saved}; old maps lack "command-palette" and get Mod+K. Daemon preferences/shortcuts is an opaque JSON blob, so no migration or daemon change. Unknown ids on downgrade are ignored.
+[RISK/LOW] Conflict: a user who already bound another action to Mod+K gets a silent clash. actionFor (shortcuts.ts:82) takes the first match in key order. Only toggle-sidebar sorts after command-palette, so the user's override wins everywhere else and the palette is unreachable. SettingsView.tsx:249 clash() flags it in the UI, but it is not resolved at load. Fix: accept it, or document it in status.md.
+[OK] Settings renders from ACTIONS (group General, label via t()); EN entry added in i18n/en/shortcuts.ts. TerminalPane:121 passes the combo through to the app via actionFor, so Mod+K no longer reaches the shell. Intended, but note it in usage.md (the readline/tmux Ctrl-K case is not affected on macOS, where Mod is Meta).
+[OK] commands.ts API (Command{id,label,hint?,run,keywords?}, registerCommand->unregister, useCommands) is additive. A duplicate id replaces the earlier one, and unregister only removes its own entry. Future specs depend on the id-replace semantics. Command.id is a free string and may collide with ActionId (the built-ins use ActionId as the id), so namespace new ids, e.g. "resize.*".
+[RISK/LOW] Palette labels are Spanish keys passed through t(); the EN files for CommandPalette/Palette were added. Check that the i18n completeness test covers the new files.
+VERDICT: COMPATIBLE

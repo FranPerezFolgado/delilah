@@ -771,6 +771,8 @@ export interface InboxItem {
   session: { id: string; label: string; primary: boolean; live: boolean } | null;
   text: string | null;
   since: string | null;
+  /** When the item lapses by itself (a re-bump of the daemon's own making); absent otherwise. */
+  expires_at?: string;
   /** A question with options, answered from Delilah. */
   ask?: { id: string; questions: AskQuestion[]; proposal?: { title: string; brief: string } | null };
   /** The PR notice behind a pr-* item. */
@@ -799,6 +801,11 @@ export function parseAskPosition(v: unknown): AskPosition {
 /** The kinds that block an agent until you act: they count in the badge. */
 export const BLOCKING: InboxKind[] = ["permission", "question", "error", "waiting", "pr-failed", "pr-review", "pr-autofix", "pr-blocked"];
 
+/** The kinds of the NEEDS_YOU list: BLOCKING plus the ones that still wait for a decision (mirrors needs_you_kinds.json). */
+export const NEEDS_YOU: InboxKind[] = [
+  ...BLOCKING, "failed", "branch", "base-stale", "suggest-review", "handoff",
+];
+
 /** The stale-base warnings of one task, for its screen's banner. */
 export const baseStaleNotices = (inbox: InboxItem[], task: string): InboxItem[] =>
   inbox.filter((i) => i.task === task && i.kind === "base-stale");
@@ -816,9 +823,22 @@ export interface PrCheck {
   url: string | null;
   started_at?: string | null;
   finished_at?: string | null;
+  /** Whether the check can be re-run from the UI. */
+  rerunnable?: boolean;
+  /** How long the check ran, as text ("1m 30s"), when known. */
+  detail?: string | null;
 }
 export type MergeMethod = "merge" | "squash" | "rebase";
 export interface ReviewComment { author: string; path: string | null; line: number | null; body: string; at: string }
+/** A line comment of a review, as sent to the agent (`POST …/review-comments`). */
+export interface ReviewDraftComment { file: string; line: number; side: "add" | "del" | "ctx"; text: string }
+/** An armed "merge when green"; `dropped` says why it stopped, until the next arm. */
+export interface MergeWhenGreen {
+  method: MergeMethod;
+  armed_at: string;
+  state: "waiting" | "merging";
+  dropped: { reason: string; at: string } | null;
+}
 export interface PrSnapshot {
   state: "open" | "merged" | "closed";
   draft: boolean;
@@ -833,6 +853,9 @@ export interface PrSnapshot {
   review_comments: ReviewComment[];
   /** What the repository allows; [] when unknown. */
   merge_methods: MergeMethod[];
+  /** How many checks the PR has, and how many the list shows. */
+  checks_total?: number;
+  checks_shown?: number;
 }
 /** Where CI autofix stands on one PR. */
 export interface PrAutofix {
@@ -865,6 +888,8 @@ export interface PullRequest {
   expected_base?: string | null;
   /** What Merge will use. */
   method?: MergeMethod;
+  /** The armed merge-when-green; null/absent when never armed. */
+  merge_when_green?: MergeWhenGreen | null;
 }
 export interface TaskPrs { account: string | null; problem: { kind: string; message: string } | null; prs: PullRequest[] }
 /** What `Abrir PR` starts from: the branch's last commit as title and body. */
@@ -1118,11 +1143,27 @@ export const api = {
       ...(method ? { method } : {}),
       ...(confirmLiveSubtasks ? { confirm_live_subtasks: true } : {}),
     }),
+  /** Sends the review's line comments to the task's agent. */
+  sendReviewComments: (key: string, comments: ReviewDraftComment[]) =>
+    post<null>(`/api/v1/tasks/${key}/review-comments`, { comments }),
+  /** Re-runs one failed check of a PR. */
+  rerunCheck: (key: string, id: number, name: string) =>
+    post<PullRequest>(`/api/v1/tasks/${key}/prs/${id}/checks/rerun`, { name }),
+  /** Arms merge-when-green; `method` omitted: the daemon picks. */
+  armMergeWhenGreen: (key: string, id: number, method?: MergeMethod) =>
+    request<PullRequest>(`/api/v1/tasks/${key}/prs/${id}/merge-when-green`, {
+      method: "PUT",
+      body: JSON.stringify(method ? { method } : {}),
+    }),
+  disarmMergeWhenGreen: (key: string, id: number) =>
+    request<PullRequest>(`/api/v1/tasks/${key}/prs/${id}/merge-when-green`, { method: "DELETE" }),
   /** A parent task's subtasks; 404 when the task is not a parent task. */
   subtasks: (key: string) => request<SubtaskSummary[]>(`/api/v1/tasks/${key}/subtasks`),
   makeParentTask: (key: string) => post<Task>(`/api/v1/tasks/${key}/make-parent-task`),
   /** Attaches a never-started normal task to a parent task. */
   attach: (key: string, parentTask: string) => post<Task>(`/api/v1/tasks/${key}/attach`, { parent_task: parentTask }),
+  /** Detaches a never-started subtask: it becomes a normal backlog task. */
+  detach: (key: string) => post<Task>(`/api/v1/tasks/${key}/detach`),
   /** Pushes a parent task's branch again. */
   pushBranch: (key: string) => post<unknown>(`/api/v1/tasks/${key}/push-branch`),
   /** Marks a draft PR ready for review (`gh pr ready`). */
@@ -1290,7 +1331,8 @@ export const api = {
     if (after !== undefined) q.set("after", String(after));
     return request<HistoryResponse>(`/api/v1/activity/history?${q}`);
   },
-  inbox: () => request<InboxItem[]>("/api/v1/inbox"),
+  inbox: (includeExpired?: boolean) =>
+    request<InboxItem[]>(includeExpired ? "/api/v1/inbox?include_expired=1" : "/api/v1/inbox"),
   reply: (sessionId: string, text: string) => post<null>(`/api/v1/sessions/${sessionId}/reply`, { text }),
   answerAsk: (id: string, answers: Record<string, string>, launch?: "autopilot") =>
     post<{ task: string | null; error?: string }>(`/api/v1/asks/${id}/answer`, launch ? { answers, launch } : { answers }),

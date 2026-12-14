@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clampTreeWidth, OVERVIEW, persist, sessionFor, setTreeWidth, TREE_WIDTH, treeWidth } from "./session";
+import { clampTreeWidth, endedOf, endedTab, OFFICE, OVERVIEW, persist, sessionFor, setTreeWidth, TREE_WIDTH, treeWidth } from "./session";
 
 const KEY = "delilah.tree-width";
 
@@ -45,6 +45,16 @@ describe("treeWidth", () => {
 
   it.each(["abc", "", "100", "9999"])("ignores a stored %j", (stored) => {
     localStorage.setItem(KEY, stored);
+    expect(treeWidth()).toBe(TREE_WIDTH.default);
+  });
+
+  it.each([["300", 300], ["180", 180], ["640", 640]])("keeps reading a stored %j as %i", (stored, expected) => {
+    localStorage.setItem(KEY, stored);
+    expect(treeWidth()).toBe(expected);
+  });
+
+  it("ignores a stored 9999 (out of range)", () => {
+    localStorage.setItem(KEY, "9999");
     expect(treeWidth()).toBe(TREE_WIDTH.default);
   });
 
@@ -97,5 +107,18 @@ describe("session persistence", () => {
     const s = sessionFor("B-1");
     expect(s.pending).toEqual(["a.md"]);
     expect(s.pendingPreview.size).toBe(0);
+  });
+});
+
+describe("ended session tabs", () => {
+  it("round-trips a session id and is distinct from live session tabs", () => {
+    const tab = endedTab("s-1");
+    expect(endedOf(tab)).toBe("s-1");
+    expect(endedOf("\0session:s-1")).toBeNull();
+    expect(endedOf("src/a.rs")).toBeNull();
+  });
+
+  it("keeps the OFFICE tab constant", () => {
+    expect(OFFICE).toBe("\0office");
   });
 });

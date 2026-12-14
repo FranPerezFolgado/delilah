@@ -69,7 +69,7 @@ describe("BacklogTaskView", () => {
     expect(onOpen).toHaveBeenCalledWith("LIBRE-9");
   });
 
-  it("a dirty checkout shows one human error with «Iniciar en un worktree»", async () => {
+  it("a dirty checkout shows one human error with «Iniciar en copia aislada»", async () => {
     const run = vi
       .spyOn(api, "run")
       .mockRejectedValueOnce(new ApiError("anything the daemon words", 409, false, "checkout-dirty"))
@@ -77,8 +77,8 @@ describe("BacklogTaskView", () => {
     const { container } = mount(task);
     fireEvent.click(btn(container, "Iniciar"));
     await waitFor(() => expect(container.querySelector(".bt-refused")).not.toBeNull());
-    expect(container.querySelector(".bt-refused")?.textContent).toContain("Tu checkout tiene cambios sin guardar");
-    fireEvent.click(btn(container, "Iniciar en un worktree"));
+    expect(container.querySelector(".bt-refused")?.textContent).toContain("Tu carpeta tiene cambios sin guardar");
+    fireEvent.click(btn(container, "Iniciar en copia aislada"));
     await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
     expect(run.mock.calls[1][0].in_checkout).toBe(false);
   });
@@ -280,6 +280,26 @@ describe("BacklogTaskView subtask of a parent task without branch", () => {
       fireEvent.click(btn(container, "Hacer tarea padre"));
       await waitFor(() => expect(make).toHaveBeenCalledWith("LIBRE-9"));
       await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    });
+
+    it("a subtask offers «Separar de PARENT», which detaches it and refreshes", async () => {
+      const detach = vi.spyOn(api, "detach").mockResolvedValue({ ...task, kind: "normal" });
+      const onChanged = vi.fn();
+      const { container } = mount({ ...task, kind: "subtask", parent_task: "P-1" }, { onChanged });
+      expect(btn(container, "Adjuntar a tarea padre…")).toBeUndefined();
+      expect(btn(container, "Hacer tarea padre")).toBeUndefined();
+      fireEvent.click(btn(container, "Separar de P-1"));
+      await waitFor(() => expect(detach).toHaveBeenCalledWith("LIBRE-9"));
+      await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    });
+
+    it("shows why a detach was refused, and offers none on a normal task", async () => {
+      vi.spyOn(api, "detach").mockRejectedValue(new ApiError("La tarea ya ha empezado", 409, false, "already-started"));
+      const { container, findByText } = mount({ ...task, kind: "subtask", parent_task: "P-1" });
+      fireEvent.click(btn(container, "Separar de P-1"));
+      expect(await findByText("La tarea ya ha empezado")).toBeTruthy();
+      cleanup();
+      expect(mount(task).container.textContent).not.toContain("Separar de");
     });
 
     it("shows the refusal reason", async () => {
