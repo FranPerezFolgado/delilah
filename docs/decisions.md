@@ -1214,7 +1214,7 @@ A dot that is the only carrier of a state has an accessible name; a control with
 connection keeps two states and nothing is disabled while connecting.
 *Ruled out:* icons or text next to every dot (changes the current look); a third connection state.
 
-**135. Agent identity is a client module; usage is one segment per agent (2026-12-21, spec 028).**
+**136. Agent identity is a client module; usage is one segment per agent (2026-12-21, spec 028).**
 Spec H of the rebump, built without G (agent per project): only Claude exists, so the design must be
 right with one agent and need nothing when more arrive. `app/src/agents.ts` maps an id to name and glyph
 (Claude `✳`; other ids a first-letter monogram); an absent `task.agent` is Claude; parent tasks show none.
