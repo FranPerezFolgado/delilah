@@ -29,6 +29,8 @@ describe("PermissionCard", () => {
     const settled = vi.fn();
     render(<PermissionCard item={perm} enabled onSettled={settled} />);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(spy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(spy).toHaveBeenCalledWith("s1", "a1", "allow_once");
     expect(screen.getByText("Sending…")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Deny" }) as HTMLButtonElement).disabled).toBe(true);
@@ -41,6 +43,7 @@ describe("PermissionCard", () => {
     const spy = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
     render(<PermissionCard item={perm} enabled />);
     fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await screen.findByText("Denied");
     expect(spy).toHaveBeenCalledWith("s1", "a1", "deny");
   });
@@ -50,10 +53,39 @@ describe("PermissionCard", () => {
     const settled = vi.fn();
     render(<PermissionCard item={perm} enabled onSettled={settled} />);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await screen.findByText("already answered");
     expect(settled).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(settled).toHaveBeenCalledOnce());
+  });
+
+  it("arms a choice first: nothing is sent until Confirm, and the armed one says so", () => {
+    const spy = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    render(<PermissionCard item={perm} enabled />);
+    const confirm = screen.getByRole("button", { name: "Confirm" }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+    expect(screen.getByRole("button", { name: "Deny" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Approve" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("Deny · tap Confirm to send")).toBeTruthy();
+    expect(confirm.disabled).toBe(false);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("offers Always allow only with a rule, and shows the rule it would save", async () => {
+    const spy = vi.spyOn(api, "answerPermission").mockResolvedValue(null);
+    const { unmount } = render(<PermissionCard item={perm} enabled />);
+    expect(screen.queryByRole("button", { name: "Always allow in this task" })).toBeNull();
+    unmount();
+    const withRule = { ...perm, permission: { ...perm.permission!, rule: "Bash(ls:*)" } } as InboxItem;
+    render(<PermissionCard item={withRule} enabled />);
+    expect(screen.getByText("Bash(ls:*)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Always allow in this task" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await screen.findByText("Approved");
+    expect(spy).toHaveBeenCalledWith("s1", "a1", "allow_always");
   });
 
   it("is disabled while the feed is stale", () => {

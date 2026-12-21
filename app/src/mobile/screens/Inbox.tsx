@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BLOCKING, api, type Digest, type InboxItem, type Project, type Session } from "../../api";
 import { t, tn } from "../../i18n";
+import { relativeTime } from "../../time";
 import { ConfirmSheet } from "../components/ConfirmSheet";
 import { DoneCard } from "../components/cards/DoneCard";
 import { PermissionCard } from "../components/cards/PermissionCard";
@@ -34,12 +35,18 @@ export function Inbox({ live }: { live: Live | null }) {
   itemsRef.current = items;
   const [sheet, setSheet] = useState<"idea" | "stop" | null>(null);
   const [digest, setDigest] = useState<Digest | null>(null);
+  // When the agents last did something, for the empty state; worked out from the same sessions.
+  const [last, setLast] = useState<{ task: string; text: string | null; at: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
       const [inbox, sessions] = await Promise.all([api.inbox(), api.sessions()]);
       setItems(inbox);
       setWorking(sessions.filter(working).length);
+      const newest = sessions
+        .filter((s) => s.last_activity_at)
+        .sort((a, b) => Date.parse(b.last_activity_at!) - Date.parse(a.last_activity_at!))[0];
+      setLast(newest ? { task: newest.task, text: newest.last_message ?? null, at: newest.last_activity_at! } : null);
       setError(null);
     } catch (e) {
       setError(message(e));
@@ -116,7 +123,14 @@ export function Inbox({ live }: { live: Live | null }) {
           {t("+ Idea")}
         </button>
       </div>
-      {error && <p className="m-error" role="alert">{error}</p>}
+      {error && (
+        <div className="m-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn" onClick={() => void load()}>
+            {t("Reintentar")}
+          </button>
+        </div>
+      )}
       {digest && (
         <div className="m-card m-digest">
           <h2>{t("Mientras no estabas")}</h2>
@@ -134,7 +148,18 @@ export function Inbox({ live }: { live: Live | null }) {
       )}
       {notice && <p className="m-muted" role="status">{notice}</p>}
       {items && shown.length === 0 && (filter === "waiting" || gone.length === 0) && (
-        <p className="m-empty">{t("Nada espera tu respuesta.")}</p>
+        <div className="m-empty">
+          <p>{t("Nada espera tu respuesta.")}</p>
+          {last && (
+            <p className="m-muted">
+              {t("Última actividad: {task}{text} · {time}", {
+                task: last.task,
+                text: last.text ? " · " + last.text.slice(0, 120) : "",
+                time: relativeTime(last.at),
+              })}
+            </p>
+          )}
+        </div>
       )}
       {shown.map(card)}
       {filter === "all" &&

@@ -35,6 +35,35 @@ const setup = (inbox: InboxItem[], sessions: Session[] = [], opts: { stale?: boo
   );
 };
 
+describe("Inbox states", () => {
+  it("empty: says nothing waits and when the agents last did something", async () => {
+    setup([], [{ ...sess("a", "paused"), live: false, last_activity_at: new Date(Date.now() - 5 * 60_000).toISOString(), last_message: "Tests pass" } as Session]);
+    await screen.findByText("Nothing is waiting for you.");
+    expect(await screen.findByText(/Last activity: P-1 · Tests pass/)).toBeTruthy();
+  });
+
+  it("empty without any activity has no last-activity line", async () => {
+    setup([]);
+    await screen.findByText("Nothing is waiting for you.");
+    expect(screen.queryByText(/Last activity/)).toBeNull();
+  });
+
+  it("an error shows the reason with Retry, not the empty state, and Retry loads again", async () => {
+    vi.spyOn(api, "inbox").mockRejectedValueOnce(new Error("boom")).mockResolvedValue([perm]);
+    vi.spyOn(api, "sessions").mockResolvedValue([]);
+    render(
+      <LiveContext.Provider value={{ kind: "connected" }}>
+        <Inbox live={null} />
+      </LiveContext.Provider>,
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain("boom");
+    expect(screen.queryByText("Nothing is waiting for you.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("Permission");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("Inbox", () => {
   it("Waiting shows the permission, question and plan; All adds the rest", async () => {
     setup([perm, q, plan, done]);
@@ -67,6 +96,7 @@ describe("Inbox", () => {
     await screen.findByText("Permission");
     vi.mocked(api.inbox).mockResolvedValue([]);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(screen.queryByText("Permission")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "All" }));
     expect(screen.getByText(/Permission · Approved/)).toBeTruthy();
@@ -85,7 +115,7 @@ describe("Inbox", () => {
   it("stale: every action is disabled", async () => {
     setup([perm], [sess("a", "working")], { stale: true });
     await screen.findByText("Permission");
-    for (const name of ["Approve", "Deny", "+ Idea", /Stop all/]) {
+    for (const name of ["Approve", "Deny", "Confirm", "+ Idea", /Stop all/]) {
       expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
     }
   });

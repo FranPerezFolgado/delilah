@@ -24,7 +24,7 @@ export function Shell({ route, live, children }: { route: Route; live: LiveState
         <header className="m-header">
           <strong>Delilah</strong>
           <span className={`m-conn ${ok ? "ok" : "stale"}`} role="status">
-            <i aria-hidden="true" />
+            <i aria-hidden="true" data-shape={ok ? "ring" : "diamond"} />
             {ok
               ? t("Conectado")
               : live.lastSeen

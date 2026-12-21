@@ -321,7 +321,7 @@ test("seed: projects, tasks in every state, PRs, a terminal", async ({ env, scen
   await waitStatus(env, K.paused, "paused-by-limit");
   await waitStatus(env, K.jira, "waiting-for-user");
   // The Playground and rail captures need neither the permission card nor the PRs, which don't settle on a fresh daemon any more.
-  const playgroundOnly = ONLY.length > 0 && ONLY.every((n) => n === "Playground" || n === "Rail1100" || n === "Barra1440" || n === "Barra180");
+  const playgroundOnly = ONLY.length > 0 && ONLY.every((n) => n === "Playground" || n === "Rail1100" || n === "Barra1440" || n === "Barra180" || n.startsWith("Movil"));
   if (!playgroundOnly) {
     await expect
       .poll(async () => JSON.stringify(await call(env, "GET", "/api/v1/inbox")), { message: "the permission card in the inbox", timeout: 30_000 })
@@ -686,5 +686,98 @@ for (const theme of THEMES) {
     await page.keyboard.press("ControlOrMeta+1");
     await shot(page, "SinConexion", theme);
     await ctx.close();
+  });
+}
+
+// ---------- spec 018: the phone app (390×844), paired through the local daemon ----------
+
+/**
+ * A paired phone on the Bandeja. The e2e daemon does not serve the built `/m` bundle, so the
+ * page is Vite's `/mobile.html` and its same-origin `/api` calls and event socket are forwarded
+ * to the daemon (the same way as e2e/mobile.spec.ts).
+ */
+async function phone(browser: Browser, env: E2eEnv, theme: Theme): Promise<{ ctx: BrowserContext; page: Page }> {
+  await call(env, "PUT", "/api/v1/mobile", { enabled: true, tailnet_host: "mac.example.ts.net" });
+  const { code } = await call<{ code: string }>(env, "POST", "/api/v1/devices/pairing");
+  const ctx = await browser.newContext({
+    baseURL: env.ui,
+    viewport: { width: 390, height: 844 },
+    colorScheme: theme.scheme,
+    locale: "es-ES",
+    timezoneId: "Europe/Madrid",
+    reducedMotion: "reduce",
+  });
+  const page = await ctx.newPage();
+  await page.route("**/api/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const res = await fetch(env.api + url.pathname + url.search, {
+      method: req.method(),
+      headers: req.headers(),
+      body: req.postDataBuffer() ? new Uint8Array(req.postDataBuffer()!) : undefined,
+    });
+    await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
+  });
+  await page.routeWebSocket("**/api/**", (ws) => {
+    const url = new URL(ws.url());
+    const server = new WebSocket(env.api.replace(/^http/, "ws") + url.pathname + url.search, ["delilah.v1"]);
+    const queued: (string | Uint8Array)[] = [];
+    server.onopen = () => queued.splice(0).forEach((m) => server.send(m as string));
+    server.onmessage = (e) => ws.send(typeof e.data === "string" ? e.data : Buffer.from(e.data as ArrayBuffer));
+    server.onclose = () => ws.close();
+    ws.onMessage((m) => (server.readyState === WebSocket.OPEN ? server.send(m as string) : queued.push(m)));
+    ws.onClose(() => server.close());
+  });
+  await page.goto("/mobile.html");
+  await page.getByLabel(tr("Código", "Code")).fill(code);
+  await page.getByLabel(tr("Nombre del móvil", "Phone name")).fill("screens");
+  await page.getByRole("button", { name: tr("Emparejar", "Pair"), exact: true }).click();
+  await expect(page.getByRole("button", { name: new RegExp(`^${tr("Esperan", "Waiting")}`) })).toBeVisible();
+  return { ctx, page };
+}
+
+// One pairing per theme: the daemon rate-limits pairing attempts. The inbox is routed for each of the three states.
+for (const theme of THEMES) {
+  test(`Movil-bandeja (${theme.suffix})`, async ({ browser, env }) => {
+    test.skip(ONLY.length > 0 && !ONLY.some((n) => n.startsWith("Movil-bandeja")), "not in DELILAH_SCREENS_ONLY");
+    await someProject(env);
+    const { ctx, page } = await phone(browser, env, theme);
+    try {
+      // A permission waiting (the fake agent answers its own on a fresh daemon, so the inbox is routed): arm "Aprobar" without sending it.
+      await page.route("**/api/v1/inbox", (route) =>
+        route.fulfill({
+          json: [{
+            id: "permission:LIBRE-5:s1:1", kind: "permission", task: "LIBRE-5", title: tr("Chat: tarjetas de permiso en vivo", "Chat: live permission cards"),
+            text: null, since: new Date(Date.now() - 4 * 60_000).toISOString(), session: { id: "s1", label: "Principal", primary: true, live: true },
+            permission: { id: "a1", tool: "Bash", summary: "ls -la", suggestion: null, rule: "Bash(ls:*)" },
+          }],
+        }),
+      );
+      await page.reload();
+      const card = page.locator("article.m-card", { has: page.getByRole("button", { name: tr("Aprobar", "Approve") }) }).first();
+      await expect(card).toBeVisible({ timeout: 30_000 });
+      // "antes" is the phone before armed answers, where this tap would answer: leave the card as it is.
+      if (MODE !== "antes") {
+        await card.getByRole("button", { name: tr("Aprobar", "Approve") }).click();
+        await expect(card.getByRole("button", { name: tr("Confirmar", "Confirm") })).toBeEnabled();
+      }
+      await shot(page, "Movil-bandeja", theme);
+
+      await page.unroute("**/api/v1/inbox");
+      await page.route("**/api/v1/inbox", (route) => route.fulfill({ json: [] }));
+      await page.reload();
+      await expect(page.getByText(tr("Nada espera tu respuesta.", "Nothing is waiting for you."))).toBeVisible();
+      await shot(page, "Movil-bandeja-vacia", theme);
+
+      await page.unroute("**/api/v1/inbox");
+      await page.route("**/api/v1/inbox", (route) => route.fulfill({ status: 500, json: { error: tr("el daemon no pudo leer la bandeja", "the daemon could not read the inbox") } }));
+      await page.reload();
+      await expect(page.getByText(tr("el daemon no pudo leer la bandeja", "the daemon could not read the inbox"))).toBeVisible();
+      if (MODE !== "antes") await expect(page.getByRole("button", { name: tr("Reintentar", "Retry") })).toBeVisible();
+      await shot(page, "Movil-bandeja-error", theme);
+    } finally {
+      await ctx.close();
+      await call(env, "PUT", "/api/v1/mobile", { enabled: false, tailnet_host: null }).catch(() => {});
+    }
   });
 }
