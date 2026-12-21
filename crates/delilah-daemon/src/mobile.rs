@@ -151,9 +151,41 @@ pub async fn serve_root() -> Redirect {
     Redirect::permanent("/m/")
 }
 
+/// What the phone page may load: itself only. No inline script, no eval, no plugins, no framing;
+/// styles allow inline because React sets `style` attributes. Images may be `data:`/`blob:`
+/// (pasted attachments); `connect-src 'self'` covers the API and its live socket.
+const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; \
+object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+/// Headers on every `/m` answer, whatever its status.
+fn harden(res: &mut Response) {
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CSP),
+    );
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+}
+
 /// `GET /m/` and `/m/*`: the built mobile app. 404 with the switch off, 503 when the folder
 /// is not built, a missing path with no extension falls back to `index.html` (SPA routes).
+/// The page itself is never stored (the device token sits in `localStorage`); hashed assets are
+/// immutable; the worker and the manifest are revalidated.
 pub async fn serve(State(app): State<AppState>, path: Option<Path<String>>) -> Response {
+    let mut res = serve_file(&app, path).await;
+    harden(&mut res);
+    res
+}
+
+async fn serve_file(app: &AppState, path: Option<Path<String>>) -> Response {
     if !app.mobile_config().enabled {
         return StatusCode::NOT_FOUND.into_response();
     }
@@ -181,7 +213,9 @@ pub async fn serve(State(app): State<AppState>, path: Option<Path<String>>) -> R
     };
     let mut res = res;
     if res.status().is_success() {
-        let cache = if asset && !index {
+        let cache = if index {
+            "no-store"
+        } else if asset {
             "public, max-age=31536000, immutable"
         } else {
             "no-cache"
@@ -402,7 +436,7 @@ mod tests {
         let (s, h, b) = call(&app, "GET", "/m/", REMOTE, None).await;
         assert_eq!(s, StatusCode::OK);
         assert_eq!(b, "<html>m</html>");
-        assert_eq!(cache(&h), "no-cache");
+        assert_eq!(cache(&h), "no-store");
 
         let (s, h, _) = call(&app, "GET", "/m/assets/app-abc123.js", REMOTE, None).await;
         assert_eq!(s, StatusCode::OK);
@@ -416,7 +450,7 @@ mod tests {
         let (s, h, b) = call(&app, "GET", "/m/task/ABC-1", REMOTE, None).await;
         assert_eq!(s, StatusCode::OK);
         assert_eq!(b, "<html>m</html>");
-        assert_eq!(cache(&h), "no-cache");
+        assert_eq!(cache(&h), "no-store");
         let (s, _, _) = call(&app, "GET", "/m/assets/nope.js", REMOTE, None).await;
         assert_eq!(s, StatusCode::NOT_FOUND);
 
@@ -426,6 +460,60 @@ mod tests {
         assert_eq!(h[header::LOCATION], "/m/");
         let (s, _, _) = call(&app, "GET", "/api/v1/tasks", REMOTE, None).await;
         assert_eq!(s, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn m_sends_security_headers_and_never_stores_the_html() {
+        let (state, app) = setup(Some(built_dir())).await;
+        state.set_mobile_config(MobileConfig {
+            enabled: true,
+            tailnet_host: Some(TAILNET.into()),
+        });
+        let text = |h: &axum::http::HeaderMap, k: &str| h[k].to_str().unwrap().to_string();
+
+        // The page: no store (the token sits in localStorage), a CSP that allows only itself.
+        for uri in ["/m/", "/m/index.html", "/m/task/ABC-1"] {
+            let (s, h, _) = call(&app, "GET", uri, REMOTE, None).await;
+            assert_eq!(s, StatusCode::OK, "{uri}");
+            assert_eq!(text(&h, "cache-control"), "no-store", "{uri}");
+            assert_eq!(text(&h, "x-content-type-options"), "nosniff", "{uri}");
+            assert_eq!(text(&h, "referrer-policy"), "no-referrer", "{uri}");
+            let csp = text(&h, "content-security-policy");
+            for part in [
+                "default-src 'self'",
+                "script-src 'self'",
+                "connect-src 'self'",
+                "worker-src 'self'",
+                "manifest-src 'self'",
+                "object-src 'none'",
+                "base-uri 'none'",
+                "frame-ancestors 'none'",
+            ] {
+                assert!(csp.contains(part), "{uri}: {part} in {csp}");
+            }
+            assert!(!csp.contains("unsafe-eval"), "{csp}");
+            assert!(!csp.contains("script-src 'self' 'unsafe-inline'"), "{csp}");
+        }
+
+        // Assets, the worker and the manifest keep working: same headers, their own caching.
+        for (uri, cache) in [
+            (
+                "/m/assets/app-abc123.js",
+                "public, max-age=31536000, immutable",
+            ),
+            ("/m/sw.js", "no-cache"),
+        ] {
+            let (s, h, _) = call(&app, "GET", uri, REMOTE, None).await;
+            assert_eq!(s, StatusCode::OK, "{uri}");
+            assert_eq!(text(&h, "cache-control"), cache, "{uri}");
+            assert_eq!(text(&h, "x-content-type-options"), "nosniff", "{uri}");
+            assert!(h.contains_key("content-security-policy"), "{uri}");
+        }
+
+        // A miss carries nosniff too, and the switch off still serves nothing.
+        let (s, h, _) = call(&app, "GET", "/m/assets/nope.js", REMOTE, None).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        assert_eq!(text(&h, "x-content-type-options"), "nosniff");
     }
 
     #[tokio::test]
