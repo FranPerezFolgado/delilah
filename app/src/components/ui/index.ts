@@ -8,6 +8,8 @@ export { OptionCard } from "./OptionCard";
 export type { OptionCardProps } from "./OptionCard";
 export { Row } from "./Row";
 export type { RowProps } from "./Row";
+export { AgentMark } from "./AgentMark";
+export type { AgentMarkProps } from "./AgentMark";
 export { Count } from "./Count";
 export type { CountProps } from "./Count";
 export { Skeleton } from "./Skeleton";

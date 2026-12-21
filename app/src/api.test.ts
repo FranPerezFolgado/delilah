@@ -406,3 +406,16 @@ describe("passkey ceremonies", () => {
     ]);
   });
 });
+
+describe("usageByAgent", () => {
+  const answer = (body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+  it("returns the providers, or the old report as Claude, or null", async () => {
+    const agents = [{ agent: "claude", label: "Claude", windows: { five_hour: { used_percentage: 5 } } }];
+    answer({ agents, at: "", task: "", rate_limits: {} });
+    expect(await api.usageByAgent()).toEqual(agents);
+    answer({ at: "t", task: "A-1", rate_limits: { five_hour: { used_percentage: 7 } } });
+    expect((await api.usageByAgent())?.[0]).toEqual({ agent: "claude", label: "Claude", windows: { five_hour: { used_percentage: 7 } } });
+    answer(null);
+    expect(await api.usageByAgent()).toBeNull();
+  });
+});
