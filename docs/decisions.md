@@ -1213,3 +1213,13 @@ A dot that is the only carrier of a state has an accessible name; a control with
 (sidebar rows) includes the state in it. "Connecting" is derived from "no answer yet", so the
 connection keeps two states and nothing is disabled while connecting.
 *Ruled out:* icons or text next to every dot (changes the current look); a third connection state.
+
+**135. Agent identity is a client module; usage is one segment per agent (2026-12-21, spec 028).**
+Spec H of the rebump, built without G (agent per project): only Claude exists, so the design must be
+right with one agent and need nothing when more arrive. `app/src/agents.ts` maps an id to name and glyph
+(Claude `✳`; other ids a first-letter monogram); an absent `task.agent` is Claude; parent tasks show none.
+The status bar makes a segment per entry of `GET /usage` `agents[]` with windows, and folds to a
+«Uso de N agentes» popover past two. The Inbox gets the agent by looking the item's task up in the tasks list,
+so the daemon needs no `InboxItem.agent`. The new-task dialog sends `agent` only when it is not Claude.
+*Ruled out:* any daemon change (no `GET /agents` route, no task column); a glyph per project; hiding the agent
+while there is only one (it is the surface the next adapter lands in).

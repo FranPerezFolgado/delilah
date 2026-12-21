@@ -984,6 +984,14 @@ limit hit by any of them pauses the task; after the reset the primary and the
 paused ones carry on. A session that stopped (the daemon restarted, the process
 ended) can be reopened: Claude picks its conversation back up with `--resume`.
 
+### The agent of each task
+
+Each task says which agent runs it: a small glyph on its sidebar row (`✳` for Claude), the name beside
+the status in the task header, in each Inbox item, and as the "Agente" line of the new-task dialog (a
+choice when more than one agent is available; Claude otherwise). The status bar shows the subscription
+usage of each agent that reports it; with more than two they fold into "Uso de N agentes", a list that
+opens on click and closes with Escape.
+
 ## Resource usage
 
 Delilah adds little on top of the agents themselves: a small Rust daemon and a Tauri
