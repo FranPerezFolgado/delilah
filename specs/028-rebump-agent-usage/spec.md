@@ -67,7 +67,7 @@ Out of scope, on purpose: choosing an agent per project or per phase, switching 
 
 ## Success Criteria
 
-- With one agent nothing in the status bar changes except nothing; the new glyph and name appear in the four places.
+- With one agent the status bar looks as today; the glyph and name appear in the four places.
 - With three fake agents in a preview the bar folds and the list shows nine segments' worth of data.
 - `cd app && npx tsc --noEmit && npx vitest run` pass; `cargo test --workspace` untouched.
 

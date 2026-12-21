@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { InboxItem, Task, TaskStatus } from "../api";
+import type { AgentUsage, InboxItem, Task, TaskStatus } from "../api";
 import { setLanguage } from "../i18n";
 import { readFileSync } from "node:fs";
 import { StatusBar } from "./StatusBar";
@@ -18,6 +18,10 @@ const tasks = [
   task("A-5", { type: "done" } as TaskStatus),
 ];
 const noop = () => {};
+const claude = (windows: AgentUsage["windows"]): AgentUsage => ({ agent: "claude", label: "Claude", windows });
+const other = (agent: string, label: string, windows: AgentUsage["windows"]): AgentUsage => ({ agent, label, windows });
+const bar = (usage: AgentUsage[] | null) =>
+  render(<StatusBar status="up" tasks={[]} usage={usage} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
 
 it("counts tasks per group as buttons and drops «Agentes trabajando»", () => {
   render(<StatusBar status="up" tasks={tasks} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
@@ -38,8 +42,8 @@ it("clicking a count filters, the Logs button opens logs", () => {
   expect(onLogs).toHaveBeenCalled();
 });
 it("shows usage windows", () => {
-  const usage = { at: "", task: "", rate_limits: { five_hour: { used_percentage: 82 }, seven_day: { used_percentage: 35 } } };
-  render(<StatusBar status="up" tasks={[]} usage={usage as never} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
+  const usage = [claude({ five_hour: { used_percentage: 82 }, seven_day: { used_percentage: 35 } })];
+  render(<StatusBar status="up" tasks={[]} usage={usage} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
   expect(document.body.textContent).toContain("Claude 5 h 82 %");
   expect(document.body.textContent).toContain("Claude Semana 35 %");
 });
@@ -60,8 +64,8 @@ it("counts autopilot pauses as a button that opens the inbox", () => {
 
 it("a full window says when it resumes and is marked full", () => {
   const at = Math.floor(new Date(2026, 0, 1, 14, 30).getTime() / 1000);
-  const usage = { at: "", task: "", rate_limits: { five_hour: { used_percentage: 100, resets_at: at } } };
-  render(<StatusBar status="up" tasks={[]} usage={usage as never} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
+  const usage = [claude({ five_hour: { used_percentage: 100, resets_at: at } })];
+  render(<StatusBar status="up" tasks={[]} usage={usage} onFilter={noop} onLogs={noop} onOpenInbox={noop} />);
   const win = screen.getByText(/Claude 5 h/);
   expect(win.textContent).toMatch(/100 % · vuelve a las \d{1,2}[:.]30/);
   expect(win.className).toContain("sb-full");
@@ -136,4 +140,45 @@ it("the connected dot is a ring and has no retry", () => {
   render(<StatusBar status="up" tasks={[]} usage={null} onFilter={noop} onLogs={noop} onOpenInbox={noop} onRetry={noop} />);
   expect(document.querySelector(".sb-ok")!.classList.contains("ok")).toBe(true);
   expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+});
+
+it("two agents with data: one segment per window of each, in order, no fold", () => {
+  bar([claude({ five_hour: { used_percentage: 10 } }), other("agy", "Antigravity", { five_hour: { used_percentage: 40 } })]);
+  const text = document.querySelector(".sb-usage")!.textContent!;
+  expect(text.indexOf("Claude 5 h 10 %")).toBeGreaterThanOrEqual(0);
+  expect(text.indexOf("Antigravity 5 h 40 %")).toBeGreaterThan(text.indexOf("Claude 5 h 10 %"));
+  expect(screen.queryByRole("button", { name: /Uso de/ })).toBeNull();
+});
+it("an agent without data has no segment", () => {
+  bar([claude({ five_hour: { used_percentage: 10 } }), other("agy", "Antigravity", null)]);
+  expect(document.querySelector(".sb-usage")!.textContent).not.toContain("Antigravity");
+});
+it("no agent with data keeps the placeholder", () => {
+  bar([claude(null)]);
+  expect(document.querySelector(".sb-usage")!.textContent).toContain("llega con el primer turno");
+});
+it("more than two agents fold into «Uso de N agentes» with the list in a popover", () => {
+  bar([
+    claude({ five_hour: { used_percentage: 10 } }),
+    other("agy", "Antigravity", { five_hour: { used_percentage: 40 } }),
+    other("zed", "Zed", { five_hour: { used_percentage: 85 } }),
+  ]);
+  const btn = screen.getByRole("button", { name: "Uso de 3 agentes" });
+  expect(btn.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector(".sb-usage")!.textContent).not.toContain("Antigravity 5 h");
+  fireEvent.click(btn);
+  expect(btn.getAttribute("aria-expanded")).toBe("true");
+  const list = screen.getByRole("list", { name: "Uso por agente" });
+  expect(list.textContent).toContain("Antigravity 5 h 40 %");
+  expect(list.textContent).toContain("Zed 5 h 85 %");
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("list", { name: "Uso por agente" })).toBeNull();
+});
+it("the fold button takes the colour of its worst window", () => {
+  bar([
+    claude({ five_hour: { used_percentage: 10 } }),
+    other("a", "A", { five_hour: { used_percentage: 100 } }),
+    other("b", "B", { five_hour: { used_percentage: 85 } }),
+  ]);
+  expect(screen.getByRole("button", { name: "Uso de 3 agentes" }).className).toContain("sb-full");
 });

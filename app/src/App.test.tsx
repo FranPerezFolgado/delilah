@@ -29,6 +29,7 @@ vi.mock("./api", async (orig) => {
       prSummaries: empty,
       specs: () => Promise.resolve({}),
       usage: () => Promise.resolve(null),
+      usageByAgent: () => Promise.resolve(null),
       preference: () => Promise.resolve(null),
       setPreference: () => Promise.resolve(),
     },
