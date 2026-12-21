@@ -1,3 +1,5 @@
 .agent-mark { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--tx2); font-size: 12px; }
 .agent-glyph { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 7px; background: var(--neutral-bg); color: var(--tx2); font-size: 12px; font-weight: 600; line-height: 1; }
 .agent-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ib-expiry + .agent-mark, .agent-mark + .ib-expiry, .agent-mark + .ib-when { margin-left: 6px; }
+.sb-key { white-space: nowrap; }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Spec H: the agent shows in the sidebar row, the Inbox row and detail, and the task header.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { DEFAULT_PROJECT_SETTINGS, type InboxItem, type Project, type Task } from "../api";
 import { setLanguage } from "../i18n";
 import { InboxView } from "./InboxView";
@@ -58,4 +58,11 @@ it("task header: shows the agent's glyph and name; a parent task shows none", ()
   unmount();
   const parent = header(task("P-1", { kind: "parent_task" }));
   expect(parent.container.querySelector(".th-agent")).toBeNull();
+});
+
+it("sidebar: a backlog (queued) row shows no agent", () => {
+  const { container } = sidebar([task("B-1", { status: { type: "queued" } as never })]);
+  fireEvent.click(container.querySelector<HTMLElement>(".sb-fold[aria-expanded='false']")!);
+  expect(container.querySelector('[data-key="B-1"]')).not.toBeNull();
+  expect(container.querySelector('[data-key="B-1"] .agent-glyph')).toBeNull();
 });

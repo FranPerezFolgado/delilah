@@ -167,7 +167,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
     const st = statusOf(task.status);
     const pr = prOf.get(task.key);
     const tooltip = `${task.key} · ${task.title} · ${st.label}`;
-    const agent = taskAgent(task);
+    const agent = task.status.type === "queued" ? null : taskAgent(task);
     const named = agent ? `${tooltip} · ${agent.name}` : tooltip;
     const rowName = pr ? `${named} · ${prBadgeLabel(pr, !!task.ci_autofix)}` : named;
     const menu = (
