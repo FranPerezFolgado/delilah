@@ -443,7 +443,7 @@ export function App() {
           )}
           <div className={`shell-content${offline ? " is-offline" : ""}`} aria-disabled={offline || undefined} {...(offline ? { inert: true } : {})}>
           <GlobalNotices tasks={tasks} current={view === "tasks" ? selected : null} onOpenTask={openTask} onOpenInbox={() => setView("inbox")} />
-          {view === "inbox" && <InboxView items={inbox} projects={projects} loading={!loaded} onOpenTask={openTask} onOpenChanges={openChanges} onChanged={refresh} onOpenBoard={() => setView("board")} />}
+          {view === "inbox" && <InboxView items={inbox} tasks={tasks} projects={projects} loading={!loaded} onOpenTask={openTask} onOpenChanges={openChanges} onChanged={refresh} onOpenBoard={() => setView("board")} />}
           {view === "playground" && (
             <Suspense fallback={<div className="empty">{t("Cargando…")}</div>}>
               <PlaygroundView onOpenFloor={(owner) => {

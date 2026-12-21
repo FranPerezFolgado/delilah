@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type RefObject } from "react";
-import { api, ApiError, hhmm, type Handoff, type InboxItem, type Project, projectOfKey } from "../api";
+import { api, ApiError, hhmm, type Handoff, type InboxItem, type Project, type Task, projectOfKey } from "../api";
+import { agentOf } from "../agents";
 import { HandoffActions } from "./HandoffActions";
-import { Button, Count, Icon, InboxKind, pushToast, Row, Skeleton } from "./ui";
+import { AgentMark, Button, Count, Icon, InboxKind, pushToast, Row, Skeleton } from "./ui";
 import { focusProgrammatically } from "./ui/focus";
 import { useDelayedActions } from "../useDelayedAction";
 import { AskCard, type Sender } from "./AskCard";
@@ -62,6 +63,8 @@ interface Props {
   onOpenBoard?: () => void;
   /** The projects, for the settings a proposal needs (autopilot only with a phased workflow). */
   projects?: Project[];
+  /** The tasks, to tell which agent each item belongs to (absent: Claude). */
+  tasks?: Task[];
 }
 
 interface Group {
@@ -107,7 +110,8 @@ const isTextTarget = (el: EventTarget | null) => {
 };
 
 /** Everything that waits on you, from every task: a list grouped by task and the detail of one. */
-export function InboxView({ items, projects = [], loading, onOpenTask, onOpenChanges, onChanged, onOpenBoard }: Props) {
+export function InboxView({ items, projects = [], loading, onOpenTask, onOpenChanges, onChanged, onOpenBoard, tasks = [] }: Props) {
+  const agentIdOf = (key: string) => agentOf(tasks.find((x) => x.key === key)?.agent).id;
   const listRef = useRef<HTMLDivElement>(null);
   const keptFocus = useKeptFocus(listRef);
   const [selected, setSelected] = useState<string | null>(null);
@@ -296,6 +300,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                     sub={<span className="trunc"><span>{i.title}</span> · <span>{i.text ?? t(NOTICE_TITLE[i.kind] ?? "Aviso")}</span></span>}
                     trailing={
                       <>
+                        <AgentMark agent={agentIdOf(i.task)} />
                         {delayed.pending[idOf(i)] && <PendingStrip n={delayed.pending[idOf(i)].remaining} onCancel={() => delayed.cancel(idOf(i))} />}
                         {i.expires_at && kindOf(i.kind).clearable && <span className="ib-expiry">{t("caduca en {time}", { time: remaining(i.expires_at) })}</span>}
                         {i.since && i.kind !== "paused" && <span className="ib-when">{relativeTime(i.since)}</span>}
@@ -342,6 +347,7 @@ export function InboxView({ items, projects = [], loading, onOpenTask, onOpenCha
                   <Item
                     key={idOf(current)}
                     item={current}
+                    agentId={agentIdOf(current.task)}
                     projects={projects}
                     sender={{
                       pending: delayed.pending[idOf(current)] ?? null,
@@ -556,7 +562,7 @@ function Empty({ onOpenBoard }: { onOpenBoard?: () => void }) {
   );
 }
 
-function Item({ item, nav, sender, projects, onOpenTask, onOpenChanges, onChanged }: { item: InboxItem; nav?: NonNullable<Parameters<typeof AskCard>[0]["nav"]>; sender: Sender } & Omit<Props, "items" | "loading" | "projects"> & { projects: Project[] }) {
+function Item({ item, agentId, nav, sender, projects, onOpenTask, onOpenChanges, onChanged }: { item: InboxItem; nav?: NonNullable<Parameters<typeof AskCard>[0]["nav"]>; sender: Sender; agentId: string } & Omit<Props, "items" | "loading" | "projects" | "tasks"> & { projects: Project[] }) {
   const [reply, setReply] = useState("");
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
@@ -619,6 +625,7 @@ function Item({ item, nav, sender, projects, onOpenTask, onOpenChanges, onChange
           <span className="mono muted">{item.task}</span>
           <span className="trunc">{item.title}</span>
         </button>
+        <AgentMark agent={agentId} name />
         {s && !s.primary && <span className="tag">{s.label}</span>}
         {item.since && item.kind !== "paused" && (
           <span className="muted ib-when" title={new Date(item.since).toLocaleString(locale())}>

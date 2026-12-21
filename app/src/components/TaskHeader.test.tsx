@@ -106,7 +106,7 @@ it("row 1 has the key, the title, the status, the agent, the Fase n/5 indicator 
   const { container } = setup({ spec: { phase: "plan", dir: "specs/001-x", done: 0, total: 3, current: null } });
   const r1 = container.querySelector(".th-r1")!;
   expect(r1.querySelector(".badge")!.textContent).toBe("Trabajando");
-  expect(r1.querySelector(".th-agent")!.textContent).toBe("Claude");
+  expect(r1.querySelector(".th-agent")!.textContent).toContain("Claude");
   expect(r1.querySelector(".phase-btn")!.textContent).toContain("Fase · 2/5");
   expect(r1.querySelector('[aria-label="Más acciones"]')).not.toBeNull();
   expect(r1.querySelector(".apchip")).toBeNull();

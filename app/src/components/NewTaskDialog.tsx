@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AGENT_MODELS, api, ApiError, isCheckoutDirty, type AgentModel, type BranchProposal, type ModelSuggestion, type Project, type Session, type Submodule, type SubmoduleSuggestion, type Task, type TaskView } from "../api";
+import { AGENT_MODELS, api, ApiError, isCheckoutDirty, type AgentModel, type AgentProvider, type BranchProposal, type ModelSuggestion, type Project, type Session, type Submodule, type SubmoduleSuggestion, type Task, type TaskView } from "../api";
 import { branchName } from "../branchName";
 import { modelLabel } from "../agentModels";
 import { isPhased } from "../workflowPresets";
@@ -7,7 +7,7 @@ import { t } from "../i18n";
 import { AutofixControl, autofixDefault } from "./AutofixControl";
 import { AutopilotControls } from "./AutopilotControls";
 import { WherePicker, whereOf, type Where } from "./WherePicker";
-import { Button, Dialog, Segmented } from "./ui";
+import { AgentMark, Button, Dialog, Segmented } from "./ui";
 import { StartPicker, startChoiceOf, startFields, type StartChoice } from "./WorkflowEditor";
 import "./NewTaskDialog.css";
 
@@ -73,6 +73,12 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
   const savingTouched = useRef(!!existing);
   // The task's own model; null follows Settings.
   const [model, setModel] = useState<AgentModel | null>(existing?.model ?? null);
+  // The agents a task can run on, and the one picked (Claude unless chosen otherwise).
+  const [agents, setAgents] = useState<AgentProvider[]>([]);
+  const [agent, setAgent] = useState("claude");
+  useEffect(() => {
+    api.agents().then(setAgents).catch(() => {});
+  }, []);
   // The "Sugerir" button exists only while the model-suggestion preference is on.
   const [suggestionOn, setSuggestionOn] = useState(false);
   const [modelHint, setModelHint] = useState<ModelSuggestion | "loading" | null>(null);
@@ -306,6 +312,7 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
         ...(existing ? { notes } : notes.trim() ? { notes: notes.trim() } : {}),
         ...(branch.trim() && (!template || sureRef.current) ? { branch: fullOf(branch.trim()) } : {}),
         ...(fromSession ? { from_session: fromSession.id } : {}),
+        ...(agent !== "claude" ? { agent } : {}),
         ...startFields(start, !!existing),
       });
       onStarted(task);
@@ -451,6 +458,20 @@ export function NewTaskDialog({ projects, draft, project: initialProject, fromSe
                 ))}
               </select>
             </label>
+            {origin !== "claude" && !existing && !parentTask && (
+              <label className="field">
+                <span>{t("Agente")}</span>
+                {agents.length > 1 ? (
+                  <select className="input" aria-label={t("Agente")} value={agent} onChange={(e) => setAgent(e.target.value)}>
+                    {agents.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="ntd-agent"><AgentMark agent={agent} name /></span>
+                )}
+              </label>
+            )}
             {origin === "claude" && (
               <label className="field">
                 <span>{t("Tu idea")}</span>
