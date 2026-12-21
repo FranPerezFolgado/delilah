@@ -27,6 +27,7 @@ export const EN: Record<string, string> = {
   "+ Idea": "+ Idea",
   "Enviando…": "Sending…",
   Aprobar: "Approve",
+  "{label} · toca Confirmar para enviar": "{label} · tap Confirm to send",
   Denegar: "Deny",
   Aprobado: "Approved",
   Denegado: "Denied",

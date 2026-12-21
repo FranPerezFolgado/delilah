@@ -41,6 +41,13 @@ describe("Shell", () => {
     expect((screen.getByText("Act") as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("the connection state also has a shape, not only a colour", () => {
+    const { container, rerender } = render(<Shell route={{ name: "inbox" }} live={{ kind: "connected" }}>x</Shell>);
+    expect(container.querySelector(".m-conn i")?.getAttribute("data-shape")).toBe("ring");
+    rerender(<Shell route={{ name: "inbox" }} live={{ kind: "stale", lastSeen: null }}>x</Shell>);
+    expect(container.querySelector(".m-conn i")?.getAttribute("data-shape")).toBe("diamond");
+  });
+
   it("stale without a last seen time", () => {
     render(<Shell route={{ name: "inbox" }} live={{ kind: "stale", lastSeen: null }}>x</Shell>);
     expect(screen.getByRole("status").textContent).toBe("Offline");
