@@ -27,3 +27,7 @@
   .sb-counts .sb-btn { padding: 0 4px; white-space: nowrap; }
   .sb-usage { flex: 0 1 auto; overflow: hidden; gap: 8px; white-space: nowrap; text-overflow: ellipsis; }
 }
+
+/* «Uso de N agentes»: the list opens upwards, over the content. */
+.sb-fold { position: relative; display: inline-flex; }
+.sb-foldlist { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 20; margin: 0; padding: 8px 12px; list-style: none; display: grid; gap: 4px; white-space: nowrap; background: var(--side); border: 1px solid var(--bd); border-radius: 7px; box-shadow: var(--shadow); }

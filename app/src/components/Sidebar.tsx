@@ -1,7 +1,8 @@
 import { Fragment, useLayoutEffect, useRef, useState, type FocusEvent, type RefObject } from "react";
+import { taskAgent } from "../agents";
 import { taskKind, type Project, type PrSummary, type Session, type Task } from "../api";
 import { keyOf, type ActionId } from "../shortcuts";
-import { ConfirmDialog, Count, Icon, IconButton, type IconName, Menu, Row, StatusDot } from "./ui";
+import { ConfirmDialog, Count, Icon, IconButton, type IconName, Menu, Row, StatusDot, AgentMark } from "./ui";
 import { focusProgrammatically } from "./ui/focus";
 import { PrBadge, prBadgeLabel } from "./PrBadge";
 import { sessionDot, sessionDotLabel, statusOf } from "../vocab";
@@ -166,7 +167,9 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
     const st = statusOf(task.status);
     const pr = prOf.get(task.key);
     const tooltip = `${task.key} · ${task.title} · ${st.label}`;
-    const rowName = pr ? `${tooltip} · ${prBadgeLabel(pr, !!task.ci_autofix)}` : tooltip;
+    const agent = task.status.type === "queued" ? null : taskAgent(task);
+    const named = agent ? `${tooltip} · ${agent.name}` : tooltip;
+    const rowName = pr ? `${named} · ${prBadgeLabel(pr, !!task.ci_autofix)}` : named;
     const menu = (
       <Menu
         key={task.key}
@@ -201,6 +204,7 @@ export function Sidebar({ view, onView, tasks, prs = [], projects, sessions, sel
                     </span>
                   )}
                   {pr && <PrBadge pr={pr} autofix={!!task.ci_autofix} />}
+                  {agent && <AgentMark agent={agent.id} />}
                   <span className="sb-key mono">{task.key}</span>
                 </>
               }

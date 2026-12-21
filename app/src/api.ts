@@ -74,6 +74,8 @@ export interface Task {
   start_message?: string | null;
   phase: string | null;
   status: TaskStatus;
+  /** The agent it runs on (`api.agents`); absent: Claude. A parent task has none. */
+  agent?: string;
   /** What the user keeps with the task; handed to the agent on start. */
   notes?: string | null;
   /** Backlog: where it will work once started (checkout or worktree); null if not chosen. */
@@ -1278,6 +1280,12 @@ export const api = {
   usage: async () => {
     const r = await request<UsageAnswer | null>("/api/v1/usage");
     return r?.rate_limits ? (r as UsageReport) : null;
+  },
+  /** What the status bar shows: one entry per provider; an older daemon's report becomes Claude's; null before any reading. */
+  usageByAgent: async (): Promise<AgentUsage[] | null> => {
+    const r = await request<UsageAnswer | null>("/api/v1/usage");
+    if (r?.agents?.length) return r.agents;
+    return r?.rate_limits ? [{ agent: "claude", label: "Claude", windows: r.rate_limits }] : null;
   },
   usageAgents: async () => (await request<UsageAnswer | null>("/api/v1/usage"))?.agents ?? [],
   mac: () => request<MacState>("/api/v1/mac"),

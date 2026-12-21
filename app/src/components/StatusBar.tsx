@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
-import type { InboxItem, Task, UsageReport } from "../api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usageSegments } from "../agents";
+import type { AgentUsage, InboxItem, Task, UsageWindow } from "../api";
 import type { ConnectionStatus } from "../connection";
 import { t } from "../i18n";
 import { itemsUnit, needsYou, tasksUnit } from "../needsYou";
@@ -19,6 +20,62 @@ const COUNTED: StatusFilter[] = ["run", "wait", "pause", "err"];
 const clock = (at: number) =>
   new Date(at < 1e12 ? at * 1000 : at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
+/** More agents with data than this fold into one button. */
+const FOLD_OVER = 2;
+
+const level = (w: UsageWindow) => {
+  const used = Math.round(w.used_percentage ?? 0);
+  return used >= 100 ? "sb-full" : used >= 80 ? "sb-hot" : undefined;
+};
+
+/** One usage window of one agent: «Claude 5 h 82 %», hot from 80 %, full with the time it resumes. */
+function Segment({ label, name, w }: { label: string; name: string; w: UsageWindow }) {
+  const used = Math.round(w.used_percentage ?? 0);
+  const cls = level(w);
+  return (
+    <span className={cls} title={used >= 80 ? t("Quedan pocas peticiones en esta ventana de uso") : undefined}>
+      {label} {nameOf(name)} <span className="mono">{used} %</span>
+      {used >= 100 && w.resets_at ? ` · ${t("vuelve a las {time}", { time: clock(w.resets_at) })}` : null}
+    </span>
+  );
+}
+
+/** «Uso de N agentes»: the segments of every agent in a popover, so the bar does not grow with the adapters. */
+function UsageFold({ agents }: { agents: ReturnType<typeof usageSegments> }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const away = (e: MouseEvent) => root.current && !root.current.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("keydown", key);
+    document.addEventListener("mousedown", away);
+    return () => {
+      document.removeEventListener("keydown", key);
+      document.removeEventListener("mousedown", away);
+    };
+  }, [open]);
+  const worst = agents.flatMap((a) => Object.values(a.windows)).map(level).reduce<string | undefined>((m, c) => (c === "sb-full" || (c && !m) ? c : m), undefined);
+  return (
+    <span className="sb-fold" ref={root}>
+      <button type="button" className={["sb-btn", worst].filter(Boolean).join(" ")} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t("Uso de {n} agentes", { n: agents.length })}
+      </button>
+      {open && (
+        <ul className="sb-foldlist" aria-label={t("Uso por agente")}>
+          {agents.flatMap((a) =>
+            Object.entries(a.windows).map(([name, w]) => (
+              <li key={`${a.agent}:${name}`}>
+                <Segment label={a.label} name={name} w={w} />
+              </li>
+            )),
+          )}
+        </ul>
+      )}
+    </span>
+  );
+}
+
 export interface StatusBarProps {
   status: ConnectionStatus;
   /** No answer from the daemon yet: neither connected nor down. */
@@ -28,7 +85,8 @@ export interface StatusBarProps {
   tasks: Task[];
   /** The Inbox: its needs-you count shows apart from the tasks, in its own unit. */
   inbox?: InboxItem[];
-  usage: UsageReport | null;
+  /** One entry per agent (`GET /usage`); null before the first reading. */
+  usage: AgentUsage[] | null;
   onFilter: (status: StatusFilter) => void;
   onLogs: () => void;
   /** Opens Settings; with it the pinned group keeps Settings next to Logs. */
@@ -52,6 +110,7 @@ export function StatusBar({ status, connecting, onRetry, tasks, inbox = [], usag
     pause: t("{n} en pausa", { n: counts.pause }),
     err: t("{n} con error", { n: counts.err }),
   };
+  const segments = usageSegments(usage);
   const pending = needsYou(inbox);
   const autopilot = tasks.filter((k) => k.autopilot?.state === "paused").length;
 
@@ -87,23 +146,14 @@ export function StatusBar({ status, connecting, onRetry, tasks, inbox = [], usag
         </span>
       )}
       <span className="sb-usage">
-        {usage ? (
-          Object.entries(usage.rate_limits).map(([name, w]) => {
-            const used = Math.round(w.used_percentage ?? 0);
-            const full = used >= 100;
-            return (
-              <span
-                key={name}
-                className={full ? "sb-full" : used >= 80 ? "sb-hot" : undefined}
-                title={used >= 80 ? t("Quedan pocas peticiones en esta ventana de uso") : undefined}
-              >
-                {t("Claude")} {nameOf(name)} <span className="mono">{used} %</span>
-                {full && w.resets_at ? ` · ${t("vuelve a las {time}", { time: clock(w.resets_at) })}` : null}
-              </span>
-            );
-          })
-        ) : (
+        {segments.length === 0 ? (
           <span>{t("Uso de Claude: llega con el primer turno de un agente")}</span>
+        ) : segments.length > FOLD_OVER ? (
+          <UsageFold agents={segments} />
+        ) : (
+          segments.flatMap((a) =>
+            Object.entries(a.windows).map(([name, w]) => <Segment key={`${a.agent}:${name}`} label={a.label} name={name} w={w} />),
+          )
         )}
       </span>
       <span className="sb-pinned">

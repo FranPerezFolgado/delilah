@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, baseStaleNotices, parseAskPosition, projectOfKey, type AskPosition, type InboxItem, type Project, type PrSummary, type Session, type SessionKind, type SpecSummary, type Task, type UsageReport } from "./api";
+import { api, ApiError, baseStaleNotices, parseAskPosition, projectOfKey, type AskPosition, type InboxItem, type Project, type PrSummary, type Session, type SessionKind, type SpecSummary, type Task, type AgentUsage } from "./api";
 import { InboxView } from "./components/InboxView";
 import { LogsView } from "./components/LogsView";
 import { connect, on, type Topic } from "./live";
@@ -68,7 +68,7 @@ export function App() {
   const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [usage, setUsage] = useState<UsageReport | null>(null);
+  const [usage, setUsage] = useState<AgentUsage[] | null>(null);
   const conn = useConnection();
   const [statusFilter, setStatusFilter] = useState<StatusFilter | null>(null);
   const bp = useBreakpoints();
@@ -122,7 +122,7 @@ export function App() {
       const [t, p, u, s, sp, ib, pr] = await Promise.all([
         api.tasks(),
         api.projects(),
-        api.usage(),
+        api.usageByAgent(),
         api.sessions(),
         // An older daemon has no specs: the board still works, without phases.
         api.specs().catch(() => ({})),
@@ -161,7 +161,7 @@ export function App() {
       sessions: () => api.sessions().then(setSessions),
       inbox: () => api.inbox().then(setInbox),
       specs: () => api.specs().then(setSpecs),
-      usage: () => api.usage().then(setUsage),
+      usage: () => api.usageByAgent().then(setUsage),
       projects: () => api.projects().then(setProjects),
       prs: () => api.prSummaries().then(setPrs),
       // The open conversation view subscribes to this topic itself.
@@ -443,7 +443,7 @@ export function App() {
           )}
           <div className={`shell-content${offline ? " is-offline" : ""}`} aria-disabled={offline || undefined} {...(offline ? { inert: true } : {})}>
           <GlobalNotices tasks={tasks} current={view === "tasks" ? selected : null} onOpenTask={openTask} onOpenInbox={() => setView("inbox")} />
-          {view === "inbox" && <InboxView items={inbox} projects={projects} loading={!loaded} onOpenTask={openTask} onOpenChanges={openChanges} onChanged={refresh} onOpenBoard={() => setView("board")} />}
+          {view === "inbox" && <InboxView items={inbox} tasks={tasks} projects={projects} loading={!loaded} onOpenTask={openTask} onOpenChanges={openChanges} onChanged={refresh} onOpenBoard={() => setView("board")} />}
           {view === "playground" && (
             <Suspense fallback={<div className="empty">{t("Cargando…")}</div>}>
               <PlaygroundView onOpenFloor={(owner) => {

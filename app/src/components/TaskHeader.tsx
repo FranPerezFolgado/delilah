@@ -7,7 +7,7 @@ import { COMPACT_MAIN, useContainerWidth } from "../useWidth";
 import { AutopilotChip } from "./AutopilotChip";
 import { PhaseIndicator } from "./PhaseIndicator";
 import { reopenInto, TaskDoneBanner, TaskMenu } from "./TaskMenu";
-import { Button, IconButton, PrChip, StatusBadge } from "./ui";
+import { AgentMark, Button, IconButton, PrChip, StatusBadge } from "./ui";
 import "./TaskHeader.css";
 
 export interface TaskHeaderProps {
@@ -130,13 +130,13 @@ export function TaskHeader(p: TaskHeaderProps) {
         ) : (
           <StatusBadge status={task.status} />
         )}
+        {!parent && <AgentMark agent={task.agent} name className="th-agent" />}
         {reason && (
           <details className="th-reason">
             <summary>{t("Detalles")}</summary>
             <pre className="selectable">{reason}</pre>
           </details>
         )}
-        {!parent && <span className="th-agent muted" title={t("Agente")}>{t("Claude")}</span>}
         {p.branchMissing && parentKey && (
           <Button variant="secondary" size={28} onClick={pushBranch}>{t("Volver a subir la rama")}</Button>
         )}

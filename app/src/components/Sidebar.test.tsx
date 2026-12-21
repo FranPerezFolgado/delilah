@@ -595,13 +595,13 @@ describe("Sidebar status without colour", () => {
 
   it("names a task row with its key, title and status", () => {
     const { getByRole } = setup([task("PROJ-1", { type: "failed", reason: "x" })]);
-    const row = getByRole("button", { name: "PROJ-1 · PROJ-1 · Error" });
+    const row = getByRole("button", { name: "PROJ-1 · PROJ-1 · Error · Claude" });
     expect(row.querySelector(".sdot.sb-dot.err")).not.toBeNull();
   });
 
   it("adds the PR badge's label to the row name", () => {
     const { getByRole } = setup([task("PROJ-1", { type: "running" })], [], { prs: [pr] });
-    expect(getByRole("button", { name: "PROJ-1 · PROJ-1 · Trabajando · Abierta · CI fallido" })).toBeTruthy();
+    expect(getByRole("button", { name: "PROJ-1 · PROJ-1 · Trabajando · Claude · Abierta · CI fallido" })).toBeTruthy();
   });
 
   it("names session dots", () => {

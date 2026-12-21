@@ -12,6 +12,8 @@
 .ib-item { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
 .ib-head { display: flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
 .ib-what { font-weight: 600; flex: none; color: var(--tx-strong); }
+.ib-head .agent-mark { flex: none; }
+.ib-head .mono { white-space: nowrap; }
 .ib-task { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 22px; padding: 0 6px; color: var(--tx); background: transparent; border: 0; border-radius: 7px; }
 .ib-task:hover { background: var(--hov); }
 .ib-reply { display: flex; align-items: flex-end; gap: 8px; }
@@ -43,3 +45,4 @@
 .ib-pending { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tx2); }
 .ib-pending-cancel { cursor: pointer; text-decoration: underline; color: var(--tx); border-radius: 7px; }
 .ib-pending-cancel:focus-visible { outline: 2px solid var(--accent, currentColor); }
+.ib-expiry { margin-right: 6px; }

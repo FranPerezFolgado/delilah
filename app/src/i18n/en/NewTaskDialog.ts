@@ -1,4 +1,5 @@
 export const EN: Record<string, string> = {
+  Agente: "Agent",
   Iniciar: "Start",
   "⌘↵ Iniciar": "⌘↵ Start",
   "Falta el ticket": "The ticket is missing",
